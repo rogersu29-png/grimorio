@@ -3,7 +3,7 @@ import { supabase } from "../lib/api";
 import { useStore } from "../lib/store";
 import { num } from "../lib/cards";
 import { RoomHeader } from "../components/RoomHeader";
-import type { AccentTheme } from "../lib/uiPrefs";
+import { PALETTES } from "../lib/uiPrefs";
 
 interface InstallEvent extends Event { prompt: () => Promise<void> }
 let installEvent: InstallEvent | null = null;
@@ -29,10 +29,20 @@ export function SettingsView({ email }: { email: string }) {
         <label className="field">Idioma de las cartas
           <select value={prefs.language} onChange={(e) => setPrefs({ language: e.target.value as "es" | "en" })}><option value="es">Español cuando exista</option><option value="en">Inglés</option></select>
         </label>
-        <label className="field">Color de la app
-          <select value={prefs.theme} onChange={(e) => setPrefs({ theme: e.target.value as AccentTheme })}><option value="obsidian-brass">Cuero y oro</option><option value="emerald-archive">Bosque</option><option value="slate-tome">Pizarra</option></select>
-        </label>
         <label className="check"><input type="checkbox" checked={prefs.effects} onChange={(e) => setPrefs({ effects: e.target.checked })} /> Animaciones</label>
+      </section>
+      <section className="panel">
+        <h2>Paleta</h2>
+        <fieldset className="palettes">
+          <legend>El cambio se ve al momento y se guarda en este dispositivo.</legend>
+          {PALETTES.map((p) => (
+            <label key={p.id} className="palette">
+              <input type="radio" name="paleta" checked={prefs.theme === p.id} onChange={() => setPrefs({ theme: p.id })} />
+              <span className="palette-view">{p.colors.map((c) => <i key={c} style={{ background: c }} />)}</span>
+              <b>{p.name}</b>
+            </label>
+          ))}
+        </fieldset>
       </section>
       <section className="panel">
         <h2>Instalar en este dispositivo</h2>

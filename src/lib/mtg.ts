@@ -72,12 +72,6 @@ export const ALBUM_TYPES: CatalogOption[] = [
   { code: "wishlist", label: "Lista de deseos" }
 ];
 
-export const COVER_THEMES: CatalogOption[] = [
-  { code: "obsidian-brass", label: "Obsidiana y oro" },
-  { code: "emerald-archive", label: "Archivo esmeralda" },
-  { code: "slate-tome", label: "Pizarra y marfil" }
-];
-
 export const DEFAULT_CARD_VARIANTS: VariantDefinition[] = [
   { code: "standard", displayName: "Estándar", category: "finish", description: "Impresión regular sin tratamiento adicional.", sortOrder: 1 },
   { code: "foil", displayName: "Foil tradicional", category: "finish", description: "Acabado metalizado estándar.", sortOrder: 2 },
