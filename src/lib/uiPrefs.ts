@@ -7,10 +7,12 @@ export interface UiPrefs {
   language: "es" | "en";
   /** true: solo la colección principal; false: también versiones alternativas. */
   baseOnly: boolean;
+  /** Apertura, paso entre salas y demás movimiento. */
+  effects: boolean;
 }
 
 const KEY = "grimorio_ui_prefs_v2";
-const DEFAULTS: UiPrefs = { theme: "obsidian-brass", view: "grid", language: "es", baseOnly: true };
+const DEFAULTS: UiPrefs = { theme: "obsidian-brass", view: "grid", language: "es", baseOnly: true, effects: true };
 
 export function loadUiPrefs(): UiPrefs {
   try {
@@ -26,4 +28,7 @@ export function saveUiPrefs(p: UiPrefs): void {
     // Sin almacenamiento local: se usan los valores por defecto.
   }
 }
-export const applyThemeToDocument = (t: AccentTheme) => document.documentElement.setAttribute("data-theme", t);
+export function applyPrefs(p: UiPrefs): void {
+  document.documentElement.dataset.theme = p.theme;
+  document.documentElement.dataset.effects = p.effects ? "on" : "off";
+}

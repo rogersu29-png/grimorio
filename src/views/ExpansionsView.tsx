@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "../lib/store";
 import { groupOf, normalize, num, SET_GROUPS, type SetGroup } from "../lib/cards";
 import { EmptyState, IconExpansions } from "../components/ui";
+import { RoomHeader } from "../components/RoomHeader";
 import { SetTile } from "../components/SetTile";
 import { Segmented } from "../components/Segmented";
 import { FilterButton, VersionToggle } from "../components/Toggles";
@@ -41,9 +42,7 @@ export function ExpansionsView() {
 
   return (
     <div className="stack">
-      <div className="page-header">
-        <div><h1>Expansiones</h1><p className="quiet">{shown.length === sets.length ? num(sets.length) : `${num(shown.length)} de ${num(sets.length)}`}</p></div>
-      </div>
+      <RoomHeader room="expansions" detail={shown.length === sets.length ? `Hay ${num(sets.length)}.` : `Ves ${num(shown.length)} de ${num(sets.length)}.`} />
       <div className="toolbar">
         <input type="search" placeholder="Buscar por nombre o código" aria-label="Buscar expansión" value={f.q} onChange={(e) => upd({ q: e.target.value })} />
         <FilterButton open={filters} active={Number(f.started) + Number(f.sort !== "date")} onClick={() => setFilters(!filters)} />

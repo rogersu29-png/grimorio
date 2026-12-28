@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { errorText, supabase } from "../lib/api";
-import { Logo } from "../components/Logo";
+import { Emblem, Wordmark } from "../components/Marca";
 
 type Mode = "in" | "up" | "forgot";
 
@@ -60,9 +60,9 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
   return (
     <main className="login">
       <form className="login-card" onSubmit={(e) => void submit(e)}>
-        <Logo size={150} full />
-        <h1>Grimorio</h1>
-        <p className="quiet">Tu colección de Magic, en el móvil y en el PC.</p>
+        <Emblem size={120} />
+        <h1><Wordmark height={62} /></h1>
+        <p className="quiet">Tu biblioteca arcana: lo que tienes, lo que te falta y cuánto vale.</p>
         {!recovering && (
           <label className="field">Correo
             <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

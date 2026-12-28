@@ -64,6 +64,14 @@ export function progressBySet(items: Item[]): Map<string, SetProgress> {
   return out;
 }
 
+/** Grados de avance de una expansión. «Sellada» es completa. */
+export function rankOf(pct: number): string {
+  if (pct >= 100) return "Sellada";
+  if (pct >= 75) return "Casi sellada";
+  if (pct >= 25) return "En estudio";
+  return pct > 0 ? "Iniciada" : "Sin abrir";
+}
+
 export type SetGroup = "main" | "commander" | "special" | "tokens";
 export const SET_GROUPS: { id: SetGroup | "all"; label: string }[] = [
   { id: "main", label: "Principales" },

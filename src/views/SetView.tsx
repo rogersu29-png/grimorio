@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { errorText, fetchSetCards, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { coverUrl, eur, normalize, num, RARITY_ORDER, shortDate } from "../lib/cards";
+import { coverUrl, eur, normalize, num, rankOf, RARITY_ORDER, shortDate } from "../lib/cards";
 import { RARITY_LABEL_MAP } from "../lib/mtg";
 import { IconChevronLeft } from "../components/ui";
 import { SetSymbol, useSetCount } from "../components/SetTile";
+import { SealMeter } from "../components/Marca";
 import { Segmented } from "../components/Segmented";
 import { FilterButton, VersionToggle, ViewToggle } from "../components/Toggles";
 import { CardList } from "../components/CardTile";
@@ -74,17 +75,17 @@ function SetContent({ set }: { set: MtgSet }) {
   return (
     <div className="stack">
       <header className={`hero ${cover ? "" : "plain"}`}>
-        <a className="back" href="#/expansiones"><IconChevronLeft size={18} />Expansiones</a>
+        <a className="back" href="#/expansiones"><IconChevronLeft size={18} />El Archivo</a>
         {cover && <figure><img src={cover} alt="" />{set.cover_artist && <figcaption>Ilustración de {set.cover_artist}</figcaption>}</figure>}
         <div className="hero-text">
-          <SetSymbol set={set} pct={pct} size={72} />
+          <SealMeter pct={pct} size={104}><SetSymbol set={set} pct={pct} size={46} /></SealMeter>
           <div>
             <h1>{set.name}</h1>
-            <p className="quiet">{shortDate(set.released_at)}</p>
+            <p className="quiet">{shortDate(set.released_at)}{total > 0 && <span className="rank">{rankOf(pct)}</span>}</p>
           </div>
           <p className="tally">
             {!cards ? <>Tienes <b>{num(owned)}</b> de {num(total)}</> : missing === 0 && scope.length > 0
-              ? <><b>Completa.</b> Tienes las {num(scope.length)} cartas, que valen {eur(value)}.</>
+              ? <><b>Sellada.</b> Tienes las {num(scope.length)} cartas, que valen {eur(value)}.</>
               : <>Tienes <b>{num(counts.own)}</b> de {num(scope.length)}{value > 0 && <> ({eur(value)})</>}. Completarla cuesta unos <b>{eur(counts.cost)}</b>{counts.unpriced > 0 && <>, sin contar {counts.unpriced} cartas que no tienen precio</>}.</>}
           </p>
         </div>

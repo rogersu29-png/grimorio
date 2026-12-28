@@ -3,9 +3,10 @@ import type { Card } from "../lib/api";
 import { useStore } from "../lib/store";
 import { displayName, eur, finishLabel, itemValue, langLabel, normalize, num, RARITY_ORDER } from "../lib/cards";
 import { CARD_COLORS, RARITY_LABEL_MAP } from "../lib/mtg";
-import { EmptyState, IconCollection } from "../components/ui";
+import { EmptyState, IconTesoro } from "../components/ui";
 import { FilterButton, ViewToggle } from "../components/Toggles";
 import { CardList } from "../components/CardTile";
+import { RoomHeader } from "../components/RoomHeader";
 import { CardModal } from "../components/CardModal";
 
 const EMPTY = { q: "", set: "", rarity: "", color: "", finish: "", lang: "", dup: false, sort: "recent" };
@@ -54,18 +55,15 @@ export function CollectionView() {
   if (items.length === 0) {
     return (
       <div className="stack">
-        <div className="page-header"><h1>Mi colección</h1></div>
-        <EmptyState icon={<IconCollection size={19} />} title="Aún no tienes cartas" description="Entra en una expansión y pulsa + en las cartas que tengas, o búscalas por nombre."
+        <RoomHeader room="collection" />
+        <EmptyState icon={<IconTesoro size={32} />} title="El Tesoro está vacío" description="Entra en una expansión y pulsa + en las cartas que tengas, o búscalas por nombre."
           action={<div className="actions"><a className="btn primary" href="#/expansiones">Ver expansiones</a><a className="btn" href="#/buscar">Buscar cartas</a></div>} />
       </div>
     );
   }
   return (
     <div className="stack">
-      <div className="page-header">
-        <div><h1>Mi colección</h1><p className="quiet">{num(copies)} copias de {num(rows.length)} cartas distintas, {eur(value)}</p></div>
-        <ViewToggle />
-      </div>
+      <RoomHeader room="collection" detail={<>{num(copies)} copias de {num(rows.length)} cartas distintas, {eur(value)}.</>}><ViewToggle /></RoomHeader>
       <div className="toolbar">
         <input type="search" placeholder="Buscar en mi colección" aria-label="Buscar en mi colección" value={f.q} onChange={(e) => upd({ q: e.target.value })} />
         <FilterButton open={filters} active={[f.set, f.rarity, f.color, f.finish, f.lang, f.dup, f.sort !== "recent"].filter(Boolean).length} onClick={() => setFilters(!filters)} />

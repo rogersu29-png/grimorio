@@ -3,6 +3,7 @@ import { errorText, searchCards, type Card } from "../lib/api";
 import { useStore } from "../lib/store";
 import { ViewToggle } from "../components/Toggles";
 import { CardList } from "../components/CardTile";
+import { RoomHeader } from "../components/RoomHeader";
 import { CardModal } from "../components/CardModal";
 
 let lastQuery = "";
@@ -32,7 +33,7 @@ export function SearchView() {
 
   return (
     <div className="stack">
-      <div className="page-header"><div><h1>Buscar cartas</h1><p className="quiet">En español o en inglés, entre todas las expansiones.</p></div><ViewToggle /></div>
+      <RoomHeader room="search"><ViewToggle /></RoomHeader>
       <input type="search" className="big-search" autoFocus placeholder="Nombre de la carta" aria-label="Nombre de la carta" value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <div className="notice" role="alert">{error}</div>}
       {busy && !cards && <p className="quiet">Buscando…</p>}

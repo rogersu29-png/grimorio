@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/api";
 import { StoreProvider, useStore } from "./lib/store";
-import { AppShell, type NavRoute } from "./components/AppShell";
+import { AppShell } from "./components/AppShell";
+import type { NavRoute } from "./lib/rooms";
 import { LoginView } from "./views/LoginView";
 import { HomeView } from "./views/HomeView";
 import { ExpansionsView } from "./views/ExpansionsView";
@@ -22,6 +23,25 @@ function readHash(): { route: NavRoute; param: string | null } {
   return { route: ROUTES[path] ?? "home", param: param ? decodeURIComponent(param) : null };
 }
 
+const OPENING_MS = 900;
+
+/** Retira la portada de apertura cuando hay algo que enseñar. Deja terminar el dibujo (0,9 s como mucho); un toque la salta. */
+function useOpened(ready: boolean) {
+  useEffect(() => {
+    const el = document.getElementById("apertura");
+    if (!ready || !el) return;
+    let gone = 0;
+    const close = () => {
+      el.classList.add("lista");
+      gone = window.setTimeout(() => el.remove(), 260);
+    };
+    const still = document.documentElement.dataset.effects === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wait = window.setTimeout(close, still ? 0 : Math.max(0, OPENING_MS - performance.now()));
+    el.addEventListener("pointerdown", close, { once: true });
+    return () => { clearTimeout(wait); clearTimeout(gone); el.removeEventListener("pointerdown", close); };
+  }, [ready]);
+}
+
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [recovering, setRecovering] = useState(false);
@@ -35,7 +55,9 @@ export function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (session === undefined) return <div className="boot">Abriendo Grimorio…</div>;
+  useOpened(session === null || recovering);
+
+  if (session === undefined) return null;
   if (!session || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
   return (
     <StoreProvider key={session.user.id}>
@@ -48,6 +70,7 @@ function Main({ email }: { email: string }) {
   const { loading, error, sets, sync, reload } = useStore();
   const [{ route, param }, setLoc] = useState(readHash);
   const [online, setOnline] = useState(navigator.onLine);
+  useOpened(!loading);
 
   useEffect(() => {
     const onHash = () => {
@@ -77,16 +100,16 @@ function Main({ email }: { email: string }) {
         </div>
       )}
       {loading ? (
-        <div className="boot">Cargando tu colección…</div>
+        <div className="boot">Abriendo tu grimorio…</div>
       ) : sets.length === 0 ? null : (
-        <>
+        <div className="room-in" key={`${route}/${param ?? ""}`}>
           {route === "home" && <HomeView />}
           {route === "expansions" && (param ? <SetView key={param} code={param} /> : <ExpansionsView />)}
           {route === "collection" && <CollectionView />}
           {route === "search" && <SearchView />}
           {route === "prices" && <ValuationView />}
           {route === "system" && <SettingsView email={email} />}
-        </>
+        </div>
       )}
     </AppShell>
   );

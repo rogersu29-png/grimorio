@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchSets, fetchSync, type Card, type Finish, type Item, type MtgSet, type SyncState } from "./api";
 import { progressBySet, type SetProgress } from "./cards";
-import { loadUiPrefs, saveUiPrefs, applyThemeToDocument, type UiPrefs } from "./uiPrefs";
+import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
 import { ToastHost, type ToastMessage } from "../components/ui";
 
 interface Store {
@@ -47,7 +47,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const setPrefs = useCallback((p: Partial<UiPrefs>) => setPrefsState((old) => ({ ...old, ...p })), []);
   useEffect(() => {
-    applyThemeToDocument(prefs.theme);
+    applyPrefs(prefs);
     saveUiPrefs(prefs);
   }, [prefs]);
 

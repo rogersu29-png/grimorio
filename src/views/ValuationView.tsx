@@ -2,10 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchSnapshots, type Card, type Snapshot } from "../lib/api";
 import { useStore } from "../lib/store";
 import { displayName, eur, finishLabel, itemValue, num, priceFor } from "../lib/cards";
-import { EmptyState, IconMarket } from "../components/ui";
+import { EmptyState, IconForja } from "../components/ui";
 import { LineChart } from "../components/LineChart";
 import { SetSymbol } from "../components/SetTile";
+import { RoomHeader } from "../components/RoomHeader";
 import { CardModal } from "../components/CardModal";
+
+const INKS = [
+  { id: "W", label: "Blancas", ink: "sal" }, { id: "U", label: "Azules", ink: "marea" }, { id: "B", label: "Negras", ink: "sombra" },
+  { id: "R", label: "Rojas", ink: "brasa" }, { id: "G", label: "Verdes", ink: "musgo" }, { id: "M", label: "Multicolor", ink: "oro" }, { id: "C", label: "Incoloras", ink: "piedra" }
+];
 
 export function ValuationView() {
   const { items, progress, setMap, prefs } = useStore();
@@ -21,16 +27,32 @@ export function ValuationView() {
   const top = useMemo(() => [...items].filter((i) => itemValue(i) > 0).sort((a, b) => itemValue(b) - itemValue(a)).slice(0, 20), [items]);
   const bySet = useMemo(() => [...progress.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 12), [progress]);
 
-  if (items.length === 0) return <div className="stack"><div className="page-header"><h1>Valoración</h1></div><EmptyState icon={<IconMarket size={19} />} title="Nada que valorar todavía" description="Cuando añadas cartas verás aquí cuánto valen y cómo cambia su precio." /></div>;
+  const colors = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of items) {
+      const c = i.card.colors, k = c.length > 1 ? "M" : c[0] ?? "C";
+      m.set(k, (m.get(k) ?? 0) + i.quantity);
+    }
+    return INKS.map((x) => ({ ...x, n: m.get(x.id) ?? 0 })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  }, [items]);
+  const most = Math.max(1, ...colors.map((c) => c.n));
+
+  if (items.length === 0) return <div className="stack"><RoomHeader room="prices" /><EmptyState icon={<IconForja size={32} />} title="La Forja está fría" description="Cuando añadas cartas verás aquí cuánto valen y cómo cambia su precio." /></div>;
   return (
     <div className="stack">
-      <div className="page-header"><div><h1>Valoración</h1><p className="quiet">Precios orientativos de Cardmarket, sin distinguir idioma ni estado.</p></div></div>
+      <RoomHeader room="prices" />
       <p className="worth">{eur(total)}</p>
       <p className="tally">
         {paid > 0 && <>Las cartas con precio de compra te costaron {eur(paid)} y ahora valen <b>{eur(boughtNow)}</b>. </>}
         {unpriced > 0 && <>{num(unpriced)} {unpriced === 1 ? "copia no tiene" : "copias no tienen"} precio publicado y no {unpriced === 1 ? "cuenta" : "cuentan"} en el total.</>}
+        {" "}Precios orientativos de Cardmarket, sin distinguir idioma ni estado.
       </p>
       <section className="panel"><h2>Evolución</h2><LineChart points={snaps.map((s) => ({ day: s.day, value: Number(s.total_eur) }))} title="Valor de la colección" /></section>
+      <section className="panel">
+        <h2>De qué está hecha</h2>
+        <ul className="inks">{colors.map((c) => (
+          <li key={c.id}><span>{c.label}</span><span className="ink-track"><i className={c.ink} style={{ width: `${(c.n / most) * 100}%` }} /></span><b>{num(c.n)}</b></li>))}</ul>
+      </section>
       <div className="split">
         <section className="panel">
           <h2>Las más valiosas</h2>

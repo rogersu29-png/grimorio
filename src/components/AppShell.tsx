@@ -1,44 +1,40 @@
-import { IconCollection, IconExpansions, IconHome, IconMarket, IconSearch, IconSystem } from "./ui";
-import { Logo } from "./Logo";
+import { ROOMS, type NavRoute } from "../lib/rooms";
+import { Emblem, Wordmark } from "./Marca";
 
-export type NavRoute = "home" | "collection" | "expansions" | "search" | "prices" | "system";
+const ORDER: NavRoute[] = ["home", "expansions", "collection", "search", "prices"];
 
-const NAV: { id: NavRoute; href: string; label: string; short: string; Icon: React.FC<{ size?: number }> }[] = [
-  { id: "home", href: "#/inicio", label: "Inicio", short: "Inicio", Icon: IconHome },
-  { id: "expansions", href: "#/expansiones", label: "Expansiones", short: "Expansiones", Icon: IconExpansions },
-  { id: "collection", href: "#/coleccion", label: "Mi colección", short: "Colección", Icon: IconCollection },
-  { id: "search", href: "#/buscar", label: "Buscar cartas", short: "Buscar", Icon: IconSearch },
-  { id: "prices", href: "#/valoracion", label: "Valoración", short: "Valor", Icon: IconMarket },
-  { id: "system", href: "#/ajustes", label: "Ajustes", short: "Ajustes", Icon: IconSystem }
-];
-
-const Brand = () => (
-  <a className="brand" href="#/inicio">
-    <Logo size={42} />
-    <span>Grimorio</span>
-  </a>
+const Brand = ({ emblem, word }: { emblem: number; word: number }) => (
+  <a className="brand" href="#/inicio" aria-label="Grimorio, ir al inicio"><Emblem size={emblem} /><Wordmark height={word} /></a>
 );
 
 export function AppShell({ activeRoute, status, children }: { activeRoute: NavRoute; status: string; children: React.ReactNode }) {
-  const link = (n: (typeof NAV)[number], text: string, size: number) => (
-    <a key={n.id} href={n.href} aria-current={activeRoute === n.id ? "page" : undefined}><n.Icon size={size} /><span>{text}</span></a>
-  );
+  const current = (r: NavRoute) => (activeRoute === r ? "page" : undefined);
   return (
     <div className="shell">
       <aside className="side">
-        <Brand />
-        <nav aria-label="Principal">{NAV.map((n) => link(n, n.label, 19))}</nav>
+        <Brand emblem={44} word={34} />
+        <nav aria-label="Principal">
+          {[...ORDER, "system" as const].map((id) => {
+            const { Icon, href, name, what } = ROOMS[id];
+            return <a key={id} href={href} aria-current={current(id)}><Icon size={24} /><span><b>{name}</b><small>{what}</small></span></a>;
+          })}
+        </nav>
         <p>{status}</p>
       </aside>
       <header className="top">
-        <Brand />
-        <a className="icon-btn" href="#/ajustes" aria-label="Ajustes" aria-current={activeRoute === "system" ? "page" : undefined}><IconSystem size={21} /></a>
+        <Brand emblem={40} word={29} />
+        <a className="icon-btn" href={ROOMS.system.href} aria-label="Ajustes" aria-current={current("system")}><ROOMS.system.Icon size={24} /></a>
       </header>
       <main>
         {children}
-        <footer>Datos e imágenes de Scryfall. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su expansión y en su carta. App personal, no oficial.</footer>
+        <footer>Datos e imágenes de Scryfall. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su expansión y en su carta. Grimorio es una app personal, no oficial.</footer>
       </main>
-      <nav className="tabs" aria-label="Principal">{NAV.slice(0, 5).map((n) => link(n, n.short, 22))}</nav>
+      <nav className="tabs" aria-label="Principal">
+        {ORDER.map((id) => {
+          const { Icon, href, short, what } = ROOMS[id];
+          return <a key={id} href={href} aria-current={current(id)} aria-label={`${short}: ${what}`}><Icon size={24} /><span>{short}</span></a>;
+        })}
+      </nav>
     </div>
   );
 }

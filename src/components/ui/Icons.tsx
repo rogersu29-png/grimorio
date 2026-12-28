@@ -243,3 +243,18 @@ export function IconFlash({ size = 15, className }: IconProps) {
     </svg>
   );
 }
+
+// Iconos propios de cada sala: trazo recto y una sola chispa, la del emblema.
+const BrandIcon = (line: string, spark: string) => ({ size = 20, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={`room ${className ?? ""}`} aria-hidden="true">
+    <path d={line} fill="none" stroke="currentColor" strokeWidth={1.7} strokeMiterlimit={8} /><path className="spark" d={spark} />
+  </svg>
+);
+export const IconSantuario = BrandIcon("M4 21V10.5L12 3.5l8 7V21", "M12 10.6Q12.58 13.62 15.6 14.2Q12.58 14.78 12 17.8Q11.42 14.78 8.4 14.2Q11.42 13.62 12 10.6Z");
+export const IconArchivo = BrandIcon("M3.5 4h5v16.5h-5zM8.5 4h5v16.5h-5zM14.6 5.6l3.9-1.1 3 15-3.9 1.1zM3.5 16.5h10", "M11 7.5Q11.32 9.18 13 9.5Q11.32 9.82 11 11.5Q10.68 9.82 9 9.5Q10.68 9.18 11 7.5Z");
+export const IconOraculo = BrandIcon("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.2 15.2L21 21", "M10.5 7.1Q11.04 9.96 13.9 10.5Q11.04 11.04 10.5 13.9Q9.96 11.04 7.1 10.5Q9.96 9.96 10.5 7.1Z");
+export const IconTesoro = BrandIcon("M3.5 7h11.5v14h-11.5zM7.5 7V3.5h13v14H15", "M9.25 10.6Q9.79 13.46 12.65 14Q9.79 14.54 9.25 17.4Q8.71 14.54 5.85 14Q8.71 13.46 9.25 10.6Z");
+export const IconForja = BrandIcon("M3 20.5h18M6.5 20.5V15M12 20.5V11M17.5 20.5v-6.5", "M17.5 3Q18.14 6.36 21.5 7Q18.14 7.64 17.5 11Q16.86 7.64 13.5 7Q16.86 6.36 17.5 3Z");
+export const IconLaboratorio = BrandIcon("M8.5 3.5h7M10 3.5V9.5L4.5 20.5h15L14 9.5V3.5", "M12 13Q12.48 15.52 15 16Q12.48 16.48 12 19Q11.52 16.48 9 16Q11.52 15.52 12 13Z");
+export const IconArchivista = BrandIcon("M12 21C9.5 19.2 6.5 18.6 3 18.6V8.4C6.5 8.4 9.5 9 12 11C14.5 9 17.5 8.4 21 8.4V18.6C17.5 18.6 14.5 19.2 12 21ZM12 11V21", "M12 1.2Q12.54 4.06 15.4 4.6Q12.54 5.14 12 8Q11.46 5.14 8.6 4.6Q11.46 4.06 12 1.2Z");
+export const IconAjustes = BrandIcon("M3.5 8h3.200M12.300 8H20.500M3.5 16h8.200M17.300 16h3.200", "M9.5 4.8Q10.01 7.49 12.7 8Q10.01 8.51 9.5 11.2Q8.99 8.51 6.3 8Q8.99 7.49 9.5 4.8ZM14.5 12.8Q15.01 15.49 17.7 16Q15.01 16.51 14.5 19.2Q13.99 16.51 11.3 16Q13.99 15.49 14.5 12.8Z");

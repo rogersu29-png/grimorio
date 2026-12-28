@@ -31,7 +31,7 @@ export function SetTile({ set }: { set: MtgSet }) {
       <SetSymbol set={set} pct={pct} size={42} />
       <span className="set-tile-text">
         <strong>{set.name}</strong>
-        <span>{total === 0 ? (set.cards_synced_at ? "Sin cartas todavía" : "Descargando cartas…") : pct >= 100 ? `Completa, ${num(total)} cartas` : owned > 0 ? <><b>{num(owned)}</b> de {num(total)}</> : `${num(total)} cartas`}</span>
+        <span>{total === 0 ? (set.cards_synced_at ? "Sin cartas todavía" : "Descargando cartas…") : pct >= 100 ? `Sellada: tienes las ${num(total)}` : owned > 0 ? <><b>{num(owned)}</b> de {num(total)}</> : `${num(total)} cartas`}</span>
       </span>
       {cover && <img className="set-tile-art" src={cover} alt="" loading="lazy" decoding="async" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} />}
     </a>

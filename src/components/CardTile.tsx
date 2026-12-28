@@ -41,7 +41,7 @@ interface TileProps { card: Card; copies: number; onOpen: (c: Card) => void; sho
 export const CardTile = memo(function CardTile({ card, copies, onOpen, showSet, price, lit }: TileProps) {
   const { prefs } = useStore();
   return (
-    <article className={`card ${copies > 0 || lit ? "" : "missing"}`}>
+    <article className={`card ${copies > 0 || lit ? "" : "missing"} ${copies > 1 ? "repeated" : ""}`}>
       <button type="button" className="card-face" onClick={() => onOpen(card)} aria-label={`Ver ${displayName(card, prefs.language)}`}>
         <CardImage card={card} lang={prefs.language} />
       </button>

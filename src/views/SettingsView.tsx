@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/api";
 import { useStore } from "../lib/store";
 import { num } from "../lib/cards";
+import { RoomHeader } from "../components/RoomHeader";
 import type { AccentTheme } from "../lib/uiPrefs";
 
 interface InstallEvent extends Event { prompt: () => Promise<void> }
@@ -23,7 +24,7 @@ export function SettingsView({ email }: { email: string }) {
   };
   return (
     <div className="stack">
-      <div className="page-header"><h1>Ajustes</h1></div>
+      <RoomHeader room="system" />
       <section className="panel form">
         <label className="field">Idioma de las cartas
           <select value={prefs.language} onChange={(e) => setPrefs({ language: e.target.value as "es" | "en" })}><option value="es">Español cuando exista</option><option value="en">Inglés</option></select>
@@ -31,6 +32,7 @@ export function SettingsView({ email }: { email: string }) {
         <label className="field">Color de la app
           <select value={prefs.theme} onChange={(e) => setPrefs({ theme: e.target.value as AccentTheme })}><option value="obsidian-brass">Cuero y oro</option><option value="emerald-archive">Bosque</option><option value="slate-tome">Pizarra</option></select>
         </label>
+        <label className="check"><input type="checkbox" checked={prefs.effects} onChange={(e) => setPrefs({ effects: e.target.checked })} /> Animaciones</label>
       </section>
       <section className="panel">
         <h2>Instalar en este dispositivo</h2>
