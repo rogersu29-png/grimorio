@@ -4,23 +4,24 @@
 /* Base neutra Zinc o Slate y un solo acento (--primary), que cambia con la paleta elegida en Ajustes. */
 :root {
   color-scheme: dark;
-  --background: #09090b; --foreground: #fafafa; --card: #18181b; --muted: #27272a; --muted-foreground: #a1a1aa;
-  --border: #27272a; --input: #71717a; --primary: #d9ae52; --primary-foreground: #1c1404; --destructive: #fca5a5;
-  --mythic: #f08a4b; --rare: #d9ae52; --uncommon: #b6c5d1; --common: #a1a1aa;
-  --ink-w: #ece6d2; --ink-u: #6da9cf; --ink-b: #9a8bb0; --ink-r: #e07f5c; --ink-g: #82b57f; --ink-m: #d9ae52; --ink-c: #8b8b94;
+  --background: #0f1115; --foreground: #f4f4f5; --card: #161920; --muted: #20242d; --muted-foreground: #a0a6b2;
+  --border: rgb(255 255 255 / .09); --input: #6f7683; --primary: #d4af37; --primary-foreground: #1a1503; --destructive: #fca5a5;
+  --glass: rgb(255 255 255 / .035); --haze: rgb(212 175 55 / .07);
+  --mythic: #f0833f; --rare: #d4af37; --uncommon: #a9c3d6; --common: #a0a6b2;
+  --ink-w: #ece6d2; --ink-u: #6da9cf; --ink-b: #9a8bb0; --ink-r: #e07f5c; --ink-g: #82b57f; --ink-m: #d4af37; --ink-c: #8b8b94;
   --symbol: invert(1);
 }
 :root[data-theme="medianoche"] {
   --background: #020617; --foreground: #f8fafc; --card: #0f172a; --muted: #1e293b; --muted-foreground: #94a3b8;
-  --border: #1e293b; --input: #64748b; --primary: #7dd3fc; --primary-foreground: #082f49;
+  --border: rgb(255 255 255 / .09); --haze: rgb(125 211 252 / .06); --input: #64748b; --primary: #7dd3fc; --primary-foreground: #082f49;
 }
-:root[data-theme="esmeralda"] { --primary: #34d399; --primary-foreground: #022c22; }
+:root[data-theme="esmeralda"] { --haze: rgb(52 211 153 / .06); --primary: #34d399; --primary-foreground: #022c22; }
 :root[data-theme="claro"] {
   color-scheme: light;
   --background: #fafafa; --foreground: #18181b; --card: #ffffff; --muted: #e4e4e7; --muted-foreground: #52525b;
-  --border: #e4e4e7; --input: #71717a; --primary: #8a5a00; --primary-foreground: #ffffff; --destructive: #b91c1c;
+  --border: rgb(0 0 0 / .1); --glass: rgb(255 255 255 / .75); --haze: rgb(138 90 0 / .06); --input: #71717a; --primary: #8a5a00; --primary-foreground: #ffffff; --destructive: #b91c1c;
   --mythic: #b04a0c; --rare: #8a5a00; --uncommon: #4b5f6d; --common: #63636b;
-  --ink-w: #94803f; --ink-u: #2f6e96; --ink-b: #5b4c72; --ink-r: #b5492a; --ink-g: #3f7a45; --ink-m: #8a5a00; --ink-c: #71717a;
+  --ink-w: #7d6a2c; --ink-u: #2f6e96; --ink-b: #5b4c72; --ink-r: #b5492a; --ink-g: #3f7a45; --ink-m: #8a5a00; --ink-c: #71717a;
   --symbol: none;
 }
 
@@ -30,19 +31,42 @@
   --color-border: var(--border); --color-input: var(--input); --color-ring: var(--primary);
   --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground); --color-destructive: var(--destructive);
   --font-sans: "Geist Variable", system-ui, sans-serif;
-  --font-display: "Grenze", Georgia, serif;
+  --font-display: "Cormorant Variable", Georgia, serif;
 }
 
 @layer base {
   * { border-color: var(--border); }
   html { background: var(--background); -webkit-text-size-adjust: 100%; }
   body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
-  h1 { font-family: var(--font-display); font-weight: 600; font-size: 2rem; line-height: 2.25rem; text-wrap: balance; }
+  h1 { font-family: var(--font-display); font-weight: 600; font-size: 2.5rem; line-height: 2.75rem; letter-spacing: -.01em; text-wrap: balance; }
   h2 { font-weight: 600; font-size: 1rem; line-height: 1.5rem; }
   button:not(:disabled), select, summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   input[type="search"]::-webkit-search-cancel-button { appearance: none; }
 }
+
+/* Luz tenue al fondo: da profundidad a los paneles translúcidos. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60rem 32rem at 70% -12rem, var(--haze), transparent 70%); }
+
+@utility glass { background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(16px); }
+
+/* Resplandor del color de la rareza (--glow) y reflejo de foil que sigue al ratón (--x, --y). */
+.glow { transition: box-shadow .25s; }
+.glow[data-owned="true"] { box-shadow: 0 0 14px -2px color-mix(in srgb, var(--glow) 38%, transparent); }
+.foil { position: relative; }
+.foil::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; mix-blend-mode: overlay; transition: opacity .25s;
+  background:
+    radial-gradient(circle at var(--x, 50%) var(--y, 30%), rgb(255 255 255 / .5), transparent 45%),
+    linear-gradient(115deg, transparent 15%, #e879b9 32%, #e8c56a 43%, #6ee0b0 54%, #6fb4ec 65%, transparent 85%) var(--x, 50%) var(--y, 30%) / 260% 260%;
+}
+.foil[data-foil="true"]::after { opacity: .5; }
+@media (hover: hover) {
+  .glow:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--glow) 45%, transparent), 0 0 22px color-mix(in srgb, var(--glow) 45%, transparent); }
+  .foil:hover::after { opacity: .6; }
+}
+[data-effects="off"] .foil::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .foil::after { display: none; } }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
 [data-effects="off"] *, [data-effects="off"] ::before, [data-effects="off"] ::after { animation-duration: 0s !important; transition-duration: 0s !important; }

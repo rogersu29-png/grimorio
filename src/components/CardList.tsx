@@ -1,9 +1,9 @@
 import { memo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import type { Card } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { displayName, eur, imageUrl, num } from "../lib/cards";
+import { displayName, eur, imageUrl, num, rarityColor } from "../lib/cards";
 import { Button } from "./ui/button";
 import { CARD_GRID, Rarity } from "./ui/display";
 
@@ -15,10 +15,27 @@ export function CardImage({ card, lang, size = "normal", face = "front", classNa
   return <img src={url} alt="" loading="lazy" decoding="async" className={cn(shape, "object-cover")} onError={() => setFailed(url)} />;
 }
 
-const AddButton = ({ card, name }: { card: Card; name: string }) => {
-  const { quickAdd } = useStore();
-  return <Button variant="secondary" size="icon" className="hover:bg-primary hover:text-primary-foreground" aria-label={`Añadir una copia de ${name}`} onClick={() => void quickAdd(card)}><Plus size={20} strokeWidth={1.75} /></Button>;
+/** Hace que el reflejo de foil siga al ratón sin volver a pintar la lista. */
+export const followPointer = (e: React.PointerEvent<HTMLElement>) => {
+  if (e.pointerType !== "mouse") return;
+  const el = e.currentTarget, r = el.getBoundingClientRect();
+  el.style.setProperty("--x", `${((e.clientX - r.left) / r.width) * 100}%`);
+  el.style.setProperty("--y", `${((e.clientY - r.top) / r.height) * 100}%`);
 };
+
+function Counter({ card, copies, name, onOpen }: { card: Card; copies: number; name: string; onOpen: (c: Card) => void }) {
+  const { quickChange } = useStore();
+  const button = "w-9 rounded-full hover:text-primary";
+  return (
+    <span className="counter -mr-2 flex shrink-0 items-center">
+      {copies > 0 && <>
+        <Button variant="ghost" size="icon" className={button} aria-label={`Quitar una copia de ${name}`} onClick={() => { if (!quickChange(card, -1)) onOpen(card); }}><Minus size={16} strokeWidth={1.75} /></Button>
+        <b className="copies min-w-5 text-center text-sm font-semibold" aria-label={`Tienes ${copies}`}>{num(copies)}</b>
+      </>}
+      <Button variant="ghost" size="icon" className={button} aria-label={`Añadir una copia de ${name}`} onClick={() => quickChange(card, 1)}><Plus size={18} strokeWidth={1.75} /></Button>
+    </span>
+  );
+}
 
 interface ItemProps { card: Card; copies: number; price: number | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean }
 
@@ -26,17 +43,17 @@ const Tile = memo(function Tile({ card, copies, price, onOpen, showSet, lit }: I
   const { prefs } = useStore();
   const name = displayName(card, prefs.language);
   return (
-    <article className="card [contain-intrinsic-size:auto_320px] [content-visibility:auto]">
-      <button type="button" className="card-face group relative block w-full rounded-[4.75%/3.4%] outline-offset-[-2px]" onClick={() => onOpen(card)} aria-label={copies ? `${name}, tienes ${copies}` : `${name}, no la tienes`}>
-        <CardImage card={card} lang={prefs.language} className={cn("transition-opacity", !copies && !lit && "opacity-45 group-hover:opacity-80")} />
-        {copies > 0 && <span className="copies absolute right-2 bottom-2 rounded-md bg-primary px-2 text-sm leading-6 font-semibold text-primary-foreground">×{num(copies)}</span>}
+    <article className="card -m-3 p-3 [contain-intrinsic-size:auto_340px] [content-visibility:auto]">
+      <button type="button" className="card-face foil glow group block w-full rounded-[4.75%/3.4%]" data-owned={copies > 0} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer}
+        onClick={() => onOpen(card)} aria-label={copies ? `${name}, tienes ${copies}` : `${name}, no la tienes`}>
+        <CardImage card={card} lang={prefs.language} className={cn("transition-opacity", !copies && !lit && "opacity-40 group-hover:opacity-90")} />
       </button>
-      <div className="flex min-h-12 items-center justify-between gap-2 pt-1">
+      <div className="flex min-h-11 items-center justify-between gap-1 pt-1">
         <span className="min-w-0">
-          <span className="block font-medium">{eur(price)}</span>
+          <span className="block text-sm font-medium">{eur(price)}</span>
           {showSet && <span className="block truncate text-xs text-muted-foreground">{card.set_code.toUpperCase()} {card.collector_number}</span>}
         </span>
-        <AddButton card={card} name={name} />
+        <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
       </div>
     </article>
   );
@@ -52,10 +69,9 @@ const Row = memo(function Row({ card, copies, price, onOpen, showSet }: ItemProp
           <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}>{name}</span>
           <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />, {showSet ? `${setMap.get(card.set_code)?.name ?? card.set_code} ${card.collector_number}` : `número ${card.collector_number}`}</span>
         </span>
-        {copies > 0 && <span className="shrink-0 rounded-md bg-primary px-2 text-sm leading-6 font-semibold text-primary-foreground">×{num(copies)}</span>}
         <span className="w-18 shrink-0 text-right text-sm">{eur(price)}</span>
       </button>
-      <AddButton card={card} name={name} />
+      <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
     </li>
   );
 });

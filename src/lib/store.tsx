@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchSets, fetchSync, type Card, type Finish, type Item, type MtgSet, type SyncState } from "./api";
-import { defaults, displayName, progressBySet, type SetProgress } from "./cards";
+import { defaults, progressBySet, type SetProgress } from "./cards";
 import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
 import { toast } from "sonner";
 
@@ -19,8 +19,8 @@ interface Store {
   refreshCard: (cardId: string) => Promise<void>;
   /** Devuelve si el cambio se guardó. */
   change: (card: Card, delta: number, finish: Finish, language: string, condition?: string) => Promise<boolean>;
-  /** Añade una copia y ofrece deshacerlo. */
-  quickAdd: (card: Card) => Promise<void>;
+  /** Suma o resta una copia desde la lista. Devuelve false si hay varias versiones y toca elegir cuál quitar. */
+  quickChange: (card: Card, delta: 1 | -1) => boolean;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -94,25 +94,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return task;
   }, [refreshCard]);
 
-  const quickAdd = useCallback(async (card: Card) => {
-    const d = defaults(card, prefs.language);
-    if (!(await change(card, 1, d.finish, d.language))) return;
-    toast(`Añadida: ${displayName(card, prefs.language)}`, {
-      id: "add", action: { label: "Deshacer", onClick: () => void change(card, -1, d.finish, d.language) }
-    });
-  }, [change, prefs.language]);
-
   const byCard = useMemo(() => {
     const m = new Map<string, Item[]>();
     for (const i of items) m.set(i.card_id, [...(m.get(i.card_id) ?? []), i]);
     return m;
   }, [items]);
+  const quickChange = useCallback((card: Card, delta: 1 | -1) => {
+    const d = defaults(card, prefs.language);
+    if (delta === 1) { void change(card, 1, d.finish, d.language); return true; }
+    const mine = byCard.get(card.id) ?? [];
+    const item = mine.find((i) => i.finish === d.finish && i.language === d.language && i.condition === "NM") ?? (mine.length === 1 ? mine[0] : undefined);
+    if (!item) return false;
+    void change(card, -1, item.finish, item.language, item.condition);
+    return true;
+  }, [byCard, change, prefs.language]);
   const progress = useMemo(() => progressBySet(items), [items]);
   const setMap = useMemo(() => new Map(sets.map((s) => [s.code, s])), [sets]);
 
   const value = useMemo<Store>(
-    () => ({ loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickAdd }),
-    [loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickAdd]
+    () => ({ loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickChange }),
+    [loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickChange]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

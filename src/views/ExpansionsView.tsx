@@ -40,7 +40,7 @@ export function ExpansionsView() {
   }, [shown, f.sort]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <h1>Expansiones</h1>
       <FilterBar q={f.q} onQ={(q) => upd({ q })} label="Buscar expansión" active={Number(f.started) + Number(f.sort !== "date")} result={`Ver ${plural(shown.length, "expansión", "expansiones")}`} onReset={() => upd({ sort: "date", started: false })}>
         <SelectField label="Ordenar por" value={f.sort} onValue={(sort) => upd({ sort })} options={[{ code: "date", label: "Más recientes" }, { code: "name", label: "Nombre" }, { code: "progress", label: "Más completas" }]} />

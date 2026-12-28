@@ -6,6 +6,8 @@ const numFmt = new Intl.NumberFormat("es-ES", { useGrouping: true });
 export const eur = (v: number | null | undefined) => (v === null || v === undefined ? "—" : eurFmt.format(v));
 export const num = (v: number) => numFmt.format(v);
 export const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
+/** Nunca dice 100 % si falta alguna. */
+export const percent = (n: number, total: number) => (total ? `${n >= total ? 100 : Math.min(99, Math.round((n / total) * 100))} %` : "0 %");
 export const shortDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "sin fecha";
 
@@ -84,5 +86,13 @@ export function groupOf(s: MtgSet): SetGroup {
   return TOKENS.has(s.set_type) ? "tokens" : "special";
 }
 
+/** Vacío significa «cualquiera». «C» son las incoloras. */
+export function matchesPicks(card: Card, colors: string[], rarities: string[]): boolean {
+  const color = colors.length === 0 || (card.colors.length === 0 ? colors.includes("C") : card.colors.some((c) => colors.includes(c)));
+  return color && (rarities.length === 0 || rarities.includes(card.rarity));
+}
+
+export const RARITY_COLOR: Record<string, string> = { mythic: "var(--mythic)", rare: "var(--rare)", uncommon: "var(--uncommon)" };
+export const rarityColor = (r: string) => RARITY_COLOR[r] ?? "var(--common)";
 export const RARITY_ORDER = ["common", "uncommon", "rare", "mythic", "special", "bonus"];
 export const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();

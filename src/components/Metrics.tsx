@@ -1,0 +1,21 @@
+import { cn } from "../lib/cn";
+
+export interface Metric { label: string; value: string; note: string; href?: string }
+
+/** Cabecera compacta con las tres cifras que importan en cada pantalla. */
+export function Metrics({ items }: { items: Metric[] }) {
+  return (
+    <div className="metrics glass grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl">
+      {items.map((m) => {
+        const Tag = m.href ? "a" : "div";
+        return (
+          <Tag key={m.label} href={m.href} className={cn("flex min-w-0 flex-col gap-1 px-3 py-4 -outline-offset-2 sm:px-6", m.href && "transition-colors hover:bg-foreground/5 active:bg-foreground/10")}>
+            <span className="text-xs text-muted-foreground">{m.label}</span>
+            <strong className="truncate text-lg leading-7 font-semibold sm:text-2xl sm:leading-8">{m.value}</strong>
+            <span className="truncate text-xs text-muted-foreground">{m.note}</span>
+          </Tag>
+        );
+      })}
+    </div>
+  );
+}

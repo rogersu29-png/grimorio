@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { ToggleGroup } from "radix-ui";
+import { Diamond, SlidersHorizontal } from "lucide-react";
+import { rarityColor } from "../lib/cards";
+import { RARITY_LABEL_MAP } from "../lib/mtg";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
@@ -12,7 +15,7 @@ export function FilterBar({ q, onQ, label, active, result, onReset, children }: 
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="sticky top-0 z-20 -mx-4 flex gap-2 bg-background px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:mx-0 md:px-0">
+    <div className="sticky top-0 z-20 -mx-4 flex gap-2 bg-background/80 px-4 backdrop-blur-xl pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:-mx-8 md:px-8">
       <SearchInput label={label} value={q} onValue={onQ} />
       <Button variant="outline" className={cn("bg-card px-3 sm:px-4", active > 0 && "border-primary")} aria-label={active ? `Filtros, ${active} activos` : "Filtros"} aria-expanded={open} onClick={() => setOpen(true)}>
         <SlidersHorizontal size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Filtros</span>
@@ -45,6 +48,32 @@ export function ViewField() {
   return (
     <div className="flex flex-col gap-2 text-sm text-muted-foreground">Ver las cartas como
       <Segmented label="Ver las cartas como" value={prefs.view} onValue={(view) => setPrefs({ view })} options={[{ id: "grid", label: "Imágenes" }, { id: "list", label: "Lista" }]} />
+    </div>
+  );
+}
+
+const MANA = [["W", "Blanco"], ["U", "Azul"], ["B", "Negro"], ["R", "Rojo"], ["G", "Verde"], ["C", "Incoloro"]].map(([id, label]) => ({ id, label, color: `var(--ink-${id.toLowerCase()})`, mark: id === "C" ? <Diamond size={12} strokeWidth={1.75} /> : id }));
+const RARITIES = [["common", "C"], ["uncommon", "I"], ["rare", "R"], ["mythic", "M"]].map(([id, mark]) => ({ id, label: RARITY_LABEL_MAP[id], color: rarityColor(id), mark }));
+
+function Dots({ label, value, onValue, items }: { label: string; value: string[]; onValue: (v: string[]) => void; items: { id: string; label: string; color: string; mark: React.ReactNode }[] }) {
+  return (
+    <ToggleGroup.Root type="multiple" aria-label={label} value={value} onValueChange={onValue} className="flex min-w-0 grow-(--n) sm:grow-0" style={{ "--n": items.length } as React.CSSProperties}>
+      {items.map((o) => (
+        <ToggleGroup.Item key={o.id} value={o.id} aria-label={o.label} title={o.label} className="group grid h-11 min-w-0 flex-1 place-items-center rounded-full sm:w-10 sm:flex-none" style={{ "--dot": o.color } as React.CSSProperties}>
+          <span className="grid size-7 place-items-center rounded-full border border-border text-xs font-semibold text-(--dot) transition-[background-color,border-color,color,box-shadow,scale] group-hover:border-(--dot) group-active:scale-90 group-data-[state=on]:border-(--dot) group-data-[state=on]:bg-(--dot) group-data-[state=on]:text-background group-data-[state=on]:shadow-[0_0_12px_-2px_var(--dot)] sm:size-8">{o.mark}</span>
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
+  );
+}
+
+/** Colores de maná y rareza. Se pueden marcar varios; sin marcar ninguno, salen todos. */
+export function PickBar({ colors, rarities, onColors, onRarities }: { colors: string[]; rarities: string[]; onColors: (v: string[]) => void; onRarities: (v: string[]) => void }) {
+  return (
+    <div className="picks -mx-1 flex items-center gap-2 sm:gap-4">
+      <Dots label="Color" value={colors} onValue={onColors} items={MANA} />
+      <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
+      <Dots label="Rareza" value={rarities} onValue={onRarities} items={RARITIES} />
     </div>
   );
 }

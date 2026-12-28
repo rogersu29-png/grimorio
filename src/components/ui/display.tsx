@@ -1,3 +1,4 @@
+import { rarityColor } from "../../lib/cards";
 import { cn } from "../../lib/cn";
 import { parseManaSymbols, RARITY_LABEL_MAP } from "../../lib/mtg";
 
@@ -11,7 +12,7 @@ export const RowsSkeleton = ({ rows = 6 }: { rows?: number }) => (
   </div>
 );
 
-export const CARD_GRID = "grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+export const CARD_GRID = "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5";
 export const CardsSkeleton = () => (
   <div className={CARD_GRID} role="status" aria-label="Cargando cartas">
     {Array.from({ length: 10 }, (_, i) => <div key={i}><Skeleton className="aspect-[63/88] rounded-xl" /><Skeleton className="mt-4 mb-2 h-4 w-16" /></div>)}
@@ -42,9 +43,8 @@ export const Notice = ({ children, good }: { children: React.ReactNode; good?: b
   <div role={good ? "status" : "alert"} className={cn("flex flex-wrap items-center justify-between gap-4 rounded-md border bg-card p-4 text-sm", good ? "border-primary/50" : "border-destructive/50")}>{children}</div>
 );
 
-const RARITY_COLOR: Record<string, string> = { mythic: "var(--mythic)", rare: "var(--rare)", uncommon: "var(--uncommon)" };
 export const Rarity = ({ rarity }: { rarity: string }) => (
-  <span className="inline-flex items-center gap-2"><i className="size-2 shrink-0 rounded-full" style={{ background: RARITY_COLOR[rarity] ?? "var(--common)" }} />{RARITY_LABEL_MAP[rarity] ?? rarity}</span>
+  <span className="inline-flex items-center gap-2"><i className="size-2 shrink-0 rounded-full" style={{ background: rarityColor(rarity) }} />{RARITY_LABEL_MAP[rarity] ?? rarity}</span>
 );
 
 const PIP: Record<string, string> = { W: "#f3ead0", U: "#a9d3ea", B: "#c3b9c9", R: "#f0a88c", G: "#a5cfa3" };

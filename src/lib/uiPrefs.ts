@@ -1,7 +1,7 @@
 export const PALETTES = [
-  { id: "tinta", name: "Tinta y oro", colors: ["#09090b", "#27272a", "#d9ae52"], bar: "#09090b" },
+  { id: "tinta", name: "Pizarra y oro", colors: ["#0f1115", "#20242d", "#d4af37"], bar: "#0f1115" },
   { id: "medianoche", name: "Medianoche", colors: ["#020617", "#1e293b", "#7dd3fc"], bar: "#020617" },
-  { id: "esmeralda", name: "Esmeralda", colors: ["#09090b", "#27272a", "#34d399"], bar: "#09090b" },
+  { id: "esmeralda", name: "Esmeralda", colors: ["#0f1115", "#20242d", "#34d399"], bar: "#0f1115" },
   { id: "claro", name: "Claro", colors: ["#fafafa", "#e4e4e7", "#8a5a00"], bar: "#fafafa" }
 ] as const;
 export type Palette = (typeof PALETTES)[number]["id"];

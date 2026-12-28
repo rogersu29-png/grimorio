@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Minus, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { Tabs } from "radix-ui";
+import { RadioGroup, Tabs } from "radix-ui";
 import { toast } from "sonner";
 import { deleteItem, errorText, fetchOracle, fetchPriceHistory, updateItem, type Card, type Finish, type Item, type Oracle, type PricePoint } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { conditionLabel, copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor } from "../lib/cards";
+import { conditionLabel, copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
 import { Button } from "./ui/button";
 import { ManaPips, Rarity } from "./ui/display";
 import { Field, Input, SelectField } from "./ui/fields";
 import { Panel } from "./ui/panel";
-import { CardImage } from "./CardList";
+import { CardImage, followPointer } from "./CardList";
 import { LineChart } from "./LineChart";
 
 const finishes = (list: Finish[]) => list.map((f) => ({ code: f, label: finishLabel(f) }));
@@ -96,33 +96,37 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
 
   return (
     <Panel wide title={displayName(card, prefs.language)} description={`${set?.name ?? card.set_code}, número ${card.collector_number}`} onClose={onClose}>
-      <div className={cn("grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-6 md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-x-8", big && "grid-cols-1")}>
+      <div className={cn("grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-6 md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-x-8", big && "grid-cols-1")}>
         <div className="flex flex-col gap-2 md:row-span-3">
-          <button type="button" className="rounded-[4.75%/3.4%] md:pointer-events-none" aria-label={big ? "Reducir la imagen" : "Ampliar la imagen"} onClick={() => setBig(!big)}>
+          <button type="button" className="foil glow rounded-[4.75%/3.4%] md:cursor-default" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={big ? "Reducir la imagen" : "Ampliar la imagen"} onClick={() => setBig(!big)}>
             <CardImage card={card} lang={prefs.language} size="large" face={face} />
           </button>
           {card.has_back && <Button variant="outline" className="px-2" onClick={() => setFace(face === "front" ? "back" : "front")}><RefreshCw size={16} strokeWidth={1.75} />Girar</Button>}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-2 text-sm">
-          <p className="text-2xl leading-8 font-semibold">{eur(priceFor(card, finish))}</p>
-          <p className="text-muted-foreground">{finishLabel(finish)}</p>
+        <div className="flex min-w-0 flex-col gap-3 text-sm">
           <Rarity rarity={card.rarity} />
           <ManaPips cost={card.mana_cost} />
           <p className="text-muted-foreground">{card.type_line}</p>
         </div>
 
         <div className="col-span-full flex flex-col gap-4 md:col-span-1 md:col-start-2">
+          <RadioGroup.Root aria-label="Acabado" value={finish} onValueChange={(v) => setFinish(v as Finish)} className="variants flex gap-2">
+            {card.finishes.map((f) => (
+              <RadioGroup.Item key={f} value={f} className="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-lg border border-border bg-(--glass) px-4 py-3 text-left transition-colors hover:border-input active:bg-muted data-[state=checked]:border-primary">
+                <span className="text-xs text-muted-foreground">{finishLabel(f)}</span><span className="text-lg leading-6 font-semibold">{eur(priceFor(card, f))}</span>
+              </RadioGroup.Item>
+            ))}
+          </RadioGroup.Root>
           <Button className="w-full" onClick={() => void change(card, 1, finish, language, condition)}><Plus size={20} strokeWidth={1.75} />Añadir a mi colección</Button>
           {custom ? (
             <div className="grid grid-cols-2 gap-4">
-              <SelectField label="Acabado" value={finish} options={finishes(card.finishes)} onValue={(v) => setFinish(v as Finish)} />
               <SelectField label="Idioma" value={language} options={CARD_LANGUAGES} onValue={setLanguage} />
               <SelectField label="Estado" value={condition} options={CARD_CONDITIONS} onValue={setCondition} />
             </div>
           ) : (
             <p className="-my-2 flex items-center justify-between gap-4 text-sm text-muted-foreground">
-              {finishLabel(finish)}, {langLabel(language).toLowerCase()}, casi nueva
+              {langLabel(language)}, casi nueva
               <Button variant="link" size="inline" onClick={() => setCustom(true)}>Cambiar</Button>
             </p>
           )}
@@ -130,14 +134,13 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
 
         <Tabs.Root defaultValue="copias" className="col-span-full min-w-0 md:col-span-1 md:col-start-2">
           <Tabs.List className="mb-2 flex border-b" aria-label="Detalles de la carta">
-            <TabItem value="copias">Mis copias{copies > 0 && ` (${num(copies)})`}</TabItem><TabItem value="precio">Precio</TabItem><TabItem value="texto">Texto</TabItem>
+            <TabItem value="copias">Mis copias{copies > 0 && ` (${num(copies)})`}</TabItem><TabItem value="precio">Evolución</TabItem><TabItem value="texto">Texto</TabItem>
           </Tabs.List>
           <div className="min-h-40">
             <Tabs.Content value="copias">
               {mine.length === 0 ? <p className="py-4 text-sm text-muted-foreground">Todavía no la tienes.</p> : <ul>{mine.map((i) => <CopyRow key={i.id} item={i} />)}</ul>}
             </Tabs.Content>
             <Tabs.Content value="precio" className="flex flex-col gap-4 py-2">
-              <dl className="flex flex-col">{card.finishes.map((f) => <div key={f} className="flex min-h-11 items-center justify-between border-b"><dt className="text-muted-foreground">{finishLabel(f)}</dt><dd className="font-medium">{eur(priceFor(card, f))}</dd></div>)}</dl>
               <LineChart points={points} title="Evolución del precio" />
               <Button asChild variant="outline"><a href={market} target="_blank" rel="noreferrer">Ver en Cardmarket<ExternalLink size={16} strokeWidth={1.75} /></a></Button>
             </Tabs.Content>

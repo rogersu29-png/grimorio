@@ -29,7 +29,7 @@ export function AppShell({ active, status, children }: { active: NavRoute; statu
         <p className="mt-auto px-3 text-xs text-muted-foreground">{status}</p>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
-      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/80 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV.map(({ id, href, label, Icon }) => (
           <a key={id} href={href} aria-current={current(id)}
             className="flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:bg-muted aria-[current]:text-primary">
