@@ -10,13 +10,14 @@ import { Segmented, SearchInput } from "./ui/fields";
 import { Panel } from "./ui/panel";
 
 /** Buscador y filtros. Está en el mismo sitio en todas las pantallas y no se pierde al bajar. */
-export function FilterBar({ q, onQ, label, active, result, onReset, children }: {
-  q: string; onQ: (v: string) => void; label: string; active: number; result: string; onReset: () => void; children: React.ReactNode;
+export function FilterBar({ q, onQ, label, active, result, onReset, extra, children }: {
+  q: string; onQ: (v: string) => void; label: string; active: number; result: string; onReset: () => void; extra?: React.ReactNode; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="sticky top-0 z-20 -mx-4 flex gap-2 bg-background/80 px-4 backdrop-blur-xl pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:-mx-8 md:px-8">
       <SearchInput label={label} value={q} onValue={onQ} />
+      {extra}
       <Button variant="outline" className={cn("bg-card px-3 sm:px-4", active > 0 && "border-primary")} aria-label={active ? `Filtros, ${active} activos` : "Filtros"} aria-expanded={open} onClick={() => setOpen(true)}>
         <SlidersHorizontal size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Filtros</span>
         {active > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{active}</span>}

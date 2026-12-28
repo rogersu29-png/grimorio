@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, SearchX } from "lucide-react";
+import { CheckCheck, ChevronLeft, SearchX } from "lucide-react";
 import { errorText, fetchSetCards, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { copiesOf, coverUrl, eur, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
+import { copiesOf, coverUrl, defaults, eur, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
+import { cn } from "../lib/cn";
 import { Metrics } from "../components/Metrics";
 import { Change } from "../components/Change";
 import { CopiesToggle, SingleList } from "../components/Copies";
@@ -29,7 +30,7 @@ export function SetView({ code, back }: { code: string; back: string }) {
 }
 
 function SetContent({ set, back }: { set: MtgSet; back: string }) {
-  const { items, byCard, progress, prefs, refs } = useStore();
+  const { items, byCard, progress, prefs, refs, change } = useStore();
   const mine = progress.get(set.code);
   const moved = useMemo(() => totalVariation(items.filter((i) => i.card.set_code === set.code), refs), [items, refs, set.code]);
   const [cards, setCards] = useState<Card[] | null>(null);
@@ -41,6 +42,9 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
   const [sort, setSort] = useState("number");
   const [open, setOpen] = useState<Card | null>(null);
   const known = useSetCount(set);
+  const [marking, setMarking] = useState(false);
+  // Lo que acabas de marcar se ve al momento, sin esperar a que se guarde.
+  const [marked, setMarked] = useState<Map<string, number>>(new Map());
   const cover = coverUrl(set);
 
   useEffect(() => {
@@ -49,7 +53,16 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
     return () => { live = false; };
   }, [set.code]);
 
-  const copies = (id: string) => copiesOf(byCard.get(id));
+  const copies = (id: string) => marked.get(id) ?? copiesOf(byCard.get(id));
+  const mark = (card: Card) => {
+    const n = copies(card.id), mine = byCard.get(card.id) ?? [], one = mine[0];
+    // Quitar de un toque solo si es una copia suelta: con varias, o con coste, sitio o notas, se decide en la ficha.
+    if (n > 1 || (n === 1 && one && (one.purchase_price !== null || one.location || one.notes))) { setOpen(card); return; }
+    const d = defaults(card, prefs.language), next = n ? 0 : 1;
+    setMarked((m) => new Map(m).set(card.id, next));
+    void (n && one ? change(card, -1, one.finish, one.language, one.condition) : change(card, n ? -1 : 1, d.finish, d.language))
+      .then(() => setMarked((m) => { if (m.get(card.id) !== next) return m; const c = new Map(m); c.delete(card.id); return c; }));
+  };
   const scope = useMemo(() => (cards ?? []).filter((c) => !prefs.baseOnly || c.is_base), [cards, prefs.baseOnly]);
   const counts = useMemo(() => {
     let own = 0, dup = 0, spare = 0, cost = 0, unpriced = 0;
@@ -61,7 +74,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       if (n > 1) { dup++; spare += n - 1; }
     }
     return { own, dup, spare, cost, unpriced };
-  }, [scope, byCard]);
+  }, [scope, byCard, marked]);
 
   const shown = useMemo(() => {
     const text = normalize(q);
@@ -76,7 +89,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
     if (sort === "price") list.sort((a, b) => (b.eur_min ?? -1) - (a.eur_min ?? -1));
     if (sort === "cheap") list.sort((a, b) => (a.eur_min ?? 1e9) - (b.eur_min ?? 1e9));
     return list;
-  }, [scope, byCard, tab, q, colors, rarities, sort]);
+  }, [scope, byCard, marked, tab, q, colors, rarities, sort]);
 
   const owned = cards ? counts.own : known.owned, total = cards ? scope.length : known.total;
   const missing = scope.length - counts.own;
@@ -109,19 +122,21 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       <Segmented className="set-tabs" label="Qué cartas ver" value={tab} onValue={setTab} options={[
         { id: "all", label: "Todas", count: n(scope.length) }, { id: "missing", label: "Me faltan", count: n(missing) },
         { id: "owned", label: "Tengo", count: n(counts.own) }, { id: "dup", label: "Repetidas", count: n(counts.dup) }]} />
-      <FilterBar q={q} onQ={setQ} label="Nombre o número" active={colors.length + rarities.length + Number(sort !== "number")} result={`Ver ${plural(shown.length, "carta", "cartas")}`} onReset={() => { setColors([]); setRarities([]); setSort("number"); }}>
+      <FilterBar q={q} onQ={setQ} label="Nombre o número" active={colors.length + rarities.length + Number(sort !== "number")} result={`Ver ${plural(shown.length, "carta", "cartas")}`} onReset={() => { setColors([]); setRarities([]); setSort("number"); }}
+        extra={<Button variant="outline" className={cn("bg-card px-3 sm:px-4", marking && "border-primary text-primary")} aria-pressed={marking} aria-label="Marcar tengo o no tengo" onClick={() => setMarking(!marking)}><CheckCheck size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Marcar</span></Button>}>
         <SelectField label="Ordenar por" value={sort} onValue={setSort} options={[{ code: "number", label: "Número" }, { code: "price", label: "Más caras" }, { code: "cheap", label: "Más baratas" }]} />
         <VersionField /><ViewField />
       </FilterBar>
       <PickBar colors={colors} rarities={rarities} onColors={setColors} onRarities={setRarities} />
 
+      {marking && <p className="text-sm text-muted-foreground" role="status">Toca cada carta para marcarla como «tengo» o «no tengo». Cuando acabes, pulsa otra vez el botón.</p>}
       {error && <Notice>{error}</Notice>}
       {!cards && !error && <CardsSkeleton />}
       {cards?.length === 0 && <Empty icon={<SetSymbol set={set} size={32} />} title="Todavía no hay cartas" text={set.cards_synced_at ? "Aún no se ha publicado ninguna carta de esta expansión." : "Se están descargando. Vuelve en un rato."} />}
       {cards && cards.length > 0 && shown.length === 0 && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title={emptyTitle} text={emptyText}>{filtered && <Button variant="outline" onClick={() => { setQ(""); setColors([]); setRarities([]); }}>Quitar filtros</Button>}</Empty>}
       {tab === "dup" && counts.dup > 0 && <p className="text-sm text-muted-foreground">{plural(counts.spare, "copia", "copias")} de sobra.</p>}
       {tab === "dup" && counts.dup > 0 && <CopiesToggle />}
-      {tab === "dup" && prefs.copies === "single" ? <SingleList items={shown.flatMap((c) => byCard.get(c.id) ?? [])} onOpen={setOpen} /> : <CardList key={`${tab}${colors}${rarities}${sort}${prefs.baseOnly}`} cards={shown} copies={copies} onOpen={setOpen} lit={tab === "missing"} />}
+      {tab === "dup" && prefs.copies === "single" ? <SingleList items={shown.flatMap((c) => byCard.get(c.id) ?? [])} onOpen={setOpen} /> : <CardList key={`${tab}${colors}${rarities}${sort}${prefs.baseOnly}`} cards={shown} copies={copies} onOpen={setOpen} lit={tab === "missing"} mark={marking ? mark : undefined} />}
       {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink, Plus, RefreshCw } from "lucide-react";
 import { RadioGroup, Tabs } from "radix-ui";
 import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
+import { cardKey, useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
 import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, shortDate, variation } from "../lib/cards";
@@ -48,6 +49,8 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
   const legal = oracle ? Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal") : [];
   const copies = copiesOf(mine);
   const ref = refs.get(card.id);
+  const { decks } = useDecks();
+  const inDecks = (decks ?? []).flatMap((k) => { const n = k.cards.reduce((a, r) => a + (cardKey(r.card) === cardKey(card) ? r.quantity : 0), 0); return n ? [{ id: k.id, name: k.name, n }] : []; });
 
   return (
     <Panel wide title={displayName(card, prefs.language)} description={`${set?.name ?? card.set_code}, número ${card.collector_number}`} onClose={onClose}>
@@ -97,6 +100,7 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
                 {copies > 1 && <CopiesToggle />}
                 <ul>{prefs.copies === "single" ? eachCopy(mine).map(({ key, ...c }) => <SingleCopy key={key} {...c} />) : mine.map((i) => <CopyLine key={i.id} item={i} />)}</ul>
               </>}
+              {inDecks.length > 0 && <p className="in-decks border-t pt-4 text-sm text-muted-foreground">En tus mazos: {inDecks.map((k, i) => <span key={k.id}>{i > 0 && ", "}<a className="text-foreground underline underline-offset-4 hover:no-underline" href={`#/mazos/${k.id}`}>{k.name}</a> ({k.n})</span>)}</p>}
             </Tabs.Content>
             <Tabs.Content value="precio" className="flex flex-col gap-4 py-2">
               {variation(card, finish, ref) ? <p className="text-sm text-muted-foreground"><Change v={variation(card, finish, ref)} money className="text-sm" /> desde el {shortDate(ref!.prev_day)}, {finishLabel(finish).toLowerCase()}.</p>

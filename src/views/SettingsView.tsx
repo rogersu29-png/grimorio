@@ -47,6 +47,7 @@ export function SettingsView({ email }: { email: string }) {
       <Section title="Cartas">
         <SelectField label="Idioma" value={prefs.language} onValue={(v) => setPrefs({ language: v as "es" | "en" })} options={[{ code: "es", label: "Español cuando exista" }, { code: "en", label: "Inglés" }]} />
         <ViewField /><VersionField />
+        <SwitchField label="Dar por hechas las tierras básicas en los mazos" checked={prefs.basics} onChecked={(basics) => setPrefs({ basics })} />
         <SwitchField label="Animaciones" checked={prefs.effects} onChecked={(effects) => setPrefs({ effects })} />
       </Section>
       <Section title="Instalar en este dispositivo">

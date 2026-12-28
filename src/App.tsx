@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { Toaster } from "sonner";
 import { supabase } from "./lib/api";
 import { StoreProvider, useStore } from "./lib/store";
+import { DecksProvider } from "./lib/decks";
 import { AppShell, type NavRoute } from "./components/AppShell";
 import { Button } from "./components/ui/button";
 import { Notice, RowsSkeleton } from "./components/ui/display";
@@ -12,10 +13,12 @@ import { ValueView } from "./views/ValueView";
 import { ExpansionsView } from "./views/ExpansionsView";
 import { SetView } from "./views/SetView";
 import { SearchView } from "./views/SearchView";
+import { DecksView } from "./views/DecksView";
+import { DeckView } from "./views/DeckView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", buscar: "search", ajustes: "settings" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", buscar: "search", ajustes: "settings" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
@@ -23,9 +26,9 @@ function parse(hash: string): Loc {
   if (path === "valoracion") return { route: "collection", param: "valor" };
   return { route: ROUTES[path] ?? "collection", param: param ? decodeURIComponent(param) : null };
 }
-const isDetail = (l: Loc) => (l.route === "expansions" && l.param !== null) || l.param === "valor";
+const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks") && l.param !== null) || l.param === "valor";
 
-// Al volver de una expansión, la lista sigue por donde estaba.
+// Al volver de una expansión o un mazo, la lista sigue por donde estaba.
 window.history.scrollRestoration = "manual";
 const scrolls = new Map<string, number>();
 let hash = window.location.hash;
@@ -70,7 +73,7 @@ export function App() {
   if (!session || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
   return (
     <StoreProvider key={session.user.id}>
-      <Main email={session.user.email ?? ""} />
+      <DecksProvider><Main email={session.user.email ?? ""} /></DecksProvider>
     </StoreProvider>
   );
 }
@@ -116,6 +119,7 @@ function Main({ email }: { email: string }) {
         <>
           {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
           {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
+          {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
           {route === "search" && <SearchView />}
           {route === "settings" && <SettingsView email={email} />}
         </>

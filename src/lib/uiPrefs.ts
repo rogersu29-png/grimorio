@@ -15,12 +15,16 @@ export interface UiPrefs {
   baseOnly: boolean;
   /** Las repetidas, juntas o una fila por copia. */
   copies: "group" | "single";
+  /** Cómo se ven los mazos. */
+  deckView: "visual" | "list";
+  /** Da por hecho que hay tierras básicas de sobra. */
+  basics: boolean;
   /** Apertura y demás movimiento. */
   effects: boolean;
 }
 
 const KEY = "grimorio_ui_prefs_v2";
-const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", effects: true };
+const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", deckView: "visual", basics: true, effects: true };
 
 export function loadUiPrefs(): UiPrefs {
   try {

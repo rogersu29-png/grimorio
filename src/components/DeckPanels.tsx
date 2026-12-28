@@ -1,0 +1,197 @@
+import { useEffect, useMemo, useState } from "react";
+import { ClipboardCopy, ExternalLink, Minus, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { errorText, type Card, type Item } from "../lib/api";
+import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow } from "../lib/decks";
+import { displayName, eur, normalize, num } from "../lib/cards";
+import { useStore } from "../lib/store";
+import { CardImage } from "./CardList";
+import { Button } from "./ui/button";
+import { ManaPips, Notice, Rarity, RowsSkeleton } from "./ui/display";
+import { Field, Input, SearchInput, Segmented, SelectField, SwitchField } from "./ui/fields";
+import { Panel } from "./ui/panel";
+
+function Stepper({ n, name, onStep }: { n: number; name: string; onStep: (d: number) => void }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {n > 0 && <><Button variant="secondary" size="icon" aria-label={`Quitar una copia de ${name}`} onClick={() => onStep(-1)}><Minus size={18} strokeWidth={1.75} /></Button><b className="qty min-w-7 text-center font-semibold">{num(n)}</b></>}
+      <Button variant="secondary" size="icon" aria-label={`Añadir una copia de ${name}`} onClick={() => onStep(1)}><Plus size={18} strokeWidth={1.75} /></Button>
+    </span>
+  );
+}
+
+export function NewDeckPanel({ onClose }: { onClose: () => void }) {
+  const { create } = useDecks();
+  const [name, setName] = useState("");
+  const [format, setFormat] = useState("libre");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const id = await create(name, format);
+    setBusy(false);
+    if (id) window.location.hash = `#/mazos/${id}`;
+  };
+  return (
+    <Panel title="Nuevo mazo" onClose={onClose} footer={<Button className="flex-1" type="submit" form="nuevo-mazo" disabled={busy || !name.trim()}>{busy ? "Un momento…" : "Crear mazo"}</Button>}>
+      <form id="nuevo-mazo" className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) void save(); }}>
+        <Field label="Nombre"><Input className="text-foreground" autoFocus required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <SelectField label="Formato" value={format} options={DECK_FORMATS} onValue={setFormat} />
+      </form>
+    </Panel>
+  );
+}
+
+const memory = { mine: false };
+/** Una fila por carta, no por edición. */
+function byCard(items: Item[]): Card[] {
+  const m = new Map<string, Item>();
+  for (const i of items) { const k = cardKey(i.card), old = m.get(k); if (!old || i.created_at > old.created_at) m.set(k, i); }
+  return [...m.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((i) => i.card);
+}
+
+export function AddCardsPanel({ deck, onClose }: { deck: Deck; onClose: () => void }) {
+  const { items, prefs } = useStore();
+  const { changeCard, holds, owned } = useDecks();
+  const boards = boardsOf(deck.format);
+  const [board, setBoard] = useState<Board>(deck.format === "commander" && !deck.cards.some((r) => r.board === "commander") ? "commander" : "main");
+  const [q, setQ] = useState("");
+  const [mine, setMine] = useState(memory.mine);
+  const [found, setFound] = useState<{ q: string; cards: Card[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const text = q.trim();
+
+  useEffect(() => {
+    setError(null);
+    if (mine || text.length < 3) { setFound(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      searchDeckCards(text).then((c) => live && setFound({ q: text, cards: c })).catch((e) => live && setError(errorText(e)));
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [text, mine]);
+
+  const own = useMemo(() => byCard(items), [items]);
+  const matches = (c: Card) => normalize(`${c.name} ${c.name_es ?? ""}`).includes(normalize(text));
+  // Mientras llega la búsqueda nueva solo quedan las de antes que siguen valiendo: así no se añade otra carta sin querer.
+  const stale = found !== null && found.q !== text, kept = found && (stale ? found.cards.filter(matches) : found.cards);
+  const cards = mine ? own.filter(matches) : stale && kept?.length === 0 ? null : kept;
+  const count = (k: string) => deck.cards.reduce((n, r) => n + (r.board === board && cardKey(r.card) === k ? r.quantity : 0), 0);
+  // Se añade la edición que ya tienes, si hay alguna.
+  const pick = (c: Card) => own.find((x) => cardKey(x) === cardKey(c)) ?? c;
+
+  return (
+    <Panel title="Añadir cartas" description={deck.name} onClose={onClose} footer={<Button className="flex-1" onClick={() => window.history.back()}>Listo</Button>}>
+      <div className="flex min-h-[50dvh] flex-col gap-4">
+        <Segmented label="Dónde van" value={board} onValue={setBoard} options={boards.map((id) => ({ id, label: BOARD_LABELS[id] }))} />
+        <div className="flex"><SearchInput autoFocus={window.matchMedia("(hover: hover)").matches} label="Nombre de la carta" value={q} onValue={setQ} /></div>
+        <SwitchField label="Solo las que tengo" checked={mine} onChecked={(v) => { memory.mine = v; setMine(v); }} />
+        {error && <Notice>{error}</Notice>}
+        {!cards && !error && (text.length < 3 ? <p className="text-sm text-muted-foreground">Escribe al menos tres letras.</p> : <RowsSkeleton rows={4} />)}
+        {cards?.length === 0 && <p className="text-sm text-muted-foreground">{mine && items.length === 0 ? "Tu colección está vacía. Quita el filtro para buscar entre todas las cartas." : "No hay ninguna carta con ese nombre."}</p>}
+        <ul>{cards?.slice(0, 60).map((c) => {
+          const k = cardKey(c), name = displayName(c, prefs.language), n = owned.get(k) ?? 0;
+          return (
+            <li key={k} className="add-row flex items-center gap-3 border-b py-2 last:border-0">
+              <span className="w-11 shrink-0"><CardImage card={pick(c)} lang={prefs.language} size="small" /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium">{name}</span><span className="block text-sm text-muted-foreground">{prefs.basics && isBasic(c) ? "Se da por hecha" : <>{ownText(n, holds.get(k), deck.id)}{n === 0 && c.eur_min !== null && `, ${eur(c.eur_min)}`}</>}</span></span>
+              <Stepper n={count(k)} name={name} onStep={(d) => changeCard(deck.id, pick(c), board, d)} />
+            </li>
+          );
+        })}</ul>
+      </div>
+    </Panel>
+  );
+}
+
+export function DeckCardPanel({ deck, row, warning, onClose }: { deck: Deck; row: DeckRow; warning?: string; onClose: () => void }) {
+  const { prefs, setMap } = useStore();
+  const { changeCard, editCard, holds, owned, status } = useDecks();
+  const [prints, setPrints] = useState<Card[] | null>(null);
+  const key = cardKey(row.card), name = displayName(row.card, prefs.language);
+  const lack = row.quantity - (status.get(deck.id)?.have.get(row.id) ?? 0);
+  useEffect(() => {
+    let live = true;
+    fetchPrintings(key).then((p) => live && setPrints(p)).catch(() => undefined);
+    return () => { live = false; };
+  }, [key]);
+  const editions = useMemo(() => {
+    const date = (c: Card) => setMap.get(c.set_code)?.released_at ?? "";
+    const list = (prints ?? [row.card]).filter((c) => setMap.has(c.set_code)).sort((a, b) => date(b).localeCompare(date(a)) || a.sort_key.localeCompare(b.sort_key));
+    return [{ code: "", label: "Vale cualquiera" }, ...list.map((c) => ({ code: c.id, label: `${setMap.get(c.set_code)!.name} ${c.collector_number}, ${eur(c.eur_min)}` }))];
+  }, [prints, row.card, setMap]);
+  const boards = [...new Set([...boardsOf(deck.format), row.board])];
+  const saved = !row.id.startsWith("nueva-");
+  const market = row.card.cardmarket_id ? `https://www.cardmarket.com/es/Magic/Products?idProduct=${row.card.cardmarket_id}` : `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(row.card.name)}`;
+
+  return (
+    <Panel title={name} description={deck.name} onClose={onClose} footer={<Button className="flex-1" onClick={() => window.history.back()}>Listo</Button>}>
+      <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
+          <CardImage card={row.card} lang={prefs.language} />
+          <div className="flex min-w-0 flex-col gap-3 text-sm">
+            <Rarity rarity={row.card.rarity} />
+            <ManaPips cost={row.card.mana_cost} />
+            <p className="text-muted-foreground">{row.card.type_line}</p>
+            {warning && <p className="font-medium text-(--down)">{warning}</p>}
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="min-w-0"><span className="block font-medium">Copias en el mazo</span>
+            <span className="block text-sm text-muted-foreground">{prefs.basics && isBasic(row.card) ? "Tierra básica, se da por hecha" : ownText(owned.get(key) ?? 0, holds.get(key), deck.id)}{lack > 0 && `. ${lack === 1 ? "Falta 1" : `Faltan ${lack}`}${row.low !== null ? `, ${eur(lack * row.low)}` : ""}`}</span></span>
+          <Stepper n={row.quantity} name={name} onStep={(d) => changeCard(deck.id, row.card, row.board, d)} />
+        </div>
+        <SelectField label="Dónde va" value={row.board} options={boards.map((b) => ({ code: b, label: BOARD_LABELS[b] }))} onValue={(b) => { if (saved) void editCard(deck.id, row.id, { board: b as Board }); }} />
+        <SelectField label="Edición" value={row.pinned ? row.card.id : ""} options={editions} onValue={(id) => { if (saved) void editCard(deck.id, row.id, id ? { card: id, pinned: true } : { pinned: false }); }} />
+        <div className="flex flex-wrap gap-2">
+          {lack > 0 && <Button asChild variant="outline"><a href={market} target="_blank" rel="noreferrer">Ver en Cardmarket<ExternalLink size={16} strokeWidth={1.75} /></a></Button>}
+          <Button variant="destructive" onClick={() => changeCard(deck.id, row.card, row.board, -row.quantity)}><Trash2 size={18} strokeWidth={1.75} />Quitar del mazo</Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+async function copy(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast.error("El navegador no ha dejado copiar.");
+  }
+}
+
+export function DeckOptionsPanel({ deck, onClose }: { deck: Deck; onClose: () => void }) {
+  const { remove, status, update } = useDecks();
+  const [name, setName] = useState(deck.name);
+  const [format, setFormat] = useState(deck.format);
+  const [built, setBuilt] = useState(deck.built_at !== null);
+  const [sure, setSure] = useState(false);
+  const have = status.get(deck.id)?.have;
+  const missing = deckText(deck.cards, (r) => r.quantity - (have?.get(r.id) ?? 0));
+  const save = () => {
+    const patch: Parameters<typeof update>[1] = {};
+    if (name.trim() && name.trim() !== deck.name) patch.name = name.trim();
+    if (format !== deck.format) patch.format = format;
+    if (built !== (deck.built_at !== null)) patch.built_at = built ? new Date().toISOString() : null;
+    if (Object.keys(patch).length) void update(deck.id, patch);
+    window.history.back();
+  };
+  return (
+    <Panel title="Opciones del mazo" onClose={onClose} footer={<Button className="flex-1" disabled={!name.trim()} onClick={save}>Guardar</Button>}>
+      <div className="flex flex-col gap-6">
+        <Field label="Nombre"><Input className="text-foreground" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <SelectField label="Formato" value={format} options={DECK_FORMATS} onValue={setFormat} />
+        <div><SwitchField label="Lo tengo montado" checked={built} onChecked={setBuilt} /><p className="text-sm text-muted-foreground">Si lo activas, sus copias quedan reservadas y no cuentan para los demás mazos.</p></div>
+        <div className="flex flex-col gap-2">
+          <Button variant="outline" disabled={deck.cards.length === 0} onClick={() => void copy(deckText(deck.cards), "Lista copiada")}><ClipboardCopy size={18} strokeWidth={1.75} />Copiar la lista</Button>
+          <Button variant="outline" disabled={!missing} onClick={() => void copy(missing, "Lista de lo que falta copiada")}><ClipboardCopy size={18} strokeWidth={1.75} />Copiar lo que falta</Button>
+        </div>
+        <div className="border-t pt-4">
+          {sure ? <div className="flex flex-wrap items-center gap-2"><span className="w-full text-sm text-muted-foreground">Se borra el mazo. Las cartas siguen en tu colección. No se puede deshacer.</span>
+              <Button variant="destructive" onClick={() => void remove(deck.id).then((ok) => { if (ok) window.location.hash = "#/mazos"; })}>Sí, borrar</Button><Button variant="ghost" onClick={() => setSure(false)}>Cancelar</Button></div>
+            : <Button variant="destructive" onClick={() => setSure(true)}><Trash2 size={18} strokeWidth={1.75} />Borrar mazo</Button>}
+        </div>
+      </div>
+    </Panel>
+  );
+}

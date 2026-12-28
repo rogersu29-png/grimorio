@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import type { Card } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
@@ -38,16 +38,21 @@ function Counter({ card, copies, name, onOpen }: { card: Card; copies: number; n
   );
 }
 
-interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean }
+const Mark = ({ on, className }: { on: boolean; className?: string }) => (
+  <span className={cn("mark grid size-8 shrink-0 place-items-center rounded-full border-2 transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-white/80 bg-black/60", className)} aria-hidden="true">{on && <Check size={18} strokeWidth={2.5} />}</span>
+);
 
-const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, lit }: ItemProps) {
+interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void }
+
+const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, lit, mark }: ItemProps) {
   const { prefs } = useStore();
   const name = displayName(card, prefs.language);
   return (
     <article className="card -m-3 p-3 [contain-intrinsic-size:auto_340px] [content-visibility:auto]">
       <button type="button" className="card-face foil glow group block w-full rounded-[4.75%/3.4%]" data-owned={copies > 0} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer}
-        onClick={() => onOpen(card)} aria-label={copies ? `${name}, tienes ${copies}` : `${name}, no la tienes`}>
+        onClick={() => (mark ?? onOpen)(card)} aria-pressed={mark ? copies > 0 : undefined} aria-label={copies ? `${name}, tienes ${copies}` : `${name}, no la tienes`}>
         <CardImage card={card} lang={prefs.language} className={cn("transition-opacity", !copies && !lit && "opacity-40 group-hover:opacity-90")} />
+        {mark && <Mark on={copies > 0} className="absolute top-2 right-2 z-10" />}
       </button>
       <div className="flex min-h-11 items-center justify-between gap-1 pt-1">
         <span className="min-w-0">
@@ -61,12 +66,13 @@ const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, 
   );
 });
 
-const Row = memo(function Row({ card, copies, price, change, onOpen, showSet }: ItemProps) {
+const Row = memo(function Row({ card, copies, price, change, onOpen, showSet, mark }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
     <li className="flex items-center gap-2 border-b py-2 last:border-0">
-      <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => onOpen(card)}>
+      <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left transition-colors hover:bg-muted/60 active:bg-muted" aria-pressed={mark ? copies > 0 : undefined} onClick={() => (mark ?? onOpen)(card)}>
+        {mark && <Mark on={copies > 0} />}
         <span className="min-w-0 flex-1">
           <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}>{name}</span>
           <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />, {showSet ? `${setMap.get(card.set_code)?.name ?? card.set_code} ${card.collector_number}` : `número ${card.collector_number}`}</span>
@@ -78,8 +84,10 @@ const Row = memo(function Row({ card, copies, price, change, onOpen, showSet }: 
   );
 });
 
-export function CardList({ cards, copies, onOpen, showSet, priceOf, lit }: {
+export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark }: {
   cards: Card[]; copies: (id: string) => number; onOpen: (c: Card) => void; showSet?: boolean; priceOf?: (c: Card) => number | null; lit?: boolean;
+  /** Con «mark», tocar una carta la marca como «tengo» o «no tengo» en vez de abrirla. */
+  mark?: (c: Card) => void;
 }) {
   const { prefs, byCard, refs } = useStore();
   const [limit, setLimit] = useState(180);
@@ -87,7 +95,7 @@ export function CardList({ cards, copies, onOpen, showSet, priceOf, lit }: {
   // Con «priceOf» el precio es el de todas mis copias; si no, el de una copia normal o, si no existe, foil.
   const changeOf = (c: Card) => priceOf ? totalVariation(byCard.get(c.id) ?? [], refs) : variation(c, c.eur !== null ? "nonfoil" : "foil", refs.get(c.id));
   const Item = grid ? Tile : Row;
-  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} change={changeOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} />);
+  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} change={changeOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} />);
   return (
     <>
       {grid ? <div className={CARD_GRID}>{list}</div> : <ul>{list}</ul>}

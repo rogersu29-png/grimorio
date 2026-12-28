@@ -1,11 +1,12 @@
-import { Layers, LibraryBig, Search, Settings, type LucideIcon } from "lucide-react";
+import { Layers, LibraryBig, Search, Settings, SquareStack, type LucideIcon } from "lucide-react";
 import { Emblem, Wordmark } from "./Marca";
 
-export type NavRoute = "collection" | "expansions" | "search" | "settings";
+export type NavRoute = "collection" | "expansions" | "decks" | "search" | "settings";
 
 const NAV: { id: NavRoute; href: string; label: string; Icon: LucideIcon }[] = [
   { id: "collection", href: "#/coleccion", label: "Colección", Icon: Layers },
   { id: "expansions", href: "#/expansiones", label: "Expansiones", Icon: LibraryBig },
+  { id: "decks", href: "#/mazos", label: "Mazos", Icon: SquareStack },
   { id: "search", href: "#/buscar", label: "Buscar", Icon: Search },
   { id: "settings", href: "#/ajustes", label: "Ajustes", Icon: Settings }
 ];
