@@ -18,3 +18,13 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>
 );
+
+// Al llegar una versión nueva, la app se recarga sola si se acaba de abrir. Si ya la estás usando, espera a la próxima vez.
+if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloaded || performance.now() > 15_000) return;
+    reloaded = true;
+    window.location.reload();
+  });
+}
