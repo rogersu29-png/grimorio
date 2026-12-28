@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { errorText, supabase } from "../lib/api";
+import { Logo } from "../components/Logo";
 
 type Mode = "in" | "up" | "forgot";
 
@@ -59,7 +60,7 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
   return (
     <main className="login">
       <form className="login-card" onSubmit={(e) => void submit(e)}>
-        <img src="./icon.svg" alt="" width={56} height={56} />
+        <Logo size={150} full />
         <h1>Grimorio</h1>
         <p className="quiet">Tu colección de Magic, en el móvil y en el PC.</p>
         {!recovering && (

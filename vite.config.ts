@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icon.svg", "apple-touch-icon.png"],
+      includeAssets: ["favicon.svg", "apple-touch-icon.png"],
       manifest: {
         name: "Grimorio — Colección de Magic",
         short_name: "Grimorio",
@@ -17,7 +17,7 @@ export default defineConfig({
         start_url: "./",
         scope: "./",
         display: "standalone",
-        background_color: "#16110f",
+        background_color: "#121317",
         theme_color: "#16110f",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },

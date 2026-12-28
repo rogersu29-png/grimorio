@@ -1,4 +1,5 @@
 import { IconCollection, IconExpansions, IconHome, IconMarket, IconSearch, IconSystem } from "./ui";
+import { Logo } from "./Logo";
 
 export type NavRoute = "home" | "collection" | "expansions" | "search" | "prices" | "system";
 
@@ -13,10 +14,7 @@ const NAV: { id: NavRoute; href: string; label: string; short: string; Icon: Rea
 
 const Brand = () => (
   <a className="brand" href="#/inicio">
-    <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M14 2.5L23.5 8v12L14 25.5 4.5 20V8L14 2.5Z" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M14 8L18.6 14 14 20 9.4 14 14 8Z" fill="currentColor" />
-    </svg>
+    <Logo size={42} />
     <span>Grimorio</span>
   </a>
 );
