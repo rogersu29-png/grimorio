@@ -1,6 +1,6 @@
 /* Grimorio: cuero oscuro, pan de oro y la ilustración como protagonista. */
 :root {
-  --page: #16110f; --panel: #211916; --raised: #2e2320; --line: #42332d;
+  --page: #16110f; --panel: #211916; --raised: #2e2320; --line: #42332d; --edge: #7d675d;
   --text: #f1e8d6; --soft: #bba998; --gold: #d9ae52; --gold-ink: #221704;
   --green: #7cc49a; --alert: #f0a183;
   --mythic: #f08a4b; --rare: #d9ae52; --uncommon: #b9c6cf; --common: #a59689;
@@ -10,8 +10,8 @@
   --body: "Alegreya Sans", "Segoe UI", sans-serif;
   --tabs-h: 62px;
 }
-:root[data-theme="emerald-archive"] { --page: #0f1613; --panel: #17211c; --raised: #213029; --line: #31443a; --soft: #a5b5aa; }
-:root[data-theme="slate-tome"] { --page: #121519; --panel: #1b2026; --raised: #272e36; --line: #3a444f; --soft: #a9b2bc; }
+:root[data-theme="emerald-archive"] { --page: #0f1613; --panel: #17211c; --raised: #213029; --line: #31443a; --edge: #667f72; --soft: #a5b5aa; }
+:root[data-theme="slate-tome"] { --page: #121519; --panel: #1b2026; --raised: #272e36; --line: #3a444f; --edge: #6d7a88; --soft: #a9b2bc; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
@@ -27,7 +27,7 @@ button { cursor: pointer; }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 
 /* Controles */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--text); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 6px; background: var(--raised); color: var(--text); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .btn:hover { border-color: var(--soft); }
 .btn.primary { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
 .btn.primary:hover { filter: brightness(1.08); }
@@ -35,7 +35,7 @@ button { cursor: pointer; }
 .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; background: none; border: 0; border-radius: 6px; color: var(--soft); }
 .icon-btn:hover, .icon-btn[aria-current] { color: var(--gold); }
 .link { background: none; border: 0; padding: 10px 0; color: var(--gold); text-decoration: underline; text-underline-offset: 3px; }
-input:not([type="checkbox"]), select { width: 100%; min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 17px; }
+input:not([type="checkbox"]), select { width: 100%; min-height: 44px; padding: 0 12px; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; font-size: 17px; }
 input::placeholder { color: var(--soft); opacity: 1; }
 input:focus, select:focus { border-color: var(--gold); }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: var(--soft); }
@@ -51,7 +51,7 @@ input:focus, select:focus { border-color: var(--gold); }
 
 .seg { display: flex; align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--panel); border-radius: 6px; padding: 3px; }
 .seg::-webkit-scrollbar { display: none; }
-.seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; background: none; border: 0; border-radius: 4px; color: var(--soft); font-weight: 500; white-space: nowrap; }
+.seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; background: none; border: 0; border-radius: 4px; color: var(--soft); font-weight: 500; white-space: nowrap; }
 .seg button:hover { color: var(--text); }
 .seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); font-weight: 700; }
 .seg button span { color: var(--soft); font-weight: 400; font-size: 15px; }
