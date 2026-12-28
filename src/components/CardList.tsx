@@ -3,7 +3,8 @@ import { Minus, Plus } from "lucide-react";
 import type { Card } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { displayName, eur, imageUrl, num, rarityColor } from "../lib/cards";
+import { displayName, eur, imageUrl, num, rarityColor, totalVariation, variation, type Variation } from "../lib/cards";
+import { Change } from "./Change";
 import { Button } from "./ui/button";
 import { CARD_GRID, Rarity } from "./ui/display";
 
@@ -37,9 +38,9 @@ function Counter({ card, copies, name, onOpen }: { card: Card; copies: number; n
   );
 }
 
-interface ItemProps { card: Card; copies: number; price: number | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean }
+interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean }
 
-const Tile = memo(function Tile({ card, copies, price, onOpen, showSet, lit }: ItemProps) {
+const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, lit }: ItemProps) {
   const { prefs } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -51,6 +52,7 @@ const Tile = memo(function Tile({ card, copies, price, onOpen, showSet, lit }: I
       <div className="flex min-h-11 items-center justify-between gap-1 pt-1">
         <span className="min-w-0">
           <span className="block text-sm font-medium">{eur(price)}</span>
+          <Change v={change} className="block" />
           {showSet && <span className="block truncate text-xs text-muted-foreground">{card.set_code.toUpperCase()} {card.collector_number}</span>}
         </span>
         <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
@@ -59,7 +61,7 @@ const Tile = memo(function Tile({ card, copies, price, onOpen, showSet, lit }: I
   );
 });
 
-const Row = memo(function Row({ card, copies, price, onOpen, showSet }: ItemProps) {
+const Row = memo(function Row({ card, copies, price, change, onOpen, showSet }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -69,7 +71,7 @@ const Row = memo(function Row({ card, copies, price, onOpen, showSet }: ItemProp
           <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}>{name}</span>
           <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />, {showSet ? `${setMap.get(card.set_code)?.name ?? card.set_code} ${card.collector_number}` : `número ${card.collector_number}`}</span>
         </span>
-        <span className="w-18 shrink-0 text-right text-sm">{eur(price)}</span>
+        <span className="flex w-18 shrink-0 flex-col items-end text-sm">{eur(price)}<Change v={change} /></span>
       </button>
       <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
     </li>
@@ -79,11 +81,13 @@ const Row = memo(function Row({ card, copies, price, onOpen, showSet }: ItemProp
 export function CardList({ cards, copies, onOpen, showSet, priceOf, lit }: {
   cards: Card[]; copies: (id: string) => number; onOpen: (c: Card) => void; showSet?: boolean; priceOf?: (c: Card) => number | null; lit?: boolean;
 }) {
-  const { prefs } = useStore();
+  const { prefs, byCard, refs } = useStore();
   const [limit, setLimit] = useState(180);
   const grid = prefs.view === "grid";
+  // Con «priceOf» el precio es el de todas mis copias; si no, el de una copia normal o, si no existe, foil.
+  const changeOf = (c: Card) => priceOf ? totalVariation(byCard.get(c.id) ?? [], refs) : variation(c, c.eur !== null ? "nonfoil" : "foil", refs.get(c.id));
   const Item = grid ? Tile : Row;
-  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} onOpen={onOpen} showSet={showSet} lit={lit} />);
+  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} change={changeOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} />);
   return (
     <>
       {grid ? <div className={CARD_GRID}>{list}</div> : <ul>{list}</ul>}

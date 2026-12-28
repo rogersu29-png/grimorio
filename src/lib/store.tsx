@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchSets, fetchSync, type Card, type Finish, type Item, type MtgSet, type SyncState } from "./api";
+import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchPriceRefs, fetchSets, fetchSync, type Card, type Finish, type Item, type MtgSet, type PriceRef, type SyncState } from "./api";
 import { defaults, progressBySet, type SetProgress } from "./cards";
 import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
 import { toast } from "sonner";
@@ -12,6 +12,8 @@ interface Store {
   items: Item[];
   byCard: Map<string, Item[]>;
   progress: Map<string, SetProgress>;
+  /** Precio anterior de cada carta de la colección. */
+  refs: Map<string, PriceRef>;
   sync: SyncState | null;
   prefs: UiPrefs;
   setPrefs: (p: Partial<UiPrefs>) => void;
@@ -35,6 +37,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [sets, setSets] = useState<MtgSet[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+  const [refs, setRefs] = useState<Map<string, PriceRef>>(new Map());
   const [sync, setSync] = useState<SyncState | null>(null);
   const [prefs, setPrefsState] = useState<UiPrefs>(loadUiPrefs);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -47,7 +50,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const reload = useCallback(async () => {
     try {
-      const [s, i, y] = await Promise.all([fetchSets(), fetchItems(), fetchSync()]);
+      // Si fallan los precios anteriores, la app sigue: solo se quedan sin porcentaje.
+      const [s, i, y, p] = await Promise.all([fetchSets(), fetchItems(), fetchSync(), fetchPriceRefs().catch(() => null)]);
+      if (p) setRefs(new Map(p.map((r) => [r.card_id, r])));
       setSets(s);
       setItems(i);
       setSync(y);
@@ -104,7 +109,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (delta === 1) { void change(card, 1, d.finish, d.language); return true; }
     const mine = byCard.get(card.id) ?? [];
     const item = mine.find((i) => i.finish === d.finish && i.language === d.language && i.condition === "NM") ?? (mine.length === 1 ? mine[0] : undefined);
-    if (!item) return false;
+    // Si hay copias con coste, sitio o notas, se elige en la ficha cuál sale.
+    if (!item || mine.filter((i) => i.finish === item.finish && i.language === item.language && i.condition === item.condition).length > 1) return false;
     void change(card, -1, item.finish, item.language, item.condition);
     return true;
   }, [byCard, change, prefs.language]);
@@ -112,8 +118,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setMap = useMemo(() => new Map(sets.map((s) => [s.code, s])), [sets]);
 
   const value = useMemo<Store>(
-    () => ({ loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickChange }),
-    [loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickChange]
+    () => ({ loading, error, sets, setMap, items, byCard, progress, refs, sync, prefs, setPrefs, reload, refreshCard, change, quickChange }),
+    [loading, error, sets, setMap, items, byCard, progress, refs, sync, prefs, setPrefs, reload, refreshCard, change, quickChange]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

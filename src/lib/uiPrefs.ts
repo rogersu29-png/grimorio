@@ -13,12 +13,14 @@ export interface UiPrefs {
   language: "es" | "en";
   /** true: solo la colección principal; false: también versiones alternativas. */
   baseOnly: boolean;
+  /** Las repetidas, juntas o una fila por copia. */
+  copies: "group" | "single";
   /** Apertura y demás movimiento. */
   effects: boolean;
 }
 
 const KEY = "grimorio_ui_prefs_v2";
-const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, effects: true };
+const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", effects: true };
 
 export function loadUiPrefs(): UiPrefs {
   try {

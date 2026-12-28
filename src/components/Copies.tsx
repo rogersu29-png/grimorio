@@ -1,0 +1,135 @@
+import { useState } from "react";
+import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { changeItem, deleteItem, editCopies, errorText, type Card, type Finish, type Item, type ItemPatch } from "../lib/api";
+import { useStore } from "../lib/store";
+import { conditionLabel, displayName, eur, finishLabel, langLabel, num, priceFor, variation } from "../lib/cards";
+import { CARD_CONDITIONS, CARD_LANGUAGES } from "../lib/mtg";
+import { Change } from "./Change";
+import { CardImage } from "./CardList";
+import { Button } from "./ui/button";
+import { Field, Input, Segmented, SelectField } from "./ui/fields";
+
+export interface Copy { key: string; item: Item; n: number; of: number }
+
+/** Una entrada por copia física. «n de m» cuenta las copias de la misma impresión. */
+export function eachCopy(items: Item[]): Copy[] {
+  const total = new Map<string, number>(), seen = new Map<string, number>();
+  for (const i of items) total.set(i.card_id, (total.get(i.card_id) ?? 0) + i.quantity);
+  return items.flatMap((item) => Array.from({ length: item.quantity }, (_, k) => {
+    const n = (seen.get(item.card_id) ?? 0) + 1;
+    seen.set(item.card_id, n);
+    return { key: `${item.id}-${k}`, item, n, of: total.get(item.card_id)! };
+  }));
+}
+
+export function CopiesToggle() {
+  const { prefs, setPrefs } = useStore();
+  return <Segmented className="copies-toggle mb-2 sm:max-w-sm" label="Cómo ver las copias" value={prefs.copies} onValue={(copies) => setPrefs({ copies })} options={[{ id: "group", label: "Agrupadas" }, { id: "single", label: "Copia a copia" }]} />;
+}
+
+function useRun(cardId: string) {
+  const { refreshCard } = useStore();
+  const [busy, setBusy] = useState(false);
+  const run = async (job: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await job();
+      await refreshCard(cardId);
+      return true;
+    } catch (e) {
+      toast.error(errorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, run };
+}
+
+const finishes = (i: Item) => [...new Set([...i.card.finishes, i.finish])].map((f) => ({ code: f, label: finishLabel(f) }));
+
+/** Formulario con botón: nada cambia hasta guardar. «count» limita el cambio a esas copias. */
+function CopyForm({ item, count, onDone }: { item: Item; count?: number; onDone: () => void }) {
+  const { busy, run } = useRun(item.card_id);
+  const [f, setF] = useState({ finish: item.finish as string, language: item.language, condition: item.condition, price: item.purchase_price?.toString() ?? "", location: item.location ?? "", notes: item.notes ?? "" });
+  const upd = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const save = async () => {
+    const patch: ItemPatch = { finish: f.finish as Finish, language: f.language, condition: f.condition, purchase_price: f.price === "" ? null : Number(f.price), location: f.location.trim() || null, notes: f.notes.trim() || null };
+    if (await run(() => editCopies(item.id, patch, count))) onDone();
+  };
+  return (
+    <form className="copy-form grid grid-cols-2 gap-4 py-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <SelectField label="Acabado" value={f.finish} options={finishes(item)} onValue={(finish) => upd({ finish })} />
+      <SelectField label="Idioma" value={f.language} options={CARD_LANGUAGES} onValue={(language) => upd({ language })} />
+      <SelectField label="Estado" value={f.condition} options={CARD_CONDITIONS} onValue={(condition) => upd({ condition })} />
+      <Field label="Te costó (€ por copia)"><Input className="text-foreground" type="number" min={0} step="0.01" inputMode="decimal" value={f.price} onChange={(e) => upd({ price: e.target.value })} /></Field>
+      <Field label="Dónde está"><Input className="text-foreground" maxLength={200} placeholder="Caja 2" value={f.location} onChange={(e) => upd({ location: e.target.value })} /></Field>
+      <Field label="Notas"><Input className="text-foreground" maxLength={2000} value={f.notes} onChange={(e) => upd({ notes: e.target.value })} /></Field>
+      <div className="col-span-2 flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={busy}>{count === 1 ? "Guardar esta copia" : "Guardar"}</Button>
+        <Button variant="ghost" onClick={onDone}>Cancelar</Button>
+        {!count && <Button variant="destructive" className="ml-auto" disabled={busy} onClick={() => void run(() => deleteItem(item.id))}><Trash2 size={18} strokeWidth={1.75} />Quitar todas</Button>}
+      </div>
+    </form>
+  );
+}
+
+const about = (i: Item) => `${finishLabel(i.finish)}, ${langLabel(i.language).toLowerCase()}`;
+const extra = (i: Item) => [conditionLabel(i.condition), i.location, i.purchase_price !== null && `costó ${eur(i.purchase_price)}`, i.notes].filter(Boolean).join(", ");
+
+/** Copias iguales en una sola línea, con contador. */
+export function CopyLine({ item }: { item: Item }) {
+  const { busy, run } = useRun(item.card_id);
+  const [open, setOpen] = useState(false);
+  const step = (d: number) => void run(() => changeItem(item.id, d));
+  return (
+    <li className="copy border-b py-2 last:border-0">
+      <div className="flex items-center gap-1">
+        <span className="min-w-0 flex-1"><span className="block font-medium">{about(item)}</span><span className="block text-sm text-muted-foreground">{extra(item)}</span></span>
+        <Button variant="ghost" size="icon" aria-label="Editar estas copias" aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
+        <Button variant="secondary" size="icon" aria-label="Quitar una" disabled={busy} onClick={() => step(-1)}><Minus size={18} strokeWidth={1.75} /></Button>
+        <b className="w-8 text-center font-semibold">{num(item.quantity)}</b>
+        <Button variant="secondary" size="icon" aria-label="Añadir una" disabled={busy} onClick={() => step(1)}><Plus size={18} strokeWidth={1.75} /></Button>
+      </div>
+      {open && <CopyForm item={item} onDone={() => setOpen(false)} />}
+    </li>
+  );
+}
+
+/** Una sola copia física. Con «onOpen» lleva también la carta, para las listas. */
+export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen?: (c: Card) => void }) {
+  const { prefs, refs, setMap } = useStore();
+  const { busy, run } = useRun(item.card_id);
+  const [open, setOpen] = useState(false);
+  const name = displayName(item.card, prefs.language);
+  return (
+    <li className="single border-b py-2 last:border-0">
+      <div className="flex items-center gap-2 sm:gap-4">
+        {onOpen && <button type="button" className="w-12 shrink-0 rounded-[4.75%/3.4%]" aria-label={`Ver ${name}`} onClick={() => onOpen(item.card)}><CardImage card={item.card} lang={prefs.language} size="small" /></button>}
+        <span className="min-w-0 flex-1 text-sm">
+          {onOpen && <span className="block truncate text-base font-medium">{name}</span>}
+          <span className="block"><span className="text-muted-foreground">Copia {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code} ${item.card.collector_number}`}</span></span>
+          <span className="block">{about(item)}, <span className="text-muted-foreground">{extra(item).replace(/^./, (c) => c.toLowerCase())}</span></span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(priceFor(item.card, item.finish))}<Change v={variation(item.card, item.finish, refs.get(item.card_id))} /></span>
+        <span className="flex shrink-0">
+          <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Editar la copia ${n} de ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
+          <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Quitar la copia ${n} de ${name}`} disabled={busy} onClick={() => void run(() => changeItem(item.id, -1))}><Trash2 size={18} strokeWidth={1.75} /></Button>
+        </span>
+      </div>
+      {open && <CopyForm item={item} count={1} onDone={() => setOpen(false)} />}
+    </li>
+  );
+}
+
+export function SingleList({ items, onOpen }: { items: Item[]; onOpen: (c: Card) => void }) {
+  const [limit, setLimit] = useState(100);
+  const list = eachCopy(items);
+  return (
+    <>
+      <ul>{list.slice(0, limit).map(({ key, ...c }) => <SingleCopy key={key} {...c} onOpen={onOpen} />)}</ul>
+      {list.length > limit && <Button variant="outline" className="mx-auto flex" onClick={() => setLimit(limit + 200)}>Mostrar más ({num(list.length - limit)} restantes)</Button>}
+    </>
+  );
+}

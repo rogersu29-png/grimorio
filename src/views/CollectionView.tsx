@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import { Layers } from "lucide-react";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
-import { copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural } from "../lib/cards";
+import { copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, totalVariation, variation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { Metrics } from "../components/Metrics";
+import { Change } from "../components/Change";
+import { CopiesToggle, SingleList } from "../components/Copies";
 import { CardList } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { SetRow, setHref } from "../components/SetRow";
@@ -18,7 +20,8 @@ const EMPTY = { q: "", set: "", colors: [] as string[], rarities: [] as string[]
 const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
 
 export function CollectionView({ tab }: { tab: CollectionTab }) {
-  const { items, sets, progress, byCard, prefs } = useStore();
+  const { items, sets, progress, byCard, prefs, refs } = useStore();
+  const moved = useMemo(() => totalVariation(items, refs), [items, refs]);
   const value = [...progress.values()].reduce((n, p) => n + p.value, 0);
   const latest = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -48,7 +51,7 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
       <h1>Colección</h1>
       <Metrics items={[
         { label: "Cartas", value: num(copiesOf(items)), note: `${num(byCard.size)} distintas` },
-        { label: "Valor estimado", value: eur(value), note: "Ver evolución", href: "#/coleccion/valor" },
+        { label: "Valor estimado", value: eur(value), note: moved ? <Change v={moved} /> : "Ver evolución", href: "#/coleccion/valor" },
         ...(last ? [{ label: "Progreso", value: percent(last.owned, last.total), note: last.set.name, href: setHref(last.set.code) }] : [])
       ]} />
       <Segmented label="Qué ver" value={tab} onValue={(t) => { window.location.hash = t === "expansiones" ? "#/coleccion" : `#/coleccion/${t}`; }}
@@ -87,7 +90,7 @@ function MySets() {
 }
 
 function MyCards({ dup }: { dup: boolean }) {
-  const { items, setMap, prefs } = useStore();
+  const { items, setMap, prefs, refs } = useStore();
   const [f, setF] = useState({ ...memory.cards });
   const [open, setOpen] = useState<Card | null>(null);
   const upd = (p: Partial<typeof EMPTY>) => { Object.assign(memory.cards, p); setF({ ...memory.cards }); };
@@ -96,7 +99,7 @@ function MyCards({ dup }: { dup: boolean }) {
   const langs = useMemo(() => [...new Set(items.map((i) => i.language))], [items]);
   const rows = useMemo(() => {
     const text = normalize(f.q);
-    const m = new Map<string, { card: Card; copies: number; value: number; last: string }>();
+    const m = new Map<string, { card: Card; copies: number; value: number; last: string; move: number; lines: Item[] }>();
     for (const i of items) {
       const c = i.card;
       if (f.set && c.set_code !== f.set) continue;
@@ -104,7 +107,10 @@ function MyCards({ dup }: { dup: boolean }) {
       if (f.lang && i.language !== f.lang) continue;
       if (!matchesPicks(c, f.colors, f.rarities)) continue;
       if (text && !normalize(`${c.name} ${c.name_es ?? ""}`).includes(text)) continue;
-      const r = m.get(c.id) ?? { card: c, copies: 0, value: 0, last: "" };
+      const r = m.get(c.id) ?? { card: c, copies: 0, value: 0, last: "", move: 0, lines: [] };
+      const v = variation(c, i.finish, refs.get(c.id));
+      if (v) r.move += (v.now - v.prev) * i.quantity;
+      r.lines.push(i);
       r.copies += i.quantity;
       r.value += itemValue(i);
       if (i.created_at > r.last) r.last = i.created_at;
@@ -113,12 +119,14 @@ function MyCards({ dup }: { dup: boolean }) {
     const by: Record<string, (a: Row, b: Row) => number> = {
       recent: (a, b) => b.last.localeCompare(a.last),
       value: (a, b) => b.value - a.value,
+      up: (a, b) => b.move - a.move,
+      down: (a, b) => a.move - b.move,
       name: (a, b) => displayName(a.card, prefs.language).localeCompare(displayName(b.card, prefs.language), "es"),
       set: (a, b) => (setMap.get(b.card.set_code)?.released_at ?? "").localeCompare(setMap.get(a.card.set_code)?.released_at ?? "") || a.card.set_code.localeCompare(b.card.set_code) || a.card.sort_key.localeCompare(b.card.sort_key)
     };
-    type Row = { card: Card; copies: number; value: number; last: string };
+    type Row = { card: Card; copies: number; value: number; last: string; move: number; lines: Item[] };
     return [...m.values()].filter((r) => !dup || r.copies > 1).sort(by[f.sort]);
-  }, [items, f, dup, prefs.language, setMap]);
+  }, [items, f, dup, prefs.language, setMap, refs]);
 
   const map = useMemo(() => new Map(rows.map((r) => [r.card.id, r])), [rows]);
   const spare = rows.reduce((n, r) => n + r.copies - 1, 0);
@@ -127,7 +135,7 @@ function MyCards({ dup }: { dup: boolean }) {
   return (
     <>
       <FilterBar q={f.q} onQ={(q) => upd({ q })} label={dup ? "Buscar en tus repetidas" : "Buscar en tus cartas"} active={active} result={`Ver ${plural(rows.length, "carta", "cartas")}`} onReset={reset}>
-        <SelectField label="Ordenar por" value={f.sort} onValue={(sort) => upd({ sort })} options={[{ code: "recent", label: "Últimas añadidas" }, { code: "value", label: "Más valor" }, { code: "name", label: "Nombre" }, { code: "set", label: "Expansión" }]} />
+        <SelectField label="Ordenar por" value={f.sort} onValue={(sort) => upd({ sort })} options={[{ code: "recent", label: "Últimas añadidas" }, { code: "value", label: "Más valor" }, { code: "up", label: "Más han subido" }, { code: "down", label: "Más han bajado" }, { code: "name", label: "Nombre" }, { code: "set", label: "Expansión" }]} />
         <SelectField label="Expansión" value={f.set} onValue={(set) => upd({ set })} options={[{ code: "", label: "Todas" }, ...mySets]} />
         <SelectField label="Acabado" value={f.finish} onValue={(finish) => upd({ finish })} options={[{ code: "", label: "Todos" }, ...["nonfoil", "foil", "etched"].map((x) => ({ code: x, label: finishLabel(x) }))]} />
         <SelectField label="Idioma" value={f.lang} onValue={(lang) => upd({ lang })} options={[{ code: "", label: "Todos" }, ...langs.map((l) => ({ code: l, label: langLabel(l) }))]} />
@@ -140,7 +148,9 @@ function MyCards({ dup }: { dup: boolean }) {
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="No tienes repetidas" text="Cuando tengas más de una copia de una carta, aparecerá aquí." />
       ) : <>
         {dup && <p className="text-sm text-muted-foreground">{plural(rows.length, "carta repetida", "cartas repetidas")}, {plural(spare, "copia", "copias")} de sobra.</p>}
-        <CardList cards={rows.map((r) => r.card)} copies={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} onOpen={setOpen} showSet />
+        {dup && <CopiesToggle />}
+        {dup && prefs.copies === "single" ? <SingleList items={rows.flatMap((r) => r.lines)} onOpen={setOpen} />
+          : <CardList cards={rows.map((r) => r.card)} copies={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} onOpen={setOpen} showSet />}
       </>}
       {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
     </>

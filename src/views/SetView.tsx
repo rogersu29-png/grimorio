@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, SearchX } from "lucide-react";
 import { errorText, fetchSetCards, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { copiesOf, coverUrl, eur, matchesPicks, normalize, num, percent, plural } from "../lib/cards";
+import { copiesOf, coverUrl, eur, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { Metrics } from "../components/Metrics";
+import { Change } from "../components/Change";
+import { CopiesToggle, SingleList } from "../components/Copies";
 import { CardList } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { SetSymbol, useSetCount } from "../components/SetRow";
@@ -27,8 +29,9 @@ export function SetView({ code, back }: { code: string; back: string }) {
 }
 
 function SetContent({ set, back }: { set: MtgSet; back: string }) {
-  const { byCard, progress, prefs } = useStore();
+  const { items, byCard, progress, prefs, refs } = useStore();
   const mine = progress.get(set.code);
+  const moved = useMemo(() => totalVariation(items.filter((i) => i.card.set_code === set.code), refs), [items, refs, set.code]);
   const [cards, setCards] = useState<Card[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
@@ -98,7 +101,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
         </div>
         <Metrics items={[
           { label: "Progreso", value: percent(owned, total), note: `${num(owned)} de ${num(total)}` },
-          { label: "Valor estimado", value: eur(mine?.value ?? 0), note: plural(mine?.copies ?? 0, "copia", "copias") },
+          { label: "Valor estimado", value: eur(mine?.value ?? 0), note: moved ? <Change v={moved} /> : plural(mine?.copies ?? 0, "copia", "copias") },
           { label: "Completarla", value: cards ? eur(counts.cost) : "…", note: counts.unpriced > 0 ? `${num(counts.unpriced)} sin precio` : plural(missing, "carta", "cartas") }
         ]} />
       </header>
@@ -117,7 +120,8 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       {cards?.length === 0 && <Empty icon={<SetSymbol set={set} size={32} />} title="Todavía no hay cartas" text={set.cards_synced_at ? "Aún no se ha publicado ninguna carta de esta expansión." : "Se están descargando. Vuelve en un rato."} />}
       {cards && cards.length > 0 && shown.length === 0 && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title={emptyTitle} text={emptyText}>{filtered && <Button variant="outline" onClick={() => { setQ(""); setColors([]); setRarities([]); }}>Quitar filtros</Button>}</Empty>}
       {tab === "dup" && counts.dup > 0 && <p className="text-sm text-muted-foreground">{plural(counts.spare, "copia", "copias")} de sobra.</p>}
-      <CardList key={`${tab}${colors}${rarities}${sort}${prefs.baseOnly}`} cards={shown} copies={copies} onOpen={setOpen} lit={tab === "missing"} />
+      {tab === "dup" && counts.dup > 0 && <CopiesToggle />}
+      {tab === "dup" && prefs.copies === "single" ? <SingleList items={shown.flatMap((c) => byCard.get(c.id) ?? [])} onOpen={setOpen} /> : <CardList key={`${tab}${colors}${rarities}${sort}${prefs.baseOnly}`} cards={shown} copies={copies} onOpen={setOpen} lit={tab === "missing"} />}
       {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
     </div>
   );

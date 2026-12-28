@@ -72,6 +72,8 @@ export interface SyncState {
 
 export interface Snapshot { day: string; total_eur: number; copies: number; unique_cards: number }
 export interface PricePoint { day: string; eur: number | null; eur_foil: number | null; eur_etched: number | null }
+/** Precio que tenía una carta en la observación anterior a la última. */
+export interface PriceRef { card_id: string; day: string; prev_day: string; prev_eur: number | null; prev_eur_foil: number | null; prev_eur_etched: number | null }
 export interface Oracle { oracle_text: string | null; legalities: Record<string, string> }
 
 const CARD_COLS =
@@ -126,10 +128,20 @@ export async function changeQuantity(cardId: string, delta: number, finish: Fini
   if (error) throw error;
 }
 
-export async function updateItem(id: string, patch: Partial<Pick<Item, "finish" | "language" | "condition" | "purchase_price" | "location" | "notes">>) {
-  const { error } = await supabase.from("collection_items").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+export type ItemPatch = Partial<Pick<Item, "finish" | "language" | "condition" | "purchase_price" | "location" | "notes">>;
+
+/** Cambia una línea entera o, con «count», solo algunas de sus copias. Si ya hay otra igual, se juntan. */
+export async function editCopies(id: string, patch: ItemPatch, count?: number) {
+  const { error } = await supabase.rpc("edit_copies", { p_item: id, p_patch: patch, p_count: count ?? null });
   if (error) throw error;
 }
+
+export async function changeItem(id: string, delta: number) {
+  const { error } = await supabase.rpc("change_item", { p_item: id, p_delta: delta });
+  if (error) throw error;
+}
+
+export const fetchPriceRefs = () => all<PriceRef>((a, b) => supabase.rpc("price_changes", {}, { get: true }).range(a, b));
 
 export async function deleteItem(id: string) {
   const { error } = await supabase.from("collection_items").delete().eq("id", id);

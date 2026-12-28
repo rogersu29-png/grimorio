@@ -1,4 +1,4 @@
-import type { Card, Finish, Item, MtgSet } from "./api";
+import type { Card, Finish, Item, MtgSet, PriceRef } from "./api";
 import { CARD_CONDITIONS, CARD_FINISHES, CARD_LANGUAGES } from "./mtg";
 
 const eurFmt = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
@@ -22,6 +22,30 @@ export function priceFor(card: Card, finish: Finish): number | null {
   return card.eur;
 }
 export const itemValue = (i: Item) => (priceFor(i.card, i.finish) ?? 0) * i.quantity;
+
+export interface Variation { now: number; prev: number; since: string }
+const STALE_DAYS = 3;
+
+/** Cambio frente al precio anterior guardado. Sin dos precios comparables o recientes, no hay porcentaje. */
+export function variation(card: Card, finish: Finish, ref: PriceRef | undefined): Variation | null {
+  if (!ref || Date.now() - Date.parse(ref.day) > (STALE_DAYS + 1) * 864e5) return null;
+  const now = priceFor(card, finish);
+  const prev = finish === "nonfoil" ? ref.prev_eur : finish === "etched" && card.eur_etched !== null ? ref.prev_eur_etched : ref.prev_eur_foil;
+  return now === null || !prev ? null : { now, prev, since: ref.prev_day };
+}
+
+/** Cambio de un grupo de copias. Compara las mismas cartas en los dos momentos, así que añadir cartas no cuenta como subida. */
+export function totalVariation(items: Item[], refs: Map<string, PriceRef>): Variation | null {
+  let now = 0, prev = 0, since = "";
+  for (const i of items) {
+    const v = variation(i.card, i.finish, refs.get(i.card_id));
+    if (!v) continue;
+    now += v.now * i.quantity;
+    prev += v.prev * i.quantity;
+    if (!since || v.since < since) since = v.since;
+  }
+  return prev > 0 ? { now, prev, since } : null;
+}
 
 export function displayName(card: Card, lang: string): string {
   return lang === "es" && card.name_es ? card.name_es : card.name;

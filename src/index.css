@@ -6,6 +6,7 @@
   color-scheme: dark;
   --background: #0f1115; --foreground: #f4f4f5; --card: #161920; --muted: #20242d; --muted-foreground: #a0a6b2;
   --border: rgb(255 255 255 / .09); --input: #6f7683; --primary: #d4af37; --primary-foreground: #1a1503; --destructive: #fca5a5;
+  --up: #7fc99a; --down: #f0958a;
   --glass: rgb(255 255 255 / .035); --haze: rgb(212 175 55 / .07);
   --mythic: #f0833f; --rare: #d4af37; --uncommon: #a9c3d6; --common: #a0a6b2;
   --ink-w: #ece6d2; --ink-u: #6da9cf; --ink-b: #9a8bb0; --ink-r: #e07f5c; --ink-g: #82b57f; --ink-m: #d4af37; --ink-c: #8b8b94;
@@ -19,7 +20,7 @@
 :root[data-theme="claro"] {
   color-scheme: light;
   --background: #fafafa; --foreground: #18181b; --card: #ffffff; --muted: #e4e4e7; --muted-foreground: #52525b;
-  --border: rgb(0 0 0 / .1); --glass: rgb(255 255 255 / .75); --haze: rgb(138 90 0 / .06); --input: #71717a; --primary: #8a5a00; --primary-foreground: #ffffff; --destructive: #b91c1c;
+  --border: rgb(0 0 0 / .1); --up: #1f6b3c; --down: #b3261e; --glass: rgb(255 255 255 / .75); --haze: rgb(138 90 0 / .06); --input: #71717a; --primary: #8a5a00; --primary-foreground: #ffffff; --destructive: #b91c1c;
   --mythic: #b04a0c; --rare: #8a5a00; --uncommon: #4b5f6d; --common: #63636b;
   --ink-w: #7d6a2c; --ink-u: #2f6e96; --ink-b: #5b4c72; --ink-r: #b5492a; --ink-g: #3f7a45; --ink-m: #8a5a00; --ink-c: #71717a;
   --symbol: none;
