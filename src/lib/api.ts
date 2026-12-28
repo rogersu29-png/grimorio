@@ -1,0 +1,159 @@
+import { createClient } from "@supabase/supabase-js";
+
+// Clave pública: es segura en el navegador porque las reglas de la base de datos limitan cada cuenta a sus datos.
+export const supabase = createClient(
+  "https://tqtzesrqrrsszcpwszkg.supabase.co",
+  "sb_publishable_tygLIQ-U10W2qDlzVxYQmg_R4eDTrhV"
+);
+
+export type Finish = "nonfoil" | "foil" | "etched";
+
+export interface MtgSet {
+  code: string;
+  name: string;
+  set_type: string;
+  released_at: string | null;
+  icon_svg_uri: string | null;
+  total: number;
+  total_base: number;
+  value_min: number;
+  value_min_base: number;
+  cards_synced_at: string | null;
+}
+
+export interface Card {
+  id: string;
+  oracle_id: string | null;
+  set_code: string;
+  collector_number: string;
+  sort_key: string;
+  lang: string;
+  name: string;
+  name_es: string | null;
+  id_es: string | null;
+  rarity: string;
+  mana_cost: string | null;
+  type_line: string | null;
+  colors: string[];
+  finishes: Finish[];
+  artist: string | null;
+  has_image: boolean;
+  has_back: boolean;
+  is_base: boolean;
+  retired: boolean;
+  cardmarket_id: number | null;
+  eur: number | null;
+  eur_foil: number | null;
+  eur_etched: number | null;
+  eur_min: number | null;
+}
+
+export interface Item {
+  id: string;
+  card_id: string;
+  quantity: number;
+  finish: Finish;
+  language: string;
+  condition: string;
+  purchase_price: number | null;
+  location: string | null;
+  notes: string | null;
+  created_at: string;
+  card: Card;
+}
+
+export interface SyncState {
+  sets_synced_at: string | null;
+  last_run_at: string | null;
+  last_error: string | null;
+}
+
+export interface Snapshot { day: string; total_eur: number; copies: number; unique_cards: number }
+export interface PricePoint { day: string; eur: number | null; eur_foil: number | null; eur_etched: number | null }
+export interface Oracle { oracle_text: string | null; legalities: Record<string, string> }
+
+const CARD_COLS =
+  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min";
+const ITEM_COLS = `id,card_id,quantity,finish,language,condition,purchase_price,location,notes,created_at,card:cards(${CARD_COLS})`;
+
+const PAGE = 1000;
+
+export function errorText(e: unknown): string {
+  const raw = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  if (/failed to fetch|networkerror|load failed/i.test(raw)) return "Sin conexión. Inténtalo de nuevo cuando tengas internet.";
+  if (/duplicate key/i.test(raw)) return "Ya tienes otra línea con ese mismo acabado, idioma y estado.";
+  if (/jwt expired|invalid jwt/i.test(raw)) return "Tu sesión ha caducado. Vuelve a entrar.";
+  return raw;
+}
+
+// La API devuelve como mucho 1.000 filas por petición.
+async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = data as T[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
+export const fetchSets = () =>
+  all<MtgSet>((a, b) =>
+    supabase.from("sets")
+      .select("code,name,set_type,released_at,icon_svg_uri,total,total_base,value_min,value_min_base,cards_synced_at")
+      .eq("digital", false).order("released_at", { ascending: false, nullsFirst: false }).order("code").range(a, b));
+
+export const fetchSetCards = (code: string) =>
+  all<Card>((a, b) =>
+    supabase.from("cards").select(CARD_COLS).eq("set_code", code).eq("retired", false).order("sort_key").order("id").range(a, b));
+
+export const fetchItems = () =>
+  all<Item>((a, b) => supabase.from("collection_items").select(ITEM_COLS).order("id").range(a, b));
+
+export async function fetchCardItems(cardId: string): Promise<Item[]> {
+  const { data, error } = await supabase.from("collection_items").select(ITEM_COLS).eq("card_id", cardId).order("created_at");
+  if (error) throw error;
+  return data as unknown as Item[];
+}
+
+export async function changeQuantity(cardId: string, delta: number, finish: Finish, language: string, condition: string) {
+  const { error } = await supabase.rpc("change_quantity", {
+    p_card: cardId, p_delta: delta, p_finish: finish, p_language: language, p_condition: condition
+  });
+  if (error) throw error;
+}
+
+export async function updateItem(id: string, patch: Partial<Pick<Item, "finish" | "language" | "condition" | "purchase_price" | "location" | "notes">>) {
+  const { error } = await supabase.from("collection_items").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteItem(id: string) {
+  const { error } = await supabase.from("collection_items").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function searchCards(q: string): Promise<Card[]> {
+  const { data, error } = await supabase.rpc("search_cards", { q, max_rows: 120 }, { get: true });
+  if (error) throw error;
+  return data as Card[];
+}
+
+export async function fetchSync(): Promise<SyncState> {
+  const { data, error } = await supabase.from("sync_state").select("sets_synced_at,last_run_at,last_error").single();
+  if (error) throw error;
+  return data as SyncState;
+}
+
+export const fetchSnapshots = () =>
+  all<Snapshot>((a, b) => supabase.from("valuation_snapshots").select("day,total_eur,copies,unique_cards").order("day").range(a, b));
+
+export async function fetchOracle(id: string): Promise<Oracle | null> {
+  const { data, error } = await supabase.from("oracles").select("oracle_text,legalities").eq("oracle_id", id).maybeSingle();
+  if (error) throw error;
+  return data as Oracle | null;
+}
+
+export const fetchPriceHistory = (cardId: string) =>
+  all<PricePoint>((a, b) => supabase.from("price_history").select("day,eur,eur_foil,eur_etched").eq("card_id", cardId).order("day").range(a, b));
