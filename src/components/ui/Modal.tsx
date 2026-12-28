@@ -23,9 +23,9 @@ export function Modal({ title, subtitle, onClose, children }: ModalProps) {
         <div className="modal-head">
           <div style={{ minWidth: 0 }}>
             <h2>{title}</h2>
-            {subtitle && <p className="muted" style={{ fontSize: "12px" }}>{subtitle}</p>}
+            {subtitle && <p className="quiet">{subtitle}</p>}
           </div>
-          <button type="button" className="btn btn-icon btn-sm btn-ghost" onClick={onClose} aria-label="Cerrar ventana">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar ventana">
             <IconClose size={16} />
           </button>
         </div>

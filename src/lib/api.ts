@@ -19,6 +19,8 @@ export interface MtgSet {
   value_min: number;
   value_min_base: number;
   cards_synced_at: string | null;
+  cover_id: string | null;
+  cover_artist: string | null;
 }
 
 export interface Card {
@@ -101,7 +103,7 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: un
 export const fetchSets = () =>
   all<MtgSet>((a, b) =>
     supabase.from("sets")
-      .select("code,name,set_type,released_at,icon_svg_uri,total,total_base,value_min,value_min_base,cards_synced_at")
+      .select("code,name,set_type,released_at,icon_svg_uri,total,total_base,value_min,value_min_base,cards_synced_at,cover_id,cover_artist")
       .eq("digital", false).order("released_at", { ascending: false, nullsFirst: false }).order("code").range(a, b));
 
 export const fetchSetCards = (code: string) =>

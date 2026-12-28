@@ -1,27 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { errorText, fetchSetCards, type Card } from "../lib/api";
+import { errorText, fetchSetCards, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { eur, normalize, num, RARITY_ORDER, shortDate } from "../lib/cards";
+import { coverUrl, eur, normalize, num, RARITY_ORDER, shortDate } from "../lib/cards";
 import { RARITY_LABEL_MAP } from "../lib/mtg";
-import { IconChevronLeft, ProgressBar } from "../components/ui";
+import { IconChevronLeft } from "../components/ui";
 import { SetSymbol, useSetCount } from "../components/SetTile";
-import { VersionToggle } from "../components/VersionToggle";
-import { ViewToggle } from "../components/ViewToggle";
+import { Segmented } from "../components/Segmented";
+import { FilterButton, VersionToggle, ViewToggle } from "../components/Toggles";
 import { CardList } from "../components/CardTile";
 import { CardModal } from "../components/CardModal";
-import type { MtgSet } from "../lib/api";
 
-type Tab = "all" | "owned" | "missing" | "dup";
+type Tab = "all" | "missing" | "owned" | "dup";
 
 export function SetView({ code }: { code: string }) {
   const { setMap } = useStore();
   const set = setMap.get(code);
-  return (
-    <div className="view-stack">
-      <a className="back" href="#/expansiones"><IconChevronLeft size={16} /> Expansiones</a>
-      {set ? <SetContent set={set} /> : <p className="muted">No encuentro esa expansión.</p>}
-    </div>
-  );
+  return set ? <SetContent set={set} /> : <p className="quiet">No encuentro esa expansión. <a href="#/expansiones">Ver todas</a></p>;
 }
 
 function SetContent({ set }: { set: MtgSet }) {
@@ -29,11 +23,13 @@ function SetContent({ set }: { set: MtgSet }) {
   const [cards, setCards] = useState<Card[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
+  const [filters, setFilters] = useState(false);
   const [q, setQ] = useState("");
   const [rarity, setRarity] = useState("");
   const [sort, setSort] = useState("number");
   const [open, setOpen] = useState<Card | null>(null);
   const { owned, total, pct } = useSetCount(set);
+  const cover = coverUrl(set);
 
   useEffect(() => {
     let live = true;
@@ -70,47 +66,51 @@ function SetContent({ set }: { set: MtgSet }) {
     return list;
   }, [scope, byCard, tab, q, rarity, sort]);
 
-  const tabs: [Tab, string, number][] = [["all", "Todas", scope.length], ["missing", "Me faltan", scope.length - counts.own], ["owned", "Tengo", counts.own], ["dup", "Repetidas", counts.dup]];
   const rarities = RARITY_ORDER.filter((r) => scope.some((c) => c.rarity === r));
+  const missing = scope.length - counts.own;
+  const value = progress.get(set.code)?.value ?? 0;
+  const active = Number(!!q) + Number(!!rarity) + Number(sort !== "number");
 
   return (
-    <>
-      <section className="panel panel-framed set-head">
-        <div className="set-tile-head">
-          <SetSymbol set={set} size={32} />
-          <div><h1>{set.name}</h1><p className="muted">{set.code.toUpperCase()} · {shortDate(set.released_at)}</p></div>
+    <div className="stack">
+      <header className={`hero ${cover ? "" : "plain"}`}>
+        <a className="back" href="#/expansiones"><IconChevronLeft size={18} />Expansiones</a>
+        {cover && <figure><img src={cover} alt="" />{set.cover_artist && <figcaption>Ilustración de {set.cover_artist}</figcaption>}</figure>}
+        <div className="hero-text">
+          <SetSymbol set={set} pct={pct} size={72} />
+          <div>
+            <h1>{set.name}</h1>
+            <p className="quiet">{shortDate(set.released_at)}</p>
+          </div>
+          <p className="tally">
+            {!cards ? <>Tienes <b>{num(owned)}</b> de {num(total)}</> : missing === 0 && scope.length > 0
+              ? <><b>Completa.</b> Tienes las {num(scope.length)} cartas, que valen {eur(value)}.</>
+              : <>Tienes <b>{num(counts.own)}</b> de {num(scope.length)}{value > 0 && <> ({eur(value)})</>}. Completarla cuesta unos <b>{eur(counts.cost)}</b>{counts.unpriced > 0 && <>, sin contar {counts.unpriced} cartas que no tienen precio</>}.</>}
+          </p>
         </div>
-        <ProgressBar value={pct} size="lg" tone={pct >= 100 ? "gold" : "emerald"} label={`Progreso de ${set.name}`} />
-        <div className="metric-strip">
-          <div className="metric-cell"><span className="metric-label">Tengo</span><span className="metric-value emerald">{num(owned)} / {num(total)}</span></div>
-          <div className="metric-cell"><span className="metric-label">Valor de las mías</span><span className="metric-value gold">{eur(progress.get(set.code)?.value ?? 0)}</span></div>
-          <div className="metric-cell"><span className="metric-label">Completarla cuesta</span><span className="metric-value">{cards ? eur(counts.cost) : "…"}</span>
-            {counts.unpriced > 0 && <span className="metric-sub">{counts.unpriced} sin precio, no incluidas</span>}</div>
-        </div>
-      </section>
+      </header>
 
-      <div className="row-between">
-        <div className="tab-strip scroll" role="group" aria-label="Filtrar cartas">
-          {tabs.map(([id, label, n]) => <button type="button" key={id} className={`tab-chip ${tab === id ? "active" : ""}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{label} {num(n)}</button>)}
+      <div className="toolbar">
+        <Segmented label="Qué cartas ver" value={tab} onChange={setTab} options={[
+          { id: "all", label: "Todas", count: num(scope.length) }, { id: "missing", label: "Me faltan", count: num(missing) },
+          { id: "owned", label: "Tengo", count: num(counts.own) }, { id: "dup", label: "Repetidas", count: num(counts.dup) }]} />
+        <FilterButton open={filters} active={active} onClick={() => setFilters(!filters)} />
+      </div>
+      {filters && (
+        <div className="filters">
+          <input type="search" placeholder="Nombre o número" aria-label="Buscar en la expansión" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Rareza" value={rarity} onChange={(e) => setRarity(e.target.value)}><option value="">Toda rareza</option>{rarities.map((r) => <option key={r} value={r}>{RARITY_LABEL_MAP[r]}</option>)}</select>
+          <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value)}><option value="number">Por número</option><option value="price">Más caras primero</option><option value="cheap">Más baratas primero</option></select>
+          <VersionToggle /><ViewToggle />
         </div>
-        <div className="row"><VersionToggle /><ViewToggle /></div>
-      </div>
-      <div className="filters">
-        <input type="search" placeholder="Nombre o número" aria-label="Buscar en la expansión" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Rareza" value={rarity} onChange={(e) => setRarity(e.target.value)}>
-          <option value="">Toda rareza</option>{rarities.map((r) => <option key={r} value={r}>{RARITY_LABEL_MAP[r]}</option>)}
-        </select>
-        <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="number">Por número</option><option value="price">Más caras</option><option value="cheap">Más baratas</option>
-        </select>
-      </div>
+      )}
 
-      {error && <div className="notice notice-bronze" role="alert">{error}</div>}
-      {!cards && !error && <p className="muted">Cargando cartas…</p>}
-      {cards?.length === 0 && <p className="muted">{set.cards_synced_at ? "Todavía no hay cartas publicadas de esta expansión." : "Las cartas de esta expansión se están descargando. Vuelve en un rato."}</p>}
-      {cards && cards.length > 0 && shown.length === 0 && <p className="muted">{tab === "missing" && !q && !rarity ? "¡Completa! No te falta ninguna." : "No hay cartas con estos filtros."}</p>}
-      <CardList key={`${tab}${rarity}${sort}${prefs.baseOnly}`} cards={shown} copiesOf={copiesOf} onOpen={setOpen} priceOf={(c) => c.eur ?? c.eur_min} />
+      {error && <div className="notice" role="alert">{error}</div>}
+      {!cards && !error && <p className="quiet">Cargando cartas…</p>}
+      {cards?.length === 0 && <p className="quiet">{set.cards_synced_at ? "Todavía no hay cartas publicadas de esta expansión." : "Las cartas de esta expansión se están descargando. Vuelve en un rato."}</p>}
+      {cards && cards.length > 0 && shown.length === 0 && <p className="quiet">{tab === "missing" && !active ? "No te falta ninguna." : tab === "owned" && !active ? "Aún no tienes ninguna. En «Todas», pulsa + en las que tengas." : tab === "dup" && !active ? "No tienes cartas repetidas de esta expansión." : "No hay cartas con estos filtros."}</p>}
+      <CardList key={`${tab}${rarity}${sort}${prefs.baseOnly}`} cards={shown} copiesOf={copiesOf} onOpen={setOpen} lit={tab === "missing"} />
       {open && <CardModal card={open} onClose={() => setOpen(null)} />}
-    </>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { useStore } from "../lib/store";
 import { conditionLabel, defaults, displayName, eur, finishLabel, langLabel, priceFor } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
 import { IconExternal, IconMinus, IconPlus, IconRefresh, IconTrash, ManaPips, Modal } from "./ui";
-import { CardImage, RarityBadge } from "./CardTile";
+import { CardImage, Rarity } from "./CardTile";
 import { LineChart } from "./LineChart";
 
 const Options = ({ list }: { list: { code: string; label: string }[] }) => <>{list.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}</>;
@@ -33,19 +33,19 @@ function ItemEditor({ item }: { item: Item }) {
   return (
     <li className="copy">
       <div className="copy-main">
-        <span className="ledger-text">
-          <strong>{finishLabel(item.finish)} · {langLabel(item.language)}</strong>
-          <small>{conditionLabel(item.condition)} · {unit === null ? "sin precio" : `${eur(unit)}/ud.`}</small>
+        <span className="row-text">
+          <strong>{finishLabel(item.finish)}, {langLabel(item.language).toLowerCase()}</strong>
+          <span>{conditionLabel(item.condition)}, {unit === null ? "sin precio" : `${eur(unit)} por copia`}</span>
         </span>
-        <span className="stepper">
+        <span className="stepper has">
           <button type="button" aria-label="Quitar una" onClick={() => void change(item.card, -1, item.finish, item.language, item.condition)}><IconMinus size={15} /></button>
-          <span className="mono">{item.quantity}</span>
+          <b>{item.quantity}</b>
           <button type="button" aria-label="Añadir una" onClick={() => void change(item.card, 1, item.finish, item.language, item.condition)}><IconPlus size={15} /></button>
         </span>
-        <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Cerrar" : "Editar"}</button>
+        <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Cerrar" : "Editar"}</button>
       </div>
       {open && (
-        <div className="form-grid copy-form">
+        <div className="form">
           <label className="field">Acabado
             <select value={item.finish} onChange={(e) => void save({ finish: e.target.value as Finish })}>
               <Options list={Array.from(new Set([...item.card.finishes, item.finish])).map((f) => ({ code: f, label: finishLabel(f) }))} />
@@ -69,7 +69,7 @@ function ItemEditor({ item }: { item: Item }) {
             <input type="text" maxLength={2000} defaultValue={item.notes ?? ""}
               onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== item.notes) void save({ notes: v }); }} />
           </label>
-          <button type="button" className="btn btn-sm btn-bronze" onClick={() => void remove()}><IconTrash size={14} /> Quitar todas</button>
+          <button type="button" className="btn" onClick={() => void remove()}><IconTrash size={14} /> Quitar todas</button>
         </div>
       )}
     </li>
@@ -102,27 +102,21 @@ export function CardModal({ card, onClose }: { card: Card; onClose: () => void }
     : `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(card.name)}`;
 
   return (
-    <Modal title={displayName(card, prefs.language)} subtitle={`${set?.name ?? card.set_code} · #${card.collector_number}`} onClose={onClose}>
-      <div className="card-detail-layout">
-        <div className="card-detail-art">
+    <Modal title={displayName(card, prefs.language)} subtitle={`${set?.name ?? card.set_code}, número ${card.collector_number}`} onClose={onClose}>
+      <div className="detail">
+        <div className="detail-art">
           <CardImage card={card} lang={prefs.language} size="large" face={face} />
-          {card.has_back && <button type="button" className="btn btn-sm flip" onClick={() => setFace(face === "front" ? "back" : "front")}><IconRefresh size={14} /> Dar la vuelta</button>}
+          {card.has_back && <button type="button" className="btn flip" onClick={() => setFace(face === "front" ? "back" : "front")}><IconRefresh size={14} /> Dar la vuelta</button>}
         </div>
         <div className="detail-stack">
-          <div className="row">
-            <RarityBadge rarity={card.rarity} />
-            <ManaPips manaCost={card.mana_cost} />
-            <span className="muted">{card.type_line}</span>
-          </div>
-          <div className="metric-strip">
-            {card.finishes.map((f) => (
-              <div className="metric-cell" key={f}><span className="metric-label">{finishLabel(f)}</span><span className="metric-value gold">{eur(priceFor(card, f))}</span></div>
-            ))}
+          <div>
+            <div className="chips"><Rarity rarity={card.rarity} /><ManaPips manaCost={card.mana_cost} /><span className="quiet">{card.type_line}</span></div>
+            <dl className="prices">{card.finishes.map((f) => <div key={f}><dt>{finishLabel(f)}</dt><dd>{eur(priceFor(card, f))}</dd></div>)}</dl>
           </div>
 
           <section>
-            <h3 className="panel-title">Mis copias</h3>
-            {mine.length === 0 ? <p className="muted">Todavía no la tienes.</p> : <ul className="copies">{mine.map((i) => <ItemEditor key={i.id} item={i} />)}</ul>}
+            <h3>Mis copias</h3>
+            {mine.length === 0 ? <p className="quiet">Todavía no la tienes.</p> : <ul className="copies">{mine.map((i) => <ItemEditor key={i.id} item={i} />)}</ul>}
             <div className="add-row">
               <label className="field">Acabado
                 <select value={finish} onChange={(e) => setFinish(e.target.value as Finish)}><Options list={card.finishes.map((f) => ({ code: f, label: finishLabel(f) }))} /></select>
@@ -133,23 +127,23 @@ export function CardModal({ card, onClose }: { card: Card; onClose: () => void }
               <label className="field">Estado
                 <select value={condition} onChange={(e) => setCondition(e.target.value)}><Options list={CARD_CONDITIONS} /></select>
               </label>
-              <button type="button" className="btn btn-emerald" onClick={() => void change(card, 1, finish, language, condition)}><IconPlus size={15} /> Añadir</button>
+              <button type="button" className="btn primary" onClick={() => void change(card, 1, finish, language, condition)}><IconPlus size={15} /> Añadir</button>
             </div>
           </section>
 
-          {mine.length > 0 && <section><h3 className="panel-title">Evolución del precio</h3><LineChart points={points} title="Evolución del precio" /></section>}
-          {oracle?.oracle_text && <div className="oracle-box">{oracle.oracle_text}</div>}
+          {mine.length > 0 && <section><h3>Evolución del precio</h3><LineChart points={points} title="Evolución del precio" /></section>}
+          {oracle?.oracle_text && <div className="rules">{oracle.oracle_text}</div>}
           {oracle && (
-            <div className="row">
+            <div className="chips">
               {Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal").map((f) => (
-                <span className={`badge ${oracle.legalities[f] === "legal" ? "badge-emerald" : "badge-bronze"}`} key={f}>{FORMAT_LABELS[f]}{oracle.legalities[f] === "legal" ? "" : `: ${LEGALITY_LABELS[oracle.legalities[f]]}`}</span>
+                <span className={`legal ${oracle.legalities[f]}`} key={f}>{FORMAT_LABELS[f]}{oracle.legalities[f] === "legal" ? "" : `: ${LEGALITY_LABELS[oracle.legalities[f]]}`}</span>
               ))}
             </div>
           )}
-          <div className="row">
-            <a className="btn btn-sm" href={market} target="_blank" rel="noreferrer"><IconExternal size={14} /> Cardmarket</a>
-            <a className="btn btn-sm" href={`https://scryfall.com/card/${card.set_code}/${encodeURIComponent(card.collector_number)}`} target="_blank" rel="noreferrer"><IconExternal size={14} /> Scryfall</a>
-            {card.artist && <span className="muted">Ilustración: {card.artist}</span>}
+          <div className="chips">
+            <a className="btn" href={market} target="_blank" rel="noreferrer"><IconExternal size={14} /> Cardmarket</a>
+            <a className="btn" href={`https://scryfall.com/card/${card.set_code}/${encodeURIComponent(card.collector_number)}`} target="_blank" rel="noreferrer"><IconExternal size={14} /> Scryfall</a>
+            {card.artist && <span className="quiet">Ilustración: {card.artist}</span>}
           </div>
         </div>
       </div>

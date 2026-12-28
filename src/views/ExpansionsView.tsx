@@ -3,7 +3,8 @@ import { useStore } from "../lib/store";
 import { groupOf, normalize, num, SET_GROUPS, type SetGroup } from "../lib/cards";
 import { EmptyState, IconExpansions } from "../components/ui";
 import { SetTile } from "../components/SetTile";
-import { VersionToggle } from "../components/VersionToggle";
+import { Segmented } from "../components/Segmented";
+import { FilterButton, VersionToggle } from "../components/Toggles";
 
 // Se conservan al entrar en una expansión y volver.
 const memory: { q: string; group: SetGroup | "all"; sort: string; started: boolean } = { q: "", group: "main", sort: "date", started: false };
@@ -11,6 +12,7 @@ const memory: { q: string; group: SetGroup | "all"; sort: string; started: boole
 export function ExpansionsView() {
   const { sets, progress, prefs } = useStore();
   const [f, setF] = useState({ ...memory });
+  const [filters, setFilters] = useState(false);
   const upd = (p: Partial<typeof memory>) => { Object.assign(memory, p); setF({ ...memory }); };
 
   const shown = useMemo(() => {
@@ -38,28 +40,27 @@ export function ExpansionsView() {
   }, [shown, f.sort]);
 
   return (
-    <div className="view-stack">
+    <div className="stack">
       <div className="page-header">
-        <div><h1>Expansiones</h1><p>{num(shown.length)} de {num(sets.length)}</p></div>
-        <VersionToggle />
+        <div><h1>Expansiones</h1><p className="quiet">{shown.length === sets.length ? num(sets.length) : `${num(shown.length)} de ${num(sets.length)}`}</p></div>
       </div>
-      <div className="filters">
+      <div className="toolbar">
         <input type="search" placeholder="Buscar por nombre o código" aria-label="Buscar expansión" value={f.q} onChange={(e) => upd({ q: e.target.value })} />
+        <FilterButton open={filters} active={Number(f.started) + Number(f.sort !== "date")} onClick={() => setFilters(!filters)} />
+      </div>
+      {filters && <div className="filters">
         <select aria-label="Ordenar" value={f.sort} onChange={(e) => upd({ sort: e.target.value })}>
           <option value="date">Más recientes</option><option value="name">Nombre</option><option value="progress">Más completas</option>
         </select>
         <label className="check"><input type="checkbox" checked={f.started} onChange={(e) => upd({ started: e.target.checked })} /> Solo empezadas</label>
-      </div>
-      {!f.q && (
-        <div className="tab-strip scroll" role="group" aria-label="Tipo de expansión">
-          {SET_GROUPS.map((g) => <button type="button" key={g.id} className={`tab-chip ${f.group === g.id ? "active" : ""}`} aria-pressed={f.group === g.id} onClick={() => upd({ group: g.id })}>{g.label}</button>)}
-        </div>
-      )}
+        <VersionToggle />
+      </div>}
+      {!f.q && <Segmented label="Tipo de expansión" value={f.group} onChange={(group) => upd({ group })} options={SET_GROUPS} />}
       {shown.length === 0 && <EmptyState icon={<IconExpansions size={19} />} title="No hay expansiones aquí" description={f.started ? "Añade alguna carta y su expansión aparecerá en esta lista." : "Prueba con otro nombre u otro tipo."} />}
       {years.map(([year, list]) => (
         <section key={year}>
           {year && <h2 className="year">{year}</h2>}
-          <div className="sets-grid">{list.map((s) => <SetTile key={s.code} set={s} />)}</div>
+          <div className="sets">{list.map((s) => <SetTile key={s.code} set={s} />)}</div>
         </section>
       ))}
     </div>

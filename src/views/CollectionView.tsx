@@ -4,7 +4,7 @@ import { useStore } from "../lib/store";
 import { displayName, eur, finishLabel, itemValue, langLabel, normalize, num, RARITY_ORDER } from "../lib/cards";
 import { CARD_COLORS, RARITY_LABEL_MAP } from "../lib/mtg";
 import { EmptyState, IconCollection } from "../components/ui";
-import { ViewToggle } from "../components/ViewToggle";
+import { FilterButton, ViewToggle } from "../components/Toggles";
 import { CardList } from "../components/CardTile";
 import { CardModal } from "../components/CardModal";
 
@@ -14,6 +14,7 @@ export function CollectionView() {
   const { items, setMap, prefs } = useStore();
   const [f, setF] = useState(EMPTY);
   const [open, setOpen] = useState<Card | null>(null);
+  const [filters, setFilters] = useState(false);
   const upd = (p: Partial<typeof EMPTY>) => setF((o) => ({ ...o, ...p }));
 
   const mySets = useMemo(() => [...new Set(items.map((i) => i.card.set_code))].map((c) => ({ code: c, name: setMap.get(c)?.name ?? c })).sort((a, b) => a.name.localeCompare(b.name)), [items, setMap]);
@@ -52,21 +53,24 @@ export function CollectionView() {
 
   if (items.length === 0) {
     return (
-      <div className="view-stack">
+      <div className="stack">
         <div className="page-header"><h1>Mi colección</h1></div>
         <EmptyState icon={<IconCollection size={19} />} title="Aún no tienes cartas" description="Entra en una expansión y pulsa + en las cartas que tengas, o búscalas por nombre."
-          action={<div className="row"><a className="btn btn-gold" href="#/expansiones">Ver expansiones</a><a className="btn" href="#/buscar">Buscar cartas</a></div>} />
+          action={<div className="actions"><a className="btn primary" href="#/expansiones">Ver expansiones</a><a className="btn" href="#/buscar">Buscar cartas</a></div>} />
       </div>
     );
   }
   return (
-    <div className="view-stack">
+    <div className="stack">
       <div className="page-header">
-        <div><h1>Mi colección</h1><p>{num(copies)} copias · {num(rows.length)} cartas distintas · {eur(value)}</p></div>
+        <div><h1>Mi colección</h1><p className="quiet">{num(copies)} copias de {num(rows.length)} cartas distintas, {eur(value)}</p></div>
         <ViewToggle />
       </div>
-      <div className="filters">
+      <div className="toolbar">
         <input type="search" placeholder="Buscar en mi colección" aria-label="Buscar en mi colección" value={f.q} onChange={(e) => upd({ q: e.target.value })} />
+        <FilterButton open={filters} active={[f.set, f.rarity, f.color, f.finish, f.lang, f.dup, f.sort !== "recent"].filter(Boolean).length} onClick={() => setFilters(!filters)} />
+      </div>
+      {filters && <div className="filters">
         <select aria-label="Expansión" value={f.set} onChange={(e) => upd({ set: e.target.value })}><option value="">Toda expansión</option>{mySets.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}</select>
         <select aria-label="Color" value={f.color} onChange={(e) => upd({ color: e.target.value })}><option value="">Todo color</option>{CARD_COLORS.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</select>
         <select aria-label="Rareza" value={f.rarity} onChange={(e) => upd({ rarity: e.target.value })}><option value="">Toda rareza</option>{RARITY_ORDER.map((r) => <option key={r} value={r}>{RARITY_LABEL_MAP[r]}</option>)}</select>
@@ -74,8 +78,8 @@ export function CollectionView() {
         <select aria-label="Idioma" value={f.lang} onChange={(e) => upd({ lang: e.target.value })}><option value="">Todo idioma</option>{langs.map((l) => <option key={l} value={l}>{langLabel(l)}</option>)}</select>
         <select aria-label="Ordenar" value={f.sort} onChange={(e) => upd({ sort: e.target.value })}><option value="recent">Últimas añadidas</option><option value="value">Más valor</option><option value="name">Nombre</option><option value="set">Expansión</option></select>
         <label className="check"><input type="checkbox" checked={f.dup} onChange={(e) => upd({ dup: e.target.checked })} /> Solo repetidas</label>
-      </div>
-      {rows.length === 0 && <p className="muted">No hay cartas con estos filtros. <button type="button" className="link" onClick={() => setF(EMPTY)}>Quitar filtros</button></p>}
+      </div>}
+      {rows.length === 0 && <p className="quiet">No hay cartas con estos filtros. <button type="button" className="link" onClick={() => setF(EMPTY)}>Quitar filtros</button></p>}
       <CardList cards={rows.map((r) => r.card)} copiesOf={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} onOpen={setOpen} showSet />
       {open && <CardModal card={open} onClose={() => setOpen(null)} />}
     </div>

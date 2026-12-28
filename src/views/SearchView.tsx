@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorText, searchCards, type Card } from "../lib/api";
 import { useStore } from "../lib/store";
-import { ViewToggle } from "../components/ViewToggle";
+import { ViewToggle } from "../components/Toggles";
 import { CardList } from "../components/CardTile";
 import { CardModal } from "../components/CardModal";
 
@@ -31,13 +31,13 @@ export function SearchView() {
   }, [q]);
 
   return (
-    <div className="view-stack">
-      <div className="page-header"><div><h1>Buscar cartas</h1><p>En español o en inglés, entre todas las expansiones.</p></div><ViewToggle /></div>
-      <input type="search" autoFocus placeholder="Nombre de la carta" aria-label="Nombre de la carta" value={q} onChange={(e) => setQ(e.target.value)} />
-      {error && <div className="notice notice-bronze" role="alert">{error}</div>}
-      {busy && !cards && <p className="muted">Buscando…</p>}
-      {cards && !busy && <p className="muted">{cards.length === 0 ? "No hay ninguna carta con ese nombre." : cards.length === 120 ? "Primeras 120 versiones. Escribe más para afinar." : `${cards.length} versiones`}</p>}
-      {cards && <CardList cards={cards} copiesOf={(id) => (byCard.get(id) ?? []).reduce((n, i) => n + i.quantity, 0)} onOpen={setOpen} showSet />}
+    <div className="stack">
+      <div className="page-header"><div><h1>Buscar cartas</h1><p className="quiet">En español o en inglés, entre todas las expansiones.</p></div><ViewToggle /></div>
+      <input type="search" className="big-search" autoFocus placeholder="Nombre de la carta" aria-label="Nombre de la carta" value={q} onChange={(e) => setQ(e.target.value)} />
+      {error && <div className="notice" role="alert">{error}</div>}
+      {busy && !cards && <p className="quiet">Buscando…</p>}
+      {cards && !busy && <p className="quiet">{cards.length === 0 ? "No hay ninguna carta con ese nombre." : cards.length === 120 ? "Primeras 120 versiones. Escribe más para afinar." : `${cards.length} versiones`}</p>}
+      {cards && <CardList cards={cards} copiesOf={(id) => (byCard.get(id) ?? []).reduce((n, i) => n + i.quantity, 0)} onOpen={setOpen} showSet lit />}
       {open && <CardModal card={open} onClose={() => setOpen(null)} />}
     </div>
   );

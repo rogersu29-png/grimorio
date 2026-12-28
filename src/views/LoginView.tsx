@@ -58,10 +58,10 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
   const title = recovering ? "Nueva contraseña" : mode === "in" ? "Entrar" : mode === "up" ? "Crear cuenta" : "Recuperar contraseña";
   return (
     <main className="login">
-      <form className="panel panel-framed login-card" onSubmit={(e) => void submit(e)}>
+      <form className="login-card" onSubmit={(e) => void submit(e)}>
         <img src="./icon.svg" alt="" width={56} height={56} />
-        <h1>GRIMORIO</h1>
-        <p className="muted">Tu colección de Magic, en el móvil y en el PC.</p>
+        <h1>Grimorio</h1>
+        <p className="quiet">Tu colección de Magic, en el móvil y en el PC.</p>
         {!recovering && (
           <label className="field">Correo
             <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -73,11 +73,11 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
         )}
-        {error && <div className="notice notice-bronze" role="alert">{error}</div>}
-        {info && <div className="notice notice-emerald" role="status">{info}</div>}
-        <button className="btn btn-gold" disabled={busy}>{busy ? "Un momento…" : title}</button>
+        {error && <div className="notice" role="alert">{error}</div>}
+        {info && <div className="notice good" role="status">{info}</div>}
+        <button className="btn primary" disabled={busy}>{busy ? "Un momento…" : title}</button>
         {!recovering && (
-          <div className="row-between">
+          <div className="between">
             <button type="button" className="link" onClick={() => { setMode(mode === "in" ? "up" : "in"); setError(null); }}>
               {mode === "in" ? "Crear cuenta" : "Ya tengo cuenta"}
             </button>

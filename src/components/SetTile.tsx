@@ -1,13 +1,16 @@
 import type { MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { num } from "../lib/cards";
-import { SET_TYPE_LABELS } from "../lib/mtg";
-import { IconExpansions, ProgressBar } from "./ui";
+import { coverUrl, num } from "../lib/cards";
 
-export function SetSymbol({ set, size = 24 }: { set: MtgSet | undefined; size?: number }) {
+/** El símbolo de la expansión se llena de oro, de abajo arriba, según lo que tienes de ella. */
+export function SetSymbol({ set, pct = 0, size = 40 }: { set: MtgSet | undefined; pct?: number; size?: number }) {
+  const fill = pct <= 0 ? 0 : Math.min(100, Math.max(8, pct));
   return (
-    <span className="set-symbol-box" style={{ width: size + 14, height: size + 14 }}>
-      {set?.icon_svg_uri ? <img src={set.icon_svg_uri} alt="" className="set-symbol-img" loading="lazy" style={{ width: size, height: size }} /> : <IconExpansions size={size - 4} />}
+    <span className={`symbol ${pct >= 100 ? "full" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
+      {set?.icon_svg_uri && <>
+        <img src={set.icon_svg_uri} alt="" loading="lazy" className="symbol-empty" />
+        <img src={set.icon_svg_uri} alt="" loading="lazy" className="symbol-fill" style={{ clipPath: `inset(${100 - fill}% 0 0 0)` }} />
+      </>}
     </span>
   );
 }
@@ -22,22 +25,15 @@ export function useSetCount(set: MtgSet) {
 
 export function SetTile({ set }: { set: MtgSet }) {
   const { owned, total, pct } = useSetCount(set);
+  const cover = coverUrl(set);
   return (
-    <a className={`set-card ${owned > 0 ? "synced" : ""}`} href={`#/expansiones/${encodeURIComponent(set.code)}`}>
-      <div className="set-tile-head">
-        <SetSymbol set={set} />
-        <div className="ledger-text">
-          <strong title={set.name}>{set.name}</strong>
-          <small>{set.code.toUpperCase()} · {set.released_at?.slice(0, 4) ?? "—"} · {SET_TYPE_LABELS[set.set_type] ?? "Otra"}</small>
-        </div>
-      </div>
-      <div>
-        <div className="row-between set-tile-count">
-          <span>{total ? `${num(owned)} de ${num(total)}` : set.cards_synced_at ? "Sin cartas publicadas" : "Descargando cartas…"}</span>
-          {total > 0 && <span className="mono">{pct > 0 && pct < 1 ? "<1" : Math.floor(pct)} %</span>}
-        </div>
-        <ProgressBar value={pct} tone={pct >= 100 ? "gold" : "emerald"} label={`Progreso de ${set.name}`} />
-      </div>
+    <a className="set-tile" href={`#/expansiones/${encodeURIComponent(set.code)}`}>
+      <SetSymbol set={set} pct={pct} size={42} />
+      <span className="set-tile-text">
+        <strong>{set.name}</strong>
+        <span>{total === 0 ? (set.cards_synced_at ? "Sin cartas todavía" : "Descargando cartas…") : pct >= 100 ? `Completa, ${num(total)} cartas` : owned > 0 ? <><b>{num(owned)}</b> de {num(total)}</> : `${num(total)} cartas`}</span>
+      </span>
+      {cover && <img className="set-tile-art" src={cover} alt="" loading="lazy" decoding="async" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} />}
     </a>
   );
 }

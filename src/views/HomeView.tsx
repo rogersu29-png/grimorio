@@ -1,56 +1,75 @@
 import { useMemo, useState } from "react";
-import type { Card } from "../lib/api";
+import type { Card, MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { eur, num } from "../lib/cards";
-import { SetTile } from "../components/SetTile";
+import { coverUrl, eur, groupOf, num } from "../lib/cards";
+import { SetSymbol, SetTile, useSetCount } from "../components/SetTile";
 import { CardTile } from "../components/CardTile";
 import { CardModal } from "../components/CardModal";
 
+function Feature({ set, started }: { set: MtgSet; started: boolean }) {
+  const { owned, total, pct } = useSetCount(set);
+  const cover = coverUrl(set);
+  return (
+    <section className={`hero ${cover ? "" : "plain"}`}>
+      {cover && <figure><img src={cover} alt="" />{set.cover_artist && <figcaption>Ilustración de {set.cover_artist}</figcaption>}</figure>}
+      <div className="hero-text">
+        <SetSymbol set={set} pct={pct} size={72} />
+        <div>
+          <h1>{started ? `Sigue con ${set.name}` : "Empieza tu colección"}</h1>
+          {!started && <p className="quiet">La última expansión es {set.name}</p>}
+        </div>
+        <p className="tally">{started
+          ? pct >= 100 ? <><b>La tienes completa.</b></> : <>Tienes <b>{num(owned)}</b> de {num(total)}. Te faltan {num(total - owned)}.</>
+          : <>Abre una expansión y pulsa + en cada carta que tengas. Las que te falten se quedan apagadas.</>}</p>
+        <div className="actions">
+          <a className="btn primary" href={`#/expansiones/${encodeURIComponent(set.code)}`}>Abrir {set.name}</a>
+          {!started && <a className="btn" href="#/buscar">Buscar una carta</a>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function HomeView() {
-  const { items, sets, progress, byCard, prefs } = useStore();
+  const { items, sets, setMap, progress, byCard, prefs } = useStore();
   const [open, setOpen] = useState<Card | null>(null);
   const copies = items.reduce((n, i) => n + i.quantity, 0);
   const value = [...progress.values()].reduce((n, p) => n + p.value, 0);
   const pending = sets.filter((s) => !s.cards_synced_at).length;
 
-  const { started, complete } = useMemo(() => {
-    const list = sets.filter((s) => progress.has(s.code)).map((s) => {
-      const p = progress.get(s.code)!;
-      const total = prefs.baseOnly ? s.total_base : s.total;
-      return { s, pct: total ? (prefs.baseOnly ? p.ownedBase : p.owned) / total : 0 };
-    });
-    return { started: list.filter((x) => x.pct < 1).sort((a, b) => b.pct - a.pct).slice(0, 6), complete: list.filter((x) => x.pct >= 1).length };
-  }, [sets, progress, prefs.baseOnly]);
-  const recent = useMemo(() => [...items].sort((a, b) => b.created_at.localeCompare(a.created_at)).filter((i, n, l) => l.findIndex((x) => x.card_id === i.card_id) === n).slice(0, 6), [items]);
+  const recent = useMemo(() => {
+    const seen = new Set<string>();
+    return [...items].sort((a, b) => b.created_at.localeCompare(a.created_at)).filter((i) => !seen.has(i.card_id) && seen.add(i.card_id)).slice(0, 8);
+  }, [items]);
+  const closest = useMemo(() => sets.filter((s) => progress.has(s.code)).map((s) => {
+    const p = progress.get(s.code)!;
+    const total = prefs.baseOnly ? s.total_base : s.total;
+    return { s, pct: total ? (prefs.baseOnly ? p.ownedBase : p.owned) / total : 0 };
+  }).filter((x) => x.pct < 1).sort((a, b) => b.pct - a.pct).slice(0, 6).map((x) => x.s), [sets, progress, prefs.baseOnly]);
+  const latest = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return sets.filter((s) => groupOf(s) === "main" && s.total > 40 && s.released_at && s.released_at <= today).slice(0, 7);
+  }, [sets]);
 
+  const current = recent[0] ? setMap.get(recent[0].card.set_code) : undefined;
+  const feature = current ?? latest[0];
   return (
-    <div className="view-stack">
-      <div className="page-header"><h1>Inicio</h1></div>
-      {pending > 0 && <div className="notice notice-slate">Se está completando el catálogo: faltan por descargar las cartas de {num(pending)} expansiones. No hace falta que hagas nada.</div>}
-      <div className="metric-strip">
-        <div className="metric-cell"><span className="metric-label">Valor</span><span className="metric-value gold">{eur(value)}</span></div>
-        <div className="metric-cell"><span className="metric-label">Copias</span><span className="metric-value">{num(copies)}</span></div>
-        <div className="metric-cell"><span className="metric-label">Cartas distintas</span><span className="metric-value">{num(byCard.size)}</span></div>
-        <div className="metric-cell"><span className="metric-label">Expansiones completas</span><span className="metric-value emerald">{complete}</span></div>
-      </div>
-      {items.length === 0 ? (
-        <section className="panel panel-framed start">
-          <h2 className="panel-title">Empieza tu colección</h2>
-          <p>Elige una expansión y pulsa <strong>+</strong> en cada carta que tengas. Las demás quedarán como pendientes.</p>
-          <div className="row"><a className="btn btn-gold" href="#/expansiones">Ver expansiones</a><a className="btn" href="#/buscar">Buscar una carta</a></div>
-        </section>
-      ) : (
-        <>
-          <section>
-            <div className="panel-head"><h2 className="panel-title">Más cerca de completar</h2><a href="#/expansiones">Todas las expansiones</a></div>
-            <div className="sets-grid">{started.map(({ s }) => <SetTile key={s.code} set={s} />)}</div>
-          </section>
-          <section>
-            <div className="panel-head"><h2 className="panel-title">Últimas añadidas</h2><a href="#/coleccion">Mi colección</a></div>
-            <div className="card-gallery">{recent.map((i) => <CardTile key={i.card_id} card={i.card} copies={(byCard.get(i.card_id) ?? []).reduce((n, x) => n + x.quantity, 0)} onOpen={setOpen} showSet />)}</div>
-          </section>
-        </>
+    <div className="stack">
+      {feature && <Feature set={feature} started={!!current} />}
+      {pending > 0 && <p className="quiet">El catálogo se está completando solo: quedan {num(pending)} expansiones por descargar.</p>}
+      {items.length > 0 && (
+        <a className="summary" href="#/valoracion"><span>Tu colección</span><strong>{eur(value)}</strong><span>{num(copies)} copias de {num(byCard.size)} cartas distintas</span></a>
       )}
+      {recent.length > 0 && (
+        <section>
+          <div className="head"><h2>Últimas que has añadido</h2><a href="#/coleccion">Ver mi colección</a></div>
+          <div className="cards strip">{recent.map((i) => <CardTile key={i.card_id} card={i.card} copies={(byCard.get(i.card_id) ?? []).reduce((n, x) => n + x.quantity, 0)} onOpen={setOpen} showSet />)}</div>
+        </section>
+      )}
+      <section>
+        <div className="head"><h2>{closest.length > 0 ? "Más cerca de completar" : "Expansiones recientes"}</h2><a href="#/expansiones">Ver todas</a></div>
+        <div className="sets">{(closest.length > 0 ? closest : latest.slice(1)).map((s) => <SetTile key={s.code} set={s} />)}</div>
+      </section>
       {open && <CardModal card={open} onClose={() => setOpen(null)} />}
     </div>
   );

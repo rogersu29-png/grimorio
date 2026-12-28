@@ -16,15 +16,11 @@ import { shortDate } from "./lib/cards";
 const ROUTES: Record<string, NavRoute> = {
   inicio: "home", coleccion: "collection", expansiones: "expansions", buscar: "search", valoracion: "prices", ajustes: "system"
 };
-const HASHES = Object.fromEntries(Object.entries(ROUTES).map(([h, r]) => [r, h])) as Record<NavRoute, string>;
 
 function readHash(): { route: NavRoute; param: string | null } {
   const [path, param] = window.location.hash.replace(/^#\/?/, "").split("/");
   return { route: ROUTES[path] ?? "home", param: param ? decodeURIComponent(param) : null };
 }
-export const go = (route: NavRoute, param?: string) => {
-  window.location.hash = `/${HASHES[route]}${param ? `/${encodeURIComponent(param)}` : ""}`;
-};
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -72,12 +68,12 @@ function Main({ email }: { email: string }) {
   const status = !online ? "Sin conexión" : sync?.last_run_at ? `Precios: ${shortDate(sync.last_run_at)}` : "Conectado";
 
   return (
-    <AppShell activeRoute={route} onNavigate={(r) => go(r)} status={status}>
-      {!online && <div className="notice notice-bronze gap-below">Sin conexión: puedes consultar lo que ya habías abierto, pero no guardar cambios.</div>}
+    <AppShell activeRoute={route} status={status}>
+      {!online && <div className="notice">Sin conexión: puedes consultar lo que ya habías abierto, pero no guardar cambios.</div>}
       {error && (
-        <div className="notice notice-bronze gap-below" role="alert">
+        <div className="notice" role="alert">
           <span>{error}</span>
-          <button type="button" className="btn btn-sm" onClick={() => void reload()}>Reintentar</button>
+          <button type="button" className="btn" onClick={() => void reload()}>Reintentar</button>
         </div>
       )}
       {loading ? (

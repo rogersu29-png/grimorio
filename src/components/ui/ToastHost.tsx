@@ -13,7 +13,7 @@ export function ToastHost({ toasts }: ToastHostProps) {
   return (
     <div className="toast-host" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.tone === "bronze" ? "bronze" : ""}`}>
+        <div key={t.id} className={`toast ${t.tone === "bronze" ? "bad" : ""}`}>
           {t.text}
         </div>
       ))}

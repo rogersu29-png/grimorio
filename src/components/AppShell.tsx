@@ -1,225 +1,46 @@
-import { useState } from "react";
-import {
-  IconClose,
-  IconCollection,
-  IconExpansions,
-  IconHome,
-  IconMarket,
-  IconMenu,
-  IconSearch,
-  IconSystem
-} from "./ui";
+import { IconCollection, IconExpansions, IconHome, IconMarket, IconSearch, IconSystem } from "./ui";
 
 export type NavRoute = "home" | "collection" | "expansions" | "search" | "prices" | "system";
 
-interface NavItem {
-  id: NavRoute;
-  label: string;
-  shortLabel: string;
-  Icon: React.FC<{ size?: number }>;
-}
-
-const DESKTOP_NAV: NavItem[] = [
-  { id: "home", label: "Inicio", shortLabel: "Inicio", Icon: IconHome },
-  { id: "expansions", label: "Expansiones", shortLabel: "Expansiones", Icon: IconExpansions },
-  { id: "collection", label: "Mi colección", shortLabel: "Colección", Icon: IconCollection },
-  { id: "search", label: "Buscar cartas", shortLabel: "Buscar", Icon: IconSearch },
-  { id: "prices", label: "Valoración", shortLabel: "Valor", Icon: IconMarket },
-  { id: "system", label: "Ajustes", shortLabel: "Ajustes", Icon: IconSystem }
+const NAV: { id: NavRoute; href: string; label: string; short: string; Icon: React.FC<{ size?: number }> }[] = [
+  { id: "home", href: "#/inicio", label: "Inicio", short: "Inicio", Icon: IconHome },
+  { id: "expansions", href: "#/expansiones", label: "Expansiones", short: "Expansiones", Icon: IconExpansions },
+  { id: "collection", href: "#/coleccion", label: "Mi colección", short: "Colección", Icon: IconCollection },
+  { id: "search", href: "#/buscar", label: "Buscar cartas", short: "Buscar", Icon: IconSearch },
+  { id: "prices", href: "#/valoracion", label: "Valoración", short: "Valor", Icon: IconMarket },
+  { id: "system", href: "#/ajustes", label: "Ajustes", short: "Ajustes", Icon: IconSystem }
 ];
 
-const MOBILE_LEFT: NavRoute[] = ["home", "collection"];
-const MOBILE_RIGHT: NavRoute[] = ["search", "prices"];
+const Brand = () => (
+  <a className="brand" href="#/inicio">
+    <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M14 2.5L23.5 8v12L14 25.5 4.5 20V8L14 2.5Z" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M14 8L18.6 14 14 20 9.4 14 14 8Z" fill="currentColor" />
+    </svg>
+    <span>Grimorio</span>
+  </a>
+);
 
-interface AppShellProps {
-  activeRoute: NavRoute;
-  onNavigate: (route: NavRoute) => void;
-  status: string;
-  children: React.ReactNode;
-}
-
-export function AppShell({ activeRoute, onNavigate, status, children }: AppShellProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const handleNav = (route: NavRoute) => {
-    onNavigate(route);
-    setDrawerOpen(false);
-  };
-
-  const currentItem = DESKTOP_NAV.find((item) => item.id === activeRoute) ?? DESKTOP_NAV[0];
-
-  const crest = (
-    <span className="crest-mark" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 28 28" fill="none">
-        <path d="M14 2.5L23.5 8v12L14 25.5 4.5 20V8L14 2.5Z" stroke="var(--gold)" strokeWidth="1.6" />
-        <path
-          d="M14 7.5L19 14l-5 6.5L9 14l5-6.5Z"
-          stroke="var(--emerald-bright)"
-          strokeWidth="1.5"
-          fill="rgba(46,143,107,0.22)"
-        />
-      </svg>
-    </span>
+export function AppShell({ activeRoute, status, children }: { activeRoute: NavRoute; status: string; children: React.ReactNode }) {
+  const link = (n: (typeof NAV)[number], text: string, size: number) => (
+    <a key={n.id} href={n.href} aria-current={activeRoute === n.id ? "page" : undefined}><n.Icon size={size} /><span>{text}</span></a>
   );
-
   return (
-    <div className="app-shell">
-      {/* Navegación lateral de escritorio */}
-      <aside className="sidebar" aria-label="Navegación principal">
-        <div>
-          <button type="button" className="brand-lockup" onClick={() => handleNav("home")}>
-            {crest}
-            <div>
-              <p className="brand-wordmark">GRIMORIO</p>
-              <p className="brand-tag">Colección de Magic</p>
-            </div>
-          </button>
-
-          <nav className="sidebar-nav">
-            {DESKTOP_NAV.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className={`nav-item-desktop ${activeRoute === id ? "active" : ""}`}
-                aria-current={activeRoute === id ? "page" : undefined}
-                onClick={() => handleNav(id)}
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
-        </div>
-
-        <div className="sidebar-footer">
-          <span className="muted" style={{ fontSize: "11.5px" }}>{status}</span>
-        </div>
+    <div className="shell">
+      <aside className="side">
+        <Brand />
+        <nav aria-label="Principal">{NAV.map((n) => link(n, n.label, 19))}</nav>
+        <p>{status}</p>
       </aside>
-
-      {/* Cabecera compacta Android */}
-      <header className="mobile-topbar">
-        <button type="button" className="brand-lockup" onClick={() => handleNav("home")}>
-          {crest}
-          <div>
-            <p className="brand-wordmark">GRIMORIO</p>
-            <p className="brand-tag">{currentItem.shortLabel}</p>
-          </div>
-        </button>
-
-        <div className="mobile-topbar-actions">
-          <button
-            type="button"
-            className={`btn btn-icon btn-sm ${activeRoute === "system" ? "btn-gold" : "btn-ghost"}`}
-            onClick={() => handleNav("system")}
-            aria-label="Ajustes"
-            title="Ajustes"
-          >
-            <IconSystem size={17} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-icon btn-sm btn-ghost"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Abrir menú completo"
-          >
-            <IconMenu size={18} />
-          </button>
-        </div>
+      <header className="top">
+        <Brand />
+        <a className="icon-btn" href="#/ajustes" aria-label="Ajustes" aria-current={activeRoute === "system" ? "page" : undefined}><IconSystem size={21} /></a>
       </header>
-
-      {/* Menú lateral desplegable móvil  */}
-      {drawerOpen && (
-        <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Menú GRIMORIO" onClick={() => setDrawerOpen(false)}>
-          <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
-            <div>
-              <div className="row-between" style={{ marginBottom: "18px" }}>
-                <div className="brand-lockup">
-                  {crest}
-                  <div>
-                    <p className="brand-wordmark">GRIMORIO</p>
-                    <p className="brand-tag">Colección de Magic</p>
-                  </div>
-                </div>
-                <button type="button" className="btn btn-icon btn-sm btn-ghost" onClick={() => setDrawerOpen(false)} aria-label="Cerrar menú">
-                  <IconClose size={17} />
-                </button>
-              </div>
-              <nav className="sidebar-nav" style={{ marginTop: 0 }}>
-                {DESKTOP_NAV.map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`nav-item-desktop ${activeRoute === id ? "active" : ""}`}
-                    onClick={() => handleNav(id)}
-                  >
-                    <Icon size={17} />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </nav>
-            </div>
-            <div className="sidebar-footer">
-              <span className="muted" style={{ fontSize: "11.5px" }}>{status}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Contenido principal */}
-      <main className="main-area">
+      <main>
         {children}
-        <footer className="app-footer">
-          Datos e imágenes de Scryfall. Magic: The Gathering es propiedad de Wizards of the Coast. App personal no oficial.
-        </footer>
+        <footer>Datos e imágenes de Scryfall. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su expansión y en su carta. App personal, no oficial.</footer>
       </main>
-
-      {/* Barra inferior Android  */}
-      <nav className="bottom-nav" aria-label="Navegación inferior Android">
-        {MOBILE_LEFT.map((routeId) => {
-          const item = DESKTOP_NAV.find((n) => n.id === routeId)!;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-tab-mobile ${activeRoute === item.id ? "active" : ""}`}
-              aria-current={activeRoute === item.id ? "page" : undefined}
-              onClick={() => handleNav(item.id)}
-            >
-              <item.Icon size={19} />
-              <span>{item.shortLabel}</span>
-            </button>
-          );
-        })}
-
-        <div className="nav-tab-scanner-wrap">
-          <button
-            type="button"
-            className={`nav-scanner-fab ${activeRoute === "expansions" ? "active" : ""}`}
-            aria-label="Expansiones"
-            aria-current={activeRoute === "expansions" ? "page" : undefined}
-            onClick={() => handleNav("expansions")}
-          >
-            <IconExpansions size={23} />
-          </button>
-          <span className="nav-scanner-label">Expansiones</span>
-        </div>
-
-        {MOBILE_RIGHT.map((routeId) => {
-          const item = DESKTOP_NAV.find((n) => n.id === routeId)!;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-tab-mobile ${activeRoute === item.id ? "active" : ""}`}
-              aria-current={activeRoute === item.id ? "page" : undefined}
-              onClick={() => handleNav(item.id)}
-            >
-              <item.Icon size={19} />
-              <span>{item.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <nav className="tabs" aria-label="Principal">{NAV.slice(0, 5).map((n) => link(n, n.short, 22))}</nav>
     </div>
   );
 }

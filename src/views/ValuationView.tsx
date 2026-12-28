@@ -21,28 +21,28 @@ export function ValuationView() {
   const top = useMemo(() => [...items].filter((i) => itemValue(i) > 0).sort((a, b) => itemValue(b) - itemValue(a)).slice(0, 20), [items]);
   const bySet = useMemo(() => [...progress.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 12), [progress]);
 
-  if (items.length === 0) return <div className="view-stack"><div className="page-header"><h1>Valoración</h1></div><EmptyState icon={<IconMarket size={19} />} title="Nada que valorar todavía" description="Cuando añadas cartas verás aquí cuánto valen y cómo cambia su precio." /></div>;
+  if (items.length === 0) return <div className="stack"><div className="page-header"><h1>Valoración</h1></div><EmptyState icon={<IconMarket size={19} />} title="Nada que valorar todavía" description="Cuando añadas cartas verás aquí cuánto valen y cómo cambia su precio." /></div>;
   return (
-    <div className="view-stack">
-      <div className="page-header"><div><h1>Valoración</h1><p>Precios orientativos de Cardmarket, sin distinguir idioma ni estado.</p></div></div>
-      <div className="metric-strip">
-        <div className="metric-cell"><span className="metric-label">Valor total</span><span className="metric-value gold">{eur(total)}</span></div>
-        {paid > 0 && <div className="metric-cell"><span className="metric-label">Frente a lo pagado</span><span className={`metric-value ${boughtNow >= paid ? "emerald" : ""}`}>{boughtNow >= paid ? "+" : ""}{eur(boughtNow - paid)}</span><span className="metric-sub">solo cartas con precio de compra</span></div>}
-        <div className="metric-cell"><span className="metric-label">Copias sin precio</span><span className="metric-value">{num(unpriced)}</span></div>
-      </div>
-      <section className="panel"><h2 className="panel-title">Evolución</h2><LineChart points={snaps.map((s) => ({ day: s.day, value: Number(s.total_eur) }))} title="Valor de la colección" /></section>
-      <div className="split-grid">
+    <div className="stack">
+      <div className="page-header"><div><h1>Valoración</h1><p className="quiet">Precios orientativos de Cardmarket, sin distinguir idioma ni estado.</p></div></div>
+      <p className="worth">{eur(total)}</p>
+      <p className="tally">
+        {paid > 0 && <>Las cartas con precio de compra te costaron {eur(paid)} y ahora valen <b>{eur(boughtNow)}</b>. </>}
+        {unpriced > 0 && <>{num(unpriced)} {unpriced === 1 ? "copia no tiene" : "copias no tienen"} precio publicado y no {unpriced === 1 ? "cuenta" : "cuentan"} en el total.</>}
+      </p>
+      <section className="panel"><h2>Evolución</h2><LineChart points={snaps.map((s) => ({ day: s.day, value: Number(s.total_eur) }))} title="Valor de la colección" /></section>
+      <div className="split">
         <section className="panel">
-          <h2 className="panel-title">Las más valiosas</h2>
-          <ul className="ledger-list">{top.map((i) => (
-            <li key={i.id}><button type="button" className="ledger-row ledger-btn" onClick={() => setOpen(i.card)}>
-              <span className="ledger-row-main"><SetSymbol set={setMap.get(i.card.set_code)} size={20} /><span className="ledger-text"><strong>{displayName(i.card, prefs.language)}</strong><small>{i.quantity} × {finishLabel(i.finish)} · {i.card.set_code.toUpperCase()} #{i.card.collector_number}</small></span></span>
-              <span className="mono">{eur(itemValue(i))}</span></button></li>))}</ul>
+          <h2>Las más valiosas</h2>
+          <ul className="ledger">{top.map((i) => (
+            <li key={i.id}><button type="button" className="ledger-item" onClick={() => setOpen(i.card)}>
+              <SetSymbol set={setMap.get(i.card.set_code)} size={26} pct={100} /><span className="row-text"><strong>{displayName(i.card, prefs.language)}</strong><span>{i.quantity} × {finishLabel(i.finish)}, {setMap.get(i.card.set_code)?.name}</span></span>
+              <span className="row-price">{eur(itemValue(i))}</span></button></li>))}</ul>
         </section>
         <section className="panel">
-          <h2 className="panel-title">Por expansión</h2>
-          <ul className="ledger-list">{bySet.map(([code, p]) => (
-            <li key={code}><a className="ledger-row ledger-btn" href={`#/expansiones/${code}`}><span className="ledger-row-main"><SetSymbol set={setMap.get(code)} size={20} /><span className="ledger-text"><strong>{setMap.get(code)?.name ?? code}</strong><small>{num(p.copies)} copias</small></span></span><span className="mono">{eur(p.value)}</span></a></li>))}</ul>
+          <h2>Por expansión</h2>
+          <ul className="ledger">{bySet.map(([code, p]) => (
+            <li key={code}><a className="ledger-item" href={`#/expansiones/${code}`}><SetSymbol set={setMap.get(code)} size={26} pct={100} /><span className="row-text"><strong>{setMap.get(code)?.name ?? code}</strong><span>{num(p.copies)} copias</span></span><span className="row-price">{eur(p.value)}</span></a></li>))}</ul>
         </section>
       </div>
       {open && <CardModal card={open} onClose={() => setOpen(null)} />}

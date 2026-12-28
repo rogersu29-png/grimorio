@@ -30,6 +30,9 @@ export function imageUrl(card: Card, size: "small" | "normal" | "large", lang = 
   return `https://cards.scryfall.io/${size}/${face}/${id[0]}/${id[1]}/${id}.jpg`;
 }
 
+export const coverUrl = (s: MtgSet) =>
+  s.cover_id ? `https://cards.scryfall.io/art_crop/front/${s.cover_id[0]}/${s.cover_id[1]}/${s.cover_id}.jpg` : null;
+
 /** Con qué acabado e idioma se añade una carta al pulsar «+». */
 export function defaults(card: Card, lang: string): { finish: Finish; language: string } {
   return {
