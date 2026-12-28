@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { errorText, supabase } from "../lib/api";
 import { Emblem, Wordmark } from "../components/Marca";
+import { Button } from "../components/ui/button";
+import { Notice } from "../components/ui/display";
+import { Field, Input } from "../components/ui/fields";
 
 type Mode = "in" | "up" | "forgot";
 
@@ -58,31 +61,25 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
 
   const title = recovering ? "Nueva contraseña" : mode === "in" ? "Entrar" : mode === "up" ? "Crear cuenta" : "Recuperar contraseña";
   return (
-    <main className="login">
-      <form className="login-card" onSubmit={(e) => void submit(e)}>
-        <Emblem size={120} />
-        <h1><Wordmark height={62} /></h1>
-        <p className="quiet">Tu biblioteca arcana: lo que tienes, lo que te falta y cuánto vale.</p>
-        {!recovering && (
-          <label className="field">Correo
-            <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-        )}
+    <main className="grid min-h-dvh place-items-center p-6">
+      <form className="login-card flex w-full max-w-sm flex-col gap-4" onSubmit={(e) => void submit(e)}>
+        <div className="mb-4 flex flex-col items-center gap-4 text-center">
+          <span className="text-primary"><Emblem size={96} /></span>
+          <h1><Wordmark height={52} /></h1>
+          <p className="text-muted-foreground">Las cartas que tienes, las que te faltan y cuánto valen.</p>
+        </div>
+        {!recovering && <Field label="Correo"><Input className="text-foreground" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>}
         {(recovering || mode !== "forgot") && (
-          <label className="field">Contraseña
-            <input type="password" autoComplete={mode === "in" && !recovering ? "current-password" : "new-password"} required minLength={8}
-              value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
+          <Field label="Contraseña"><Input className="text-foreground" type="password" autoComplete={mode === "in" && !recovering ? "current-password" : "new-password"} required minLength={8}
+            value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         )}
-        {error && <div className="notice" role="alert">{error}</div>}
-        {info && <div className="notice good" role="status">{info}</div>}
-        <button className="btn primary" disabled={busy}>{busy ? "Un momento…" : title}</button>
+        {error && <Notice>{error}</Notice>}
+        {info && <Notice good>{info}</Notice>}
+        <Button type="submit" className="mt-2" disabled={busy}>{busy ? "Un momento…" : title}</Button>
         {!recovering && (
-          <div className="between">
-            <button type="button" className="link" onClick={() => { setMode(mode === "in" ? "up" : "in"); setError(null); }}>
-              {mode === "in" ? "Crear cuenta" : "Ya tengo cuenta"}
-            </button>
-            {mode === "in" && <button type="button" className="link" onClick={() => { setMode("forgot"); setError(null); }}>He olvidado la contraseña</button>}
+          <div className="flex flex-wrap justify-between gap-x-4">
+            <Button variant="link" size="inline" onClick={() => { setMode(mode === "in" ? "up" : "in"); setError(null); }}>{mode === "in" ? "Crear cuenta" : "Ya tengo cuenta"}</Button>
+            {mode === "in" && <Button variant="link" size="inline" onClick={() => { setMode("forgot"); setError(null); }}>He olvidado la contraseña</Button>}
           </div>
         )}
       </form>

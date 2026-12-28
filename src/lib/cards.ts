@@ -5,6 +5,7 @@ const eurFmt = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EU
 const numFmt = new Intl.NumberFormat("es-ES", { useGrouping: true });
 export const eur = (v: number | null | undefined) => (v === null || v === undefined ? "—" : eurFmt.format(v));
 export const num = (v: number) => numFmt.format(v);
+export const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 export const shortDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "sin fecha";
 
@@ -64,20 +65,14 @@ export function progressBySet(items: Item[]): Map<string, SetProgress> {
   return out;
 }
 
-/** Grados de avance de una expansión. «Sellada» es completa. */
-export function rankOf(pct: number): string {
-  if (pct >= 100) return "Sellada";
-  if (pct >= 75) return "Casi sellada";
-  if (pct >= 25) return "En estudio";
-  return pct > 0 ? "Iniciada" : "Sin abrir";
-}
+export const copiesOf = (items: Item[] | undefined) => (items ?? []).reduce((n, i) => n + i.quantity, 0);
 
 export type SetGroup = "main" | "commander" | "special" | "tokens";
 export const SET_GROUPS: { id: SetGroup | "all"; label: string }[] = [
   { id: "main", label: "Principales" },
   { id: "commander", label: "Commander" },
-  { id: "special", label: "Especiales y promos" },
-  { id: "tokens", label: "Fichas y arte" },
+  { id: "special", label: "Especiales" },
+  { id: "tokens", label: "Fichas" },
   { id: "all", label: "Todas" }
 ];
 const MAIN = new Set(["core", "expansion", "masters", "draft_innovation", "eternal", "starter", "funny"]);

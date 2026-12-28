@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
+import { LibraryBig } from "lucide-react";
 import { useStore } from "../lib/store";
-import { groupOf, normalize, num, SET_GROUPS, type SetGroup } from "../lib/cards";
-import { EmptyState, IconExpansions } from "../components/ui";
-import { RoomHeader } from "../components/RoomHeader";
-import { SetTile } from "../components/SetTile";
-import { Segmented } from "../components/Segmented";
-import { FilterButton, VersionToggle } from "../components/Toggles";
+import { groupOf, normalize, plural, SET_GROUPS, type SetGroup } from "../lib/cards";
+import { FilterBar, VersionField } from "../components/FilterBar";
+import { SetRow } from "../components/SetRow";
+import { Empty } from "../components/ui/display";
+import { Chips, SelectField, SwitchField } from "../components/ui/fields";
 
 // Se conservan al entrar en una expansión y volver.
 const memory: { q: string; group: SetGroup | "all"; sort: string; started: boolean } = { q: "", group: "main", sort: "date", started: false };
@@ -13,7 +13,6 @@ const memory: { q: string; group: SetGroup | "all"; sort: string; started: boole
 export function ExpansionsView() {
   const { sets, progress, prefs } = useStore();
   const [f, setF] = useState({ ...memory });
-  const [filters, setFilters] = useState(false);
   const upd = (p: Partial<typeof memory>) => { Object.assign(memory, p); setF({ ...memory }); };
 
   const shown = useMemo(() => {
@@ -41,25 +40,19 @@ export function ExpansionsView() {
   }, [shown, f.sort]);
 
   return (
-    <div className="stack">
-      <RoomHeader room="expansions" detail={shown.length === sets.length ? `Hay ${num(sets.length)}.` : `Ves ${num(shown.length)} de ${num(sets.length)}.`} />
-      <div className="toolbar">
-        <input type="search" placeholder="Buscar por nombre o código" aria-label="Buscar expansión" value={f.q} onChange={(e) => upd({ q: e.target.value })} />
-        <FilterButton open={filters} active={Number(f.started) + Number(f.sort !== "date")} onClick={() => setFilters(!filters)} />
-      </div>
-      {filters && <div className="filters">
-        <select aria-label="Ordenar" value={f.sort} onChange={(e) => upd({ sort: e.target.value })}>
-          <option value="date">Más recientes</option><option value="name">Nombre</option><option value="progress">Más completas</option>
-        </select>
-        <label className="check"><input type="checkbox" checked={f.started} onChange={(e) => upd({ started: e.target.checked })} /> Solo empezadas</label>
-        <VersionToggle />
-      </div>}
-      {!f.q && <Segmented label="Tipo de expansión" value={f.group} onChange={(group) => upd({ group })} options={SET_GROUPS} />}
-      {shown.length === 0 && <EmptyState icon={<IconExpansions size={19} />} title="No hay expansiones aquí" description={f.started ? "Añade alguna carta y su expansión aparecerá en esta lista." : "Prueba con otro nombre u otro tipo."} />}
+    <div className="flex flex-col gap-4">
+      <h1>Expansiones</h1>
+      <FilterBar q={f.q} onQ={(q) => upd({ q })} label="Buscar expansión" active={Number(f.started) + Number(f.sort !== "date")} result={`Ver ${plural(shown.length, "expansión", "expansiones")}`} onReset={() => upd({ sort: "date", started: false })}>
+        <SelectField label="Ordenar por" value={f.sort} onValue={(sort) => upd({ sort })} options={[{ code: "date", label: "Más recientes" }, { code: "name", label: "Nombre" }, { code: "progress", label: "Más completas" }]} />
+        <SwitchField label="Solo las que he empezado" checked={f.started} onChecked={(started) => upd({ started })} />
+        <VersionField />
+      </FilterBar>
+      {!f.q && <Chips label="Tipo de expansión" value={f.group} onValue={(group) => upd({ group })} options={SET_GROUPS} />}
+      {shown.length === 0 && <Empty icon={<LibraryBig size={32} strokeWidth={1.5} />} title="No hay expansiones aquí" text={f.started ? "Añade alguna carta y su expansión aparecerá en esta lista." : "Prueba con otro nombre u otro tipo."} />}
       {years.map(([year, list]) => (
         <section key={year}>
-          {year && <h2 className="year">{year}</h2>}
-          <div className="sets">{list.map((s) => <SetTile key={s.code} set={s} />)}</div>
+          {year && <h2 className="mt-2 mb-1 text-muted-foreground">{year}</h2>}
+          <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 xl:grid-cols-3">{list.map((s) => <SetRow key={s.code} set={s} />)}</div>
         </section>
       ))}
     </div>

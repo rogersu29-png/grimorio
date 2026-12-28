@@ -13,7 +13,7 @@ export interface UiPrefs {
   language: "es" | "en";
   /** true: solo la colección principal; false: también versiones alternativas. */
   baseOnly: boolean;
-  /** Apertura, paso entre salas y demás movimiento. */
+  /** Apertura y demás movimiento. */
   effects: boolean;
 }
 

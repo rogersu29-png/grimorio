@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
+import { Download, LogOut } from "lucide-react";
 import { supabase } from "../lib/api";
 import { useStore } from "../lib/store";
 import { num } from "../lib/cards";
-import { RoomHeader } from "../components/RoomHeader";
 import { PALETTES } from "../lib/uiPrefs";
+import { Button } from "../components/ui/button";
+import { SelectField, SwitchField } from "../components/ui/fields";
+import { VersionField, ViewField } from "../components/FilterBar";
 
 interface InstallEvent extends Event { prompt: () => Promise<void> }
 let installEvent: InstallEvent | null = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e as InstallEvent; window.dispatchEvent(new Event("grimorio-install")); });
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className="flex flex-col gap-4 border-t pt-6"><h2>{title}</h2>{children}</section>
+);
 
 export function SettingsView({ email }: { email: string }) {
   const { prefs, setPrefs, sets, sync } = useStore();
@@ -23,40 +30,40 @@ export function SettingsView({ email }: { email: string }) {
     await supabase.auth.signOut({ scope: "local" });
   };
   return (
-    <div className="stack">
-      <RoomHeader room="system" />
-      <section className="panel form">
-        <label className="field">Idioma de las cartas
-          <select value={prefs.language} onChange={(e) => setPrefs({ language: e.target.value as "es" | "en" })}><option value="es">Español cuando exista</option><option value="en">Inglés</option></select>
-        </label>
-        <label className="check"><input type="checkbox" checked={prefs.effects} onChange={(e) => setPrefs({ effects: e.target.checked })} /> Animaciones</label>
-      </section>
-      <section className="panel">
-        <h2>Paleta</h2>
-        <fieldset className="palettes">
-          <legend>El cambio se ve al momento y se guarda en este dispositivo.</legend>
+    <div className="flex max-w-xl flex-col gap-6">
+      <h1>Ajustes</h1>
+      <fieldset className="palettes">
+        <legend className="mb-4 font-semibold">Color</legend>
+        <div className="grid grid-cols-2 gap-2">
           {PALETTES.map((p) => (
-            <label key={p.id} className="palette">
-              <input type="radio" name="paleta" checked={prefs.theme === p.id} onChange={() => setPrefs({ theme: p.id })} />
-              <span className="palette-view">{p.colors.map((c) => <i key={c} style={{ background: c }} />)}</span>
-              <b>{p.name}</b>
+            <label key={p.id} className="flex h-14 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:border-input active:bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+              <input type="radio" name="paleta" className="sr-only" checked={prefs.theme === p.id} onChange={() => setPrefs({ theme: p.id })} />
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-input" style={{ background: p.colors[0] }} aria-hidden="true"><i className="size-3 rounded-full" style={{ background: p.colors[2] }} /></span>
+              {p.name}
             </label>
           ))}
-        </fieldset>
-      </section>
-      <section className="panel">
-        <h2>Instalar en este dispositivo</h2>
-        {window.matchMedia("(display-mode: standalone)").matches ? <p className="quiet">Ya la estás usando instalada.</p>
-          : canInstall ? <button type="button" className="btn primary" onClick={() => void installEvent?.prompt()}>Instalar Grimorio</button>
-          : <p className="quiet">Abre el menú de Chrome y elige «Instalar» o «Añadir a pantalla de inicio».</p>}
-      </section>
-      <section className="panel">
-        <h2>Catálogo y precios</h2>
-        <p>{num(ready)} de {num(sets.length)} expansiones descargadas.</p>
-        <p className="quiet">Se actualiza solo, una vez al día. Última descarga: {sync?.last_run_at ? new Date(sync.last_run_at).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" }) : "pendiente"}.</p>
-        {sync?.last_error && <p className="quiet">Último aviso: {sync.last_error}</p>}
-      </section>
-      <section className="panel between"><span>{email}</span><button type="button" className="btn" onClick={() => void logout()}>Cerrar sesión</button></section>
+        </div>
+      </fieldset>
+      <Section title="Cartas">
+        <SelectField label="Idioma" value={prefs.language} onValue={(v) => setPrefs({ language: v as "es" | "en" })} options={[{ code: "es", label: "Español cuando exista" }, { code: "en", label: "Inglés" }]} />
+        <ViewField /><VersionField />
+        <SwitchField label="Animaciones" checked={prefs.effects} onChecked={(effects) => setPrefs({ effects })} />
+      </Section>
+      <Section title="Instalar en este dispositivo">
+        {window.matchMedia("(display-mode: standalone)").matches ? <p className="text-sm text-muted-foreground">Ya la estás usando instalada.</p>
+          : canInstall ? <Button className="self-start" onClick={() => void installEvent?.prompt()}><Download size={18} strokeWidth={1.75} />Instalar Grimorio</Button>
+          : <p className="text-sm text-muted-foreground">Abre el menú de Chrome y elige «Instalar» o «Añadir a pantalla de inicio».</p>}
+      </Section>
+      <Section title="Precios y catálogo">
+        <p className="text-sm text-muted-foreground">
+          {num(ready)} de {num(sets.length)} expansiones descargadas. Se actualiza solo una vez al día{sync?.last_run_at ? `; la última descarga fue el ${new Date(sync.last_run_at).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })}` : null}.
+          {sync?.last_error && <> Último aviso: {sync.last_error}</>}
+        </p>
+      </Section>
+      <Section title="Cuenta">
+        <div className="flex flex-wrap items-center justify-between gap-4"><span className="min-w-0 truncate text-sm">{email}</span><Button variant="outline" onClick={() => void logout()}><LogOut size={18} strokeWidth={1.75} />Cerrar sesión</Button></div>
+      </Section>
+      <p className="border-t pt-6 text-xs text-muted-foreground">Datos e imágenes de Scryfall. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su carta. Grimorio es una app personal, no oficial.</p>
     </div>
   );
 }

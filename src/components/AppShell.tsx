@@ -1,39 +1,41 @@
-import { ROOMS, type NavRoute } from "../lib/rooms";
+import { Layers, LibraryBig, Search, Settings, type LucideIcon } from "lucide-react";
 import { Emblem, Wordmark } from "./Marca";
 
-const ORDER: NavRoute[] = ["home", "expansions", "collection", "search", "prices"];
+export type NavRoute = "collection" | "expansions" | "search" | "settings";
 
-const Brand = ({ emblem, word }: { emblem: number; word: number }) => (
-  <a className="brand" href="#/inicio" aria-label="Grimorio, ir al inicio"><Emblem size={emblem} /><Wordmark height={word} /></a>
-);
+const NAV: { id: NavRoute; href: string; label: string; Icon: LucideIcon }[] = [
+  { id: "collection", href: "#/coleccion", label: "Colección", Icon: Layers },
+  { id: "expansions", href: "#/expansiones", label: "Expansiones", Icon: LibraryBig },
+  { id: "search", href: "#/buscar", label: "Buscar", Icon: Search },
+  { id: "settings", href: "#/ajustes", label: "Ajustes", Icon: Settings }
+];
 
-export function AppShell({ activeRoute, status, children }: { activeRoute: NavRoute; status: string; children: React.ReactNode }) {
-  const current = (r: NavRoute) => (activeRoute === r ? "page" : undefined);
+export function AppShell({ active, status, children }: { active: NavRoute; status: string; children: React.ReactNode }) {
+  const current = (r: NavRoute) => (active === r ? ("page" as const) : undefined);
   return (
-    <div className="shell">
-      <aside className="side">
-        <Brand emblem={44} word={34} />
-        <nav aria-label="Principal">
-          {[...ORDER, "system" as const].map((id) => {
-            const { Icon, href, name, what } = ROOMS[id];
-            return <a key={id} href={href} aria-current={current(id)}><Icon size={24} /><span><b>{name}</b><small>{what}</small></span></a>;
-          })}
+    <div className="md:grid md:min-h-dvh md:grid-cols-[14rem_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-8 border-r p-4 md:flex">
+        <a href="#/coleccion" className="flex items-center gap-2 px-2 pt-2 text-primary" aria-label="Grimorio, ir a tu colección">
+          <Emblem size={32} /><span className="text-foreground"><Wordmark height={28} /></span>
+        </a>
+        <nav aria-label="Principal" className="flex flex-col gap-1">
+          {NAV.map(({ id, href, label, Icon }) => (
+            <a key={id} href={href} aria-current={current(id)}
+              className="flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground active:bg-muted aria-[current]:bg-muted aria-[current]:text-foreground [&[aria-current]_svg]:text-primary">
+              <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}
+            </a>
+          ))}
         </nav>
-        <p>{status}</p>
+        <p className="mt-auto px-3 text-xs text-muted-foreground">{status}</p>
       </aside>
-      <header className="top">
-        <Brand emblem={40} word={29} />
-        <a className="icon-btn" href={ROOMS.system.href} aria-label="Ajustes" aria-current={current("system")}><ROOMS.system.Icon size={24} /></a>
-      </header>
-      <main>
-        {children}
-        <footer>Datos e imágenes de Scryfall. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su expansión y en su carta. Grimorio es una app personal, no oficial.</footer>
-      </main>
-      <nav className="tabs" aria-label="Principal">
-        {ORDER.map((id) => {
-          const { Icon, href, short, what } = ROOMS[id];
-          return <a key={id} href={href} aria-current={current(id)} aria-label={`${short}: ${what}`}><Icon size={24} /><span>{short}</span></a>;
-        })}
+      <main className="mx-auto w-full max-w-6xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
+      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+        {NAV.map(({ id, href, label, Icon }) => (
+          <a key={id} href={href} aria-current={current(id)}
+            className="flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:bg-muted aria-[current]:text-primary">
+            <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}
+          </a>
+        ))}
       </nav>
     </div>
   );

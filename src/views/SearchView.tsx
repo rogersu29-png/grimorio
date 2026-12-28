@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { Search, SearchX } from "lucide-react";
 import { errorText, searchCards, type Card } from "../lib/api";
 import { useStore } from "../lib/store";
-import { ViewToggle } from "../components/Toggles";
-import { CardList } from "../components/CardTile";
-import { RoomHeader } from "../components/RoomHeader";
-import { CardModal } from "../components/CardModal";
+import { copiesOf } from "../lib/cards";
+import { CardList } from "../components/CardList";
+import { CardPanel } from "../components/CardPanel";
+import { CardsSkeleton, Empty, Notice } from "../components/ui/display";
+import { SearchInput } from "../components/ui/fields";
 
 let lastQuery = "";
 
@@ -12,7 +14,7 @@ export function SearchView() {
   const { byCard } = useStore();
   const [q, setQ] = useState(lastQuery);
   const [cards, setCards] = useState<Card[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(q.trim().length >= 2);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Card | null>(null);
 
@@ -32,14 +34,20 @@ export function SearchView() {
   }, [q]);
 
   return (
-    <div className="stack">
-      <RoomHeader room="search"><ViewToggle /></RoomHeader>
-      <input type="search" className="big-search" autoFocus placeholder="Nombre de la carta" aria-label="Nombre de la carta" value={q} onChange={(e) => setQ(e.target.value)} />
-      {error && <div className="notice" role="alert">{error}</div>}
-      {busy && !cards && <p className="quiet">Buscando…</p>}
-      {cards && !busy && <p className="quiet">{cards.length === 0 ? "No hay ninguna carta con ese nombre." : cards.length === 120 ? "Primeras 120 versiones. Escribe más para afinar." : `${cards.length} versiones`}</p>}
-      {cards && <CardList cards={cards} copiesOf={(id) => (byCard.get(id) ?? []).reduce((n, i) => n + i.quantity, 0)} onOpen={setOpen} showSet lit />}
-      {open && <CardModal card={open} onClose={() => setOpen(null)} />}
+    <div className="flex flex-col gap-4">
+      <h1>Buscar</h1>
+      <div className="sticky top-0 z-20 -mx-4 bg-background px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:mx-0 md:px-0">
+        <SearchInput autoFocus={window.matchMedia("(hover: hover)").matches} label="Nombre de la carta" value={q} onValue={setQ} />
+      </div>
+      {error && <Notice>{error}</Notice>}
+      {busy && !cards && <CardsSkeleton />}
+      {!busy && !cards && !error && <Empty icon={<Search size={32} strokeWidth={1.5} />} title="Busca cualquier carta" text="Escribe su nombre en español o en inglés. Verás todas sus versiones y lo que vale cada una." />}
+      {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No hay ninguna carta con ese nombre" text="Revisa cómo está escrito o prueba con menos letras." />}
+      {cards && cards.length > 0 && <>
+        <p className="text-sm text-muted-foreground" role="status">{cards.length === 120 ? "Primeras 120 versiones. Escribe más para afinar." : cards.length === 1 ? "1 versión" : `${cards.length} versiones`}</p>
+        <CardList cards={cards} copies={(id) => copiesOf(byCard.get(id))} onOpen={setOpen} showSet lit />
+      </>}
+      {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

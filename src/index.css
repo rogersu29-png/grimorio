@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Base neutra Zinc o Slate y un solo acento (--primary), que cambia con la paleta elegida en Ajustes. */
+:root {
+  color-scheme: dark;
+  --background: #09090b; --foreground: #fafafa; --card: #18181b; --muted: #27272a; --muted-foreground: #a1a1aa;
+  --border: #27272a; --input: #71717a; --primary: #d9ae52; --primary-foreground: #1c1404; --destructive: #fca5a5;
+  --mythic: #f08a4b; --rare: #d9ae52; --uncommon: #b6c5d1; --common: #a1a1aa;
+  --ink-w: #ece6d2; --ink-u: #6da9cf; --ink-b: #9a8bb0; --ink-r: #e07f5c; --ink-g: #82b57f; --ink-m: #d9ae52; --ink-c: #8b8b94;
+  --symbol: invert(1);
+}
+:root[data-theme="medianoche"] {
+  --background: #020617; --foreground: #f8fafc; --card: #0f172a; --muted: #1e293b; --muted-foreground: #94a3b8;
+  --border: #1e293b; --input: #64748b; --primary: #7dd3fc; --primary-foreground: #082f49;
+}
+:root[data-theme="esmeralda"] { --primary: #34d399; --primary-foreground: #022c22; }
+:root[data-theme="claro"] {
+  color-scheme: light;
+  --background: #fafafa; --foreground: #18181b; --card: #ffffff; --muted: #e4e4e7; --muted-foreground: #52525b;
+  --border: #e4e4e7; --input: #71717a; --primary: #8a5a00; --primary-foreground: #ffffff; --destructive: #b91c1c;
+  --mythic: #b04a0c; --rare: #8a5a00; --uncommon: #4b5f6d; --common: #63636b;
+  --ink-w: #94803f; --ink-u: #2f6e96; --ink-b: #5b4c72; --ink-r: #b5492a; --ink-g: #3f7a45; --ink-m: #8a5a00; --ink-c: #71717a;
+  --symbol: none;
+}
+
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--primary);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground); --color-destructive: var(--destructive);
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-display: "Grenze", Georgia, serif;
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { background: var(--background); -webkit-text-size-adjust: 100%; }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
+  h1 { font-family: var(--font-display); font-weight: 600; font-size: 2rem; line-height: 2.25rem; text-wrap: balance; }
+  h2 { font-weight: 600; font-size: 1rem; line-height: 1.5rem; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  input[type="search"]::-webkit-search-cancel-button { appearance: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
+[data-effects="off"] *, [data-effects="off"] ::before, [data-effects="off"] ::after { animation-duration: 0s !important; transition-duration: 0s !important; }

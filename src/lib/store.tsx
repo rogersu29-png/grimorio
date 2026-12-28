@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchSets, fetchSync, type Card, type Finish, type Item, type MtgSet, type SyncState } from "./api";
-import { progressBySet, type SetProgress } from "./cards";
+import { defaults, displayName, progressBySet, type SetProgress } from "./cards";
 import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
-import { ToastHost, type ToastMessage } from "../components/ui";
+import { toast } from "sonner";
 
 interface Store {
   loading: boolean;
@@ -17,8 +17,10 @@ interface Store {
   setPrefs: (p: Partial<UiPrefs>) => void;
   reload: () => Promise<void>;
   refreshCard: (cardId: string) => Promise<void>;
-  change: (card: Card, delta: number, finish: Finish, language: string, condition?: string) => Promise<void>;
-  notify: (text: string, tone?: "emerald" | "bronze") => void;
+  /** Devuelve si el cambio se guardó. */
+  change: (card: Card, delta: number, finish: Finish, language: string, condition?: string) => Promise<boolean>;
+  /** Añade una copia y ofrece deshacerlo. */
+  quickAdd: (card: Card) => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -35,15 +37,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [prefs, setPrefsState] = useState<UiPrefs>(loadUiPrefs);
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const toastId = useRef(0);
-
-  const notify = useCallback((text: string, tone: "emerald" | "bronze" = "emerald") => {
-    const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "bronze" ? 6000 : 2600);
-  }, []);
 
   const setPrefs = useCallback((p: Partial<UiPrefs>) => setPrefsState((old) => ({ ...old, ...p })), []);
   useEffect(() => {
@@ -90,13 +84,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         await changeQuantity(card.id, delta, finish, language, condition);
         await refreshCard(card.id);
+        return true;
       } catch (e) {
-        notify(errorText(e), "bronze");
+        toast.error(errorText(e));
+        return false;
       }
     });
     queue.current = task;
     return task;
-  }, [notify, refreshCard]);
+  }, [refreshCard]);
+
+  const quickAdd = useCallback(async (card: Card) => {
+    const d = defaults(card, prefs.language);
+    if (!(await change(card, 1, d.finish, d.language))) return;
+    toast(`Añadida: ${displayName(card, prefs.language)}`, {
+      id: "add", action: { label: "Deshacer", onClick: () => void change(card, -1, d.finish, d.language) }
+    });
+  }, [change, prefs.language]);
 
   const byCard = useMemo(() => {
     const m = new Map<string, Item[]>();
@@ -107,13 +111,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setMap = useMemo(() => new Map(sets.map((s) => [s.code, s])), [sets]);
 
   const value = useMemo<Store>(
-    () => ({ loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, notify }),
-    [loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, notify]
+    () => ({ loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickAdd }),
+    [loading, error, sets, setMap, items, byCard, progress, sync, prefs, setPrefs, reload, refreshCard, change, quickAdd]
   );
-  return (
-    <Ctx.Provider value={value}>
-      {children}
-      <ToastHost toasts={toasts} />
-    </Ctx.Provider>
-  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

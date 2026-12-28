@@ -1,27 +1,36 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { Toaster } from "sonner";
 import { supabase } from "./lib/api";
 import { StoreProvider, useStore } from "./lib/store";
-import { AppShell } from "./components/AppShell";
-import type { NavRoute } from "./lib/rooms";
+import { AppShell, type NavRoute } from "./components/AppShell";
+import { Button } from "./components/ui/button";
+import { Notice, RowsSkeleton } from "./components/ui/display";
 import { LoginView } from "./views/LoginView";
-import { HomeView } from "./views/HomeView";
+import { CollectionView, type CollectionTab } from "./views/CollectionView";
+import { ValueView } from "./views/ValueView";
 import { ExpansionsView } from "./views/ExpansionsView";
 import { SetView } from "./views/SetView";
-import { CollectionView } from "./views/CollectionView";
 import { SearchView } from "./views/SearchView";
-import { ValuationView } from "./views/ValuationView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = {
-  inicio: "home", coleccion: "collection", expansiones: "expansions", buscar: "search", valoracion: "prices", ajustes: "system"
-};
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", buscar: "search", ajustes: "settings" };
 
-function readHash(): { route: NavRoute; param: string | null } {
-  const [path, param] = window.location.hash.replace(/^#\/?/, "").split("/");
-  return { route: ROUTES[path] ?? "home", param: param ? decodeURIComponent(param) : null };
+interface Loc { route: NavRoute; param: string | null }
+function parse(hash: string): Loc {
+  const [path, param] = hash.replace(/^#\/?/, "").split("/");
+  if (path === "valoracion") return { route: "collection", param: "valor" };
+  return { route: ROUTES[path] ?? "collection", param: param ? decodeURIComponent(param) : null };
 }
+const isDetail = (l: Loc) => (l.route === "expansions" && l.param !== null) || l.param === "valor";
+
+// Al volver de una expansión, la lista sigue por donde estaba.
+window.history.scrollRestoration = "manual";
+const scrolls = new Map<string, number>();
+let hash = window.location.hash;
+let list = "#/expansiones";
+window.addEventListener("scroll", () => { if (window.location.hash === hash) scrolls.set(hash, window.scrollY); }, { passive: true });
 
 const OPENING_MS = 900;
 
@@ -67,15 +76,20 @@ export function App() {
 }
 
 function Main({ email }: { email: string }) {
-  const { loading, error, sets, sync, reload } = useStore();
-  const [{ route, param }, setLoc] = useState(readHash);
+  const { loading, error, sets, sync, reload, prefs } = useStore();
+  const [{ route, param }, setLoc] = useState(() => parse(hash));
   const [online, setOnline] = useState(navigator.onLine);
   useOpened(!loading);
 
   useEffect(() => {
     const onHash = () => {
-      setLoc(readHash());
-      window.scrollTo(0, 0);
+      const from = parse(hash), prev = hash;
+      hash = window.location.hash;
+      const to = parse(hash);
+      if (isDetail(to) && !isDetail(from)) list = from.route === "collection" ? prev || "#/coleccion" : "#/expansiones";
+      setLoc(to);
+      const y = isDetail(from) && !isDetail(to) ? scrolls.get(hash) ?? 0 : 0;
+      requestAnimationFrame(() => window.scrollTo(0, y));
     };
     const onNet = () => setOnline(navigator.onLine);
     window.addEventListener("hashchange", onHash);
@@ -91,26 +105,23 @@ function Main({ email }: { email: string }) {
   const status = !online ? "Sin conexión" : sync?.last_run_at ? `Precios: ${shortDate(sync.last_run_at)}` : "Conectado";
 
   return (
-    <AppShell activeRoute={route} status={status}>
-      {!online && <div className="notice">Sin conexión: puedes consultar lo que ya habías abierto, pero no guardar cambios.</div>}
-      {error && (
-        <div className="notice" role="alert">
-          <span>{error}</span>
-          <button type="button" className="btn" onClick={() => void reload()}>Reintentar</button>
+    <AppShell active={route} status={status}>
+      {(!online || error) && (
+        <div className="mb-4 flex flex-col gap-2">
+          {!online && <Notice>Sin conexión: puedes ver lo que ya habías abierto, pero no guardar cambios.</Notice>}
+          {error && <Notice>{error}<Button variant="outline" onClick={() => void reload()}>Reintentar</Button></Notice>}
         </div>
       )}
-      {loading ? (
-        <div className="boot">Abriendo tu grimorio…</div>
-      ) : sets.length === 0 ? null : (
-        <div className="room-in" key={`${route}/${param ?? ""}`}>
-          {route === "home" && <HomeView />}
-          {route === "expansions" && (param ? <SetView key={param} code={param} /> : <ExpansionsView />)}
-          {route === "collection" && <CollectionView />}
+      {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (
+        <>
+          {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
+          {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
           {route === "search" && <SearchView />}
-          {route === "prices" && <ValuationView />}
-          {route === "system" && <SettingsView email={email} />}
-        </div>
+          {route === "settings" && <SettingsView email={email} />}
+        </>
       )}
+      <Toaster theme={prefs.theme === "claro" ? "light" : "dark"} position="bottom-center" mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
+        toastOptions={{ style: { background: "var(--card)", borderColor: "var(--input)", color: "var(--foreground)", fontFamily: "var(--font-sans)" }, actionButtonStyle: { background: "var(--primary)", color: "var(--primary-foreground)", height: 32, padding: "0 12px" } }} />
     </AppShell>
   );
 }
