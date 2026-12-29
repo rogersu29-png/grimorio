@@ -106,7 +106,7 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
             <Tabs.Content value="precio" className="py-4"><PriceHistory card={card} finish={finish} history={history} market={market} /></Tabs.Content>
             <Tabs.Content value="texto" className="flex flex-col gap-4 py-2 text-sm">
               {rules && <div className="rules flex flex-col gap-3">
-                {spanish && !translated && <p className="text-muted-foreground">Esta carta no tiene texto oficial en español. Se muestra el original en inglés.</p>}
+                {spanish && !translated && <p className="text-muted-foreground">No está disponible el texto oficial completo en español. Se muestra el original en inglés.</p>}
                 <p lang={spanish && translated ? "es" : "en"} className="max-w-prose text-base leading-7 whitespace-pre-line"><RulesText text={rules} /></p>
                 {translated && <p className="text-xs text-muted-foreground">
                   {spanish ? `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original. ` : "Texto vigente, en inglés. "}
