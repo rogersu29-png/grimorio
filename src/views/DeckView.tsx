@@ -1,7 +1,8 @@
 import { memo, useState } from "react";
-import { ChevronLeft, Ellipsis, Plus, SearchX, SquareStack } from "lucide-react";
+import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Plus, SearchX, SquareStack } from "lucide-react";
 import { artUrl, deckColors, deckCover, formatLabel, groupRows, manaCurve, ownText, review, shortName, useDecks, cardKey, type Deck, type DeckRow } from "../lib/decks";
-import { eur, num, plural, rarityColor } from "../lib/cards";
+import type { Card } from "../lib/api";
+import { eur, normalize, num, plural, rarityColor, shortDate } from "../lib/cards";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
 import { AddCardsPanel, DeckCardPanel, DeckOptionsPanel } from "../components/DeckPanels";
@@ -10,7 +11,9 @@ import { Metrics } from "../components/Metrics";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
 import { ManaCost } from "../components/Mana";
-import { Segmented, SwitchField } from "../components/ui/fields";
+import { Segmented, SelectField } from "../components/ui/fields";
+import { ColorField, FilterBar } from "../components/FilterBar";
+import { CardPanel } from "../components/CardPanel";
 
 export function DeckView({ id }: { id: string }) {
   const { decks, error, reload } = useDecks();
@@ -40,14 +43,14 @@ const Tile = memo(function Tile({ row, have, warning, lang, onOpen }: RowProps) 
   );
 });
 
-const Line = memo(function Line({ row, have, warning, lang, onOpen, elsewhere }: RowProps & { elsewhere: string }) {
+const Line = memo(function Line({ row, have, warning, lang, onOpen, elsewhere, edition }: RowProps & { elsewhere: string; edition: string }) {
   const price = row.card.eur ?? row.card.eur_min;
   return (
     <li className="deck-card border-b last:border-0">
       <button type="button" className="flex min-h-14 w-full items-center gap-3 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => onOpen(row)}>
         <b className="w-7 shrink-0 text-right font-semibold">{row.quantity}</b>
         <span className="min-w-0 flex-1"><span className="block truncate font-medium">{shortName(row.card, lang)}</span>
-          <span className="block truncate text-xs text-muted-foreground"><State row={row} have={have} warning={warning} />{warning && have < row.quantity && `, ${stateText(row, have).toLowerCase()}`}{have < row.quantity && elsewhere}</span></span>
+          <span className="block truncate text-xs text-muted-foreground"><State row={row} have={have} warning={warning} />{warning && have < row.quantity && `, ${stateText(row, have).toLowerCase()}`}{have < row.quantity && elsewhere}{row.pinned && `, ${edition}`}</span></span>
         <ManaCost cost={row.card.mana_cost?.split(" // ")[0]} />
         <span className="w-16 shrink-0 text-right text-sm">{eur(price === null ? null : price * row.quantity)}</span>
       </button>
@@ -69,17 +72,27 @@ function Curve({ values }: { values: number[] }) {
 }
 
 function DeckContent({ deck }: { deck: Deck }) {
-  const { prefs, setPrefs } = useStore();
+  const { prefs, setPrefs, setMap } = useStore();
   const { holds, status } = useDecks();
   const [panel, setPanel] = useState<"add" | "options" | null>(null);
   const [open, setOpen] = useState<DeckRow | null>(null);
-  const [lacking, setLacking] = useState(false);
+  const [detail, setDetail] = useState<Card | null>(null);
+  const [tab, setTab] = useState<"all" | "missing" | "owned">("all"), [q, setQ] = useState(""), [colors, setColors] = useState<string[]>([]), [type, setType] = useState("");
   const s = status.get(deck.id)!, check = review(deck, prefs.language);
   const cover = deckCover(deck), art = cover && artUrl(cover.card);
-  const colors = deckColors(deck).map((c) => `{${c}}`).join("");
+  const symbols = deckColors(deck).map((c) => `{${c}}`).join("");
   const have = (r: DeckRow) => s.have.get(r.id) ?? 0;
   const missing = s.total - s.owned;
-  const only = lacking && missing > 0;
+  const text = normalize(q);
+  const inTab = (r: DeckRow) => tab === "all" || (tab === "missing" ? have(r) < r.quantity : have(r) > 0);
+  const groups = groupRows(deck.cards);
+  const shown = groupRows(deck.cards.filter((r) => inTab(r) && (!text || normalize(`${r.card.name} ${r.card.name_es ?? ""}`).includes(text)) && (!colors.length || colors.some((c) => (c === "C" ? !r.card.colors.length : r.card.colors.includes(c)))))).filter((g) => !type || g.name === type);
+  const only = tab === "missing";
+  const count = (r: DeckRow) => (only ? r.quantity - have(r) : tab === "owned" ? have(r) : r.quantity);
+  const total = shown.reduce((n, g) => n + g.rows.reduce((m, r) => m + count(r), 0), 0);
+  const active = colors.length + Number(!!type);
+  // La lectura más antigua de las expansiones de estas cartas: antes de esa fecha no se ha comprobado todo.
+  const checked = deck.cards.reduce((d, r) => { const x = setMap.get(r.card.set_code)?.cards_synced_at ?? ""; return !d || x < d ? x : d; }, "");
   // Al guardarse, una carta recién añadida cambia de identificador: se sigue por carta y zona.
   const current = open && (deck.cards.find((r) => r.id === open.id) ?? deck.cards.find((r) => r.card.id === open.card.id && r.board === open.board));
   const elsewhere = (r: DeckRow) => { const t = ownText(1, holds.get(cardKey(r.card)), deck.id).split(", ").slice(1).join(", "); return t ? `, ${t}` : ""; };
@@ -94,8 +107,9 @@ function DeckContent({ deck }: { deck: Deck }) {
       </div>
       <header className="flex items-center gap-4">
         <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground md:h-32 md:w-48">{art ? <img src={art} alt="" className="size-full object-cover" title={cover.card.artist ? `Ilustración de ${cover.card.artist}` : undefined} /> : <SquareStack size={32} strokeWidth={1.5} aria-hidden="true" />}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="flex items-center gap-2 text-sm text-muted-foreground">{colors && <ManaCost cost={colors} />}{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="flex items-center gap-2 text-sm text-muted-foreground">{symbols && <ManaCost cost={symbols} />}{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
       </header>
+      {deck.description && <p className="description -mt-1 max-w-prose text-sm whitespace-pre-line text-muted-foreground">{deck.description}</p>}
       {empty ? (
         <Empty icon={<SquareStack size={32} strokeWidth={1.5} />} title="Este mazo está vacío" text="Busca cartas por su nombre. Te diré cuáles tienes ya."><Button onClick={() => setPanel("add")}><Plus size={18} strokeWidth={1.75} />Añadir cartas</Button></Empty>
       ) : <>
@@ -105,18 +119,28 @@ function DeckContent({ deck }: { deck: Deck }) {
           { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : `Vale ${eur(s.value)}` }
         ]} />
         {check.problems.length > 0 && <Notice><ul className="problems flex flex-col gap-1">{check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}{check.problems.length > 5 && <li>Y {check.problems.length - 5} avisos más.</li>}</ul></Notice>}
+        {check.goal > 0 && <p className="legal -mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+          {check.unknown > 0 ? <><CircleHelp size={16} strokeWidth={1.75} className="text-muted-foreground" />Sin comprobar: {plural(check.unknown, "carta no tiene", "cartas no tienen")} datos de legalidad.</>
+            : check.problems.length > 0 ? null : check.size >= check.goal ? <><CircleCheck size={16} strokeWidth={1.75} className="text-(--up)" />Legal en {formatLabel(deck.format)}</> : <><CircleCheck size={16} strokeWidth={1.75} className="text-muted-foreground" />Todas se pueden jugar en {formatLabel(deck.format)}</>}
+          <span className="text-xs text-muted-foreground">Legalidad de Scryfall, {shortDate(checked)}</span></p>}
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
           <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <Segmented className="deck-view" label="Cómo ver el mazo" value={prefs.deckView} onValue={(deckView) => setPrefs({ deckView })} options={[{ id: "visual", label: "Visual" }, { id: "list", label: "Lista" }]} />
-              {missing > 0 && <SwitchField label="Solo las que faltan" checked={lacking} onChecked={setLacking} />}
+              <Segmented className="deck-tabs" label="Qué cartas ver" value={tab} onValue={setTab} options={[{ id: "all", label: "Todas", count: num(s.total) }, { id: "missing", label: "Me faltan", count: num(missing) }, { id: "owned", label: "Tengo", count: num(s.owned) }]} />
+              <FilterBar q={q} onQ={setQ} label="Buscar en el mazo" active={active} result={`Ver ${plural(total, "carta", "cartas")}`} onReset={() => { setColors([]); setType(""); }}>
+                <div className="flex flex-col gap-2 text-sm text-muted-foreground">Ver las cartas como
+                  <Segmented className="deck-view" label="Cómo ver el mazo" value={prefs.deckView} onValue={(deckView) => setPrefs({ deckView })} options={[{ id: "visual", label: "Imágenes" }, { id: "list", label: "Lista" }]} /></div>
+                <ColorField value={colors} onValue={setColors} />
+                <SelectField label="Tipo" value={type} onValue={setType} options={[{ code: "", label: "Todos" }, ...groups.map((g) => ({ code: g.name, label: `${g.name} (${num(g.rows.reduce((n, r) => n + r.quantity, 0))})` }))]} />
+              </FilterBar>
             </div>
-            {groupRows(only ? deck.cards.filter((r) => have(r) < r.quantity) : deck.cards).map((g) => (
+            {shown.length === 0 && <p className="text-sm text-muted-foreground">{tab === "missing" && !text && !active ? "No te falta ninguna carta." : "Ninguna carta del mazo coincide."}</p>}
+            {shown.map((g) => (
               <section key={g.name} className="flex flex-col gap-2">
-                <h2 className="flex items-baseline gap-2">{g.name}<span className="text-sm font-normal text-muted-foreground">{num(g.rows.reduce((n, r) => n + (only ? r.quantity - have(r) : r.quantity), 0))}</span></h2>
+                <h2 className="flex items-baseline gap-2">{g.name}<span className="text-sm font-normal text-muted-foreground">{num(g.rows.reduce((n, r) => n + count(r), 0))}</span></h2>
                 {prefs.deckView === "visual"
                   ? <div className="grid grid-cols-3 gap-x-3 gap-y-4 pt-1 sm:grid-cols-4 lg:grid-cols-5 lg:gap-x-5">{g.rows.map((r) => <Tile key={r.id} row={r} have={have(r)} warning={check.bad.get(r.id)} lang={prefs.language} onOpen={setOpen} />)}</div>
-                  : <ul>{g.rows.map((r) => <Line key={r.id} row={r} have={have(r)} warning={check.bad.get(r.id)} lang={prefs.language} onOpen={setOpen} elsewhere={elsewhere(r)} />)}</ul>}
+                  : <ul>{g.rows.map((r) => <Line key={r.id} row={r} have={have(r)} warning={check.bad.get(r.id)} lang={prefs.language} onOpen={setOpen} elsewhere={elsewhere(r)} edition={`${setMap.get(r.card.set_code)?.name ?? r.card.set_code} ${r.card.collector_number}`} />)}</ul>}
               </section>
             ))}
           </div>
@@ -125,7 +149,8 @@ function DeckContent({ deck }: { deck: Deck }) {
       </>}
       {panel === "add" && <AddCardsPanel deck={deck} onClose={() => setPanel(null)} />}
       {panel === "options" && <DeckOptionsPanel deck={deck} onClose={() => setPanel(null)} />}
-      {current && <DeckCardPanel deck={deck} row={current} warning={check.bad.get(current.id)} onClose={() => setOpen(null)} />}
+      {current && <DeckCardPanel deck={deck} row={current} warning={check.bad.get(current.id)} onClose={() => setOpen(null)} onDetail={() => { const c = current.card; window.history.back(); setTimeout(() => setDetail(c), 400); }} />}
+      {detail && <CardPanel card={detail} onClose={() => setDetail(null)} />}
     </div>
   );
 }

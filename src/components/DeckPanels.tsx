@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardCopy, ExternalLink, Minus, Plus, Trash2 } from "lucide-react";
+import { ClipboardCopy, Copy, ExternalLink, Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorText, type Card, type Item } from "../lib/api";
 import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow } from "../lib/decks";
-import { displayName, eur, normalize, num } from "../lib/cards";
+import { copiesOf, displayName, eur, normalize, num } from "../lib/cards";
 import { useStore } from "../lib/store";
 import { CardImage } from "./CardList";
 import { Button } from "./ui/button";
@@ -12,12 +12,29 @@ import { ManaCost } from "./Mana";
 import { Field, Input, SearchInput, Segmented, SelectField, SwitchField } from "./ui/fields";
 import { Panel } from "./ui/panel";
 
-function Stepper({ n, name, onStep }: { n: number; name: string; onStep: (d: number) => void }) {
+export function Stepper({ n, name, onStep }: { n: number; name: string; onStep: (d: number) => void }) {
   return (
     <span className="flex shrink-0 items-center gap-1">
       {n > 0 && <><Button variant="secondary" size="icon" aria-label={`Quitar una copia de ${name}`} onClick={() => onStep(-1)}><Minus size={18} strokeWidth={1.75} /></Button><b className="qty min-w-7 text-center font-semibold">{num(n)}</b></>}
       <Button variant="secondary" size="icon" aria-label={`Añadir una copia de ${name}`} onClick={() => onStep(1)}><Plus size={18} strokeWidth={1.75} /></Button>
     </span>
+  );
+}
+
+/** Desde la ficha de una carta: cuántas lleva cada mazo. No toca la colección. */
+export function DeckPicker({ card }: { card: Card }) {
+  const { decks, changeCard } = useDecks();
+  const name = displayName(card, useStore().prefs.language);
+  if (!decks?.length) return <p className="text-sm text-muted-foreground">Aún no tienes mazos. <a className="text-foreground underline underline-offset-4" href="#/mazos">Crear uno</a></p>;
+  return (
+    <div className="deck-picker rounded-lg border px-4">
+      <ul>{decks.map((d) => {
+        const n = d.cards.reduce((a, r) => a + (r.board !== "commander" && cardKey(r.card) === cardKey(card) ? r.quantity : 0), 0);
+        const row = d.cards.find((r) => r.board === "main" && cardKey(r.card) === cardKey(card));
+        return <li key={d.id} className="flex min-h-14 items-center gap-3 border-b py-1.5 last:border-0"><span className="min-w-0 flex-1 truncate text-sm font-medium">{d.name}</span><Stepper n={n} name={`${name} en ${d.name}`} onStep={(k) => changeCard(d.id, row?.card ?? card, k < 0 && !row ? "side" : "main", k)} /></li>;
+      })}</ul>
+      <p className="border-t py-3 text-xs text-muted-foreground">Añadirla a un mazo no cambia tu colección.</p>
+    </div>
   );
 }
 
@@ -104,11 +121,12 @@ export function AddCardsPanel({ deck, onClose }: { deck: Deck; onClose: () => vo
   );
 }
 
-export function DeckCardPanel({ deck, row, warning, onClose }: { deck: Deck; row: DeckRow; warning?: string; onClose: () => void }) {
-  const { prefs, setMap } = useStore();
+export function DeckCardPanel({ deck, row, warning, onClose, onDetail }: { deck: Deck; row: DeckRow; warning?: string; onClose: () => void; onDetail: () => void }) {
+  const { byCard: copies, prefs, setMap } = useStore();
   const { changeCard, editCard, holds, owned, status } = useDecks();
   const [prints, setPrints] = useState<Card[] | null>(null);
   const key = cardKey(row.card), name = displayName(row.card, prefs.language);
+  const mine = owned.get(key) ?? 0, same = copiesOf(copies.get(row.card.id));
   const lack = row.quantity - (status.get(deck.id)?.have.get(row.id) ?? 0);
   useEffect(() => {
     let live = true;
@@ -138,12 +156,13 @@ export function DeckCardPanel({ deck, row, warning, onClose }: { deck: Deck; row
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="min-w-0"><span className="block font-medium">Copias en el mazo</span>
-            <span className="block text-sm text-muted-foreground">{prefs.basics && isBasic(row.card) ? "Tierra básica, se da por hecha" : ownText(owned.get(key) ?? 0, holds.get(key), deck.id)}{lack > 0 && `. ${lack === 1 ? "Falta 1" : `Faltan ${lack}`}${row.low !== null ? `, ${eur(lack * row.low)}` : ""}`}</span></span>
+            <span className="block text-sm text-muted-foreground">{prefs.basics && isBasic(row.card) ? "Tierra básica, se da por hecha" : <>{ownText(mine, holds.get(key), deck.id)}{mine > 0 && `. De esta edición, ${num(same)}`}</>}{lack > 0 && `. ${lack === 1 ? "Falta 1" : `Faltan ${lack}`}${row.low !== null ? `, ${eur(lack * row.low)}` : ""}`}</span></span>
           <Stepper n={row.quantity} name={name} onStep={(d) => changeCard(deck.id, row.card, row.board, d)} />
         </div>
         <SelectField label="Dónde va" value={row.board} options={boards.map((b) => ({ code: b, label: BOARD_LABELS[b] }))} onValue={(b) => { if (saved) void editCard(deck.id, row.id, { board: b as Board }); }} />
         <SelectField label="Edición" value={row.pinned ? row.card.id : ""} options={editions} onValue={(id) => { if (saved) void editCard(deck.id, row.id, id ? { card: id, pinned: true } : { pinned: false }); }} />
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onDetail}>Ver la ficha</Button>
           {lack > 0 && <Button asChild variant="outline"><a href={market} target="_blank" rel="noreferrer">Ver en Cardmarket<ExternalLink size={16} strokeWidth={1.75} /></a></Button>}
           <Button variant="destructive" onClick={() => changeCard(deck.id, row.card, row.board, -row.quantity)}><Trash2 size={18} strokeWidth={1.75} />Quitar del mazo</Button>
         </div>
@@ -162,8 +181,9 @@ async function copy(text: string, done: string) {
 }
 
 export function DeckOptionsPanel({ deck, onClose }: { deck: Deck; onClose: () => void }) {
-  const { remove, status, update } = useDecks();
+  const { duplicate, remove, status, update } = useDecks();
   const [name, setName] = useState(deck.name);
+  const [about, setAbout] = useState(deck.description);
   const [format, setFormat] = useState(deck.format);
   const [built, setBuilt] = useState(deck.built_at !== null);
   const [sure, setSure] = useState(false);
@@ -172,6 +192,7 @@ export function DeckOptionsPanel({ deck, onClose }: { deck: Deck; onClose: () =>
   const save = () => {
     const patch: Parameters<typeof update>[1] = {};
     if (name.trim() && name.trim() !== deck.name) patch.name = name.trim();
+    if (about.trim() !== deck.description) patch.description = about.trim();
     if (format !== deck.format) patch.format = format;
     if (built !== (deck.built_at !== null)) patch.built_at = built ? new Date().toISOString() : null;
     if (Object.keys(patch).length) void update(deck.id, patch);
@@ -181,9 +202,11 @@ export function DeckOptionsPanel({ deck, onClose }: { deck: Deck; onClose: () =>
     <Panel title="Opciones del mazo" onClose={onClose} footer={<Button className="flex-1" disabled={!name.trim()} onClick={save}>Guardar</Button>}>
       <div className="flex flex-col gap-6">
         <Field label="Nombre"><Input className="text-foreground" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Descripción (opcional)"><textarea className="min-h-20 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground" rows={3} maxLength={500} value={about} onChange={(e) => setAbout(e.target.value)} /></Field>
         <SelectField label="Formato" value={format} options={DECK_FORMATS} onValue={setFormat} />
         <div><SwitchField label="Lo tengo montado" checked={built} onChecked={setBuilt} /><p className="text-sm text-muted-foreground">Si lo activas, sus copias quedan reservadas y no cuentan para los demás mazos.</p></div>
         <div className="flex flex-col gap-2">
+          <Button variant="outline" onClick={() => void duplicate(deck.id).then((id) => { if (id) window.location.hash = `#/mazos/${id}`; })}><Copy size={18} strokeWidth={1.75} />Duplicar mazo</Button>
           <Button variant="outline" disabled={deck.cards.length === 0} onClick={() => void copy(deckText(deck.cards), "Lista copiada")}><ClipboardCopy size={18} strokeWidth={1.75} />Copiar la lista</Button>
           <Button variant="outline" disabled={!missing} onClick={() => void copy(missing, "Lista de lo que falta copiada")}><ClipboardCopy size={18} strokeWidth={1.75} />Copiar lo que falta</Button>
         </div>

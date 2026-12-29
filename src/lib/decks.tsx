@@ -21,7 +21,7 @@ export interface DeckRow {
   low: number | null;
   card: DeckCardData;
 }
-export interface Deck { id: string; name: string; format: string; built_at: string | null; created_at: string; cards: DeckRow[] }
+export interface Deck { id: string; name: string; description: string; format: string; built_at: string | null; created_at: string; cards: DeckRow[] }
 
 export const DECK_FORMATS = [{ code: "libre", label: "Sin formato" }, ...["standard", "pioneer", "modern", "legacy", "vintage", "pauper", "commander"].map((code) => ({ code, label: FORMAT_LABELS[code] }))];
 export const formatLabel = (code: string) => DECK_FORMATS.find((f) => f.code === code)?.label ?? code;
@@ -49,7 +49,8 @@ export function groupRows(rows: DeckRow[]) {
   return ORDER.flatMap((name) => (m.has(name) ? [{ name, rows: m.get(name)! }] : []));
 }
 
-export const deckColors = (d: Deck) => ["W", "U", "B", "R", "G"].filter((c) => d.cards.some((r) => r.board !== "side" && !isLand(r.card) && r.card.colors.includes(c)));
+/** En Commander, la identidad del comandante; en los demás, los colores de las cartas que se juegan. */
+export const deckColors = (d: Deck) => ["W", "U", "B", "R", "G"].filter((c) => d.cards.some((r) => r.board === "commander") ? d.cards.some((r) => r.board === "commander" && r.identity.includes(c)) : d.cards.some((r) => r.board !== "side" && !isLand(r.card) && r.card.colors.includes(c)));
 /** La portada es el comandante o, si no hay, la carta más cara del mazo. */
 export function deckCover(d: Deck): DeckRow | undefined {
   const rows = d.cards.filter((r) => r.card.has_image);
@@ -67,10 +68,12 @@ export function review(d: Deck, lang: string) {
   const size = sum(d.cards, (r) => (r.board === "side" ? 0 : r.quantity)), side = sum(d.cards, (r) => (r.board === "side" ? r.quantity : 0));
   const bad = new Map<string, string>(), problems: string[] = [];
   const extra = side ? ` y ${side} de banquillo` : "";
-  if (d.format === "libre") return { size, goal: 0, bad, problems, note: extra ? extra.slice(3).replace(/^./, (c) => c.toUpperCase()) : `${new Set(d.cards.map((r) => cardKey(r.card))).size} distintas` };
+  if (d.format === "libre") return { size, goal: 0, bad, problems, unknown: 0, note: extra ? extra.slice(3).replace(/^./, (c) => c.toUpperCase()) : `${new Set(d.cards.map((r) => cardKey(r.card))).size} distintas` };
   const commander = d.format === "commander", goal = commander ? 100 : 60;
   const label = formatLabel(d.format);
 
+  /** Cartas de las que no hay datos de legalidad: con alguna, no se puede decir que el mazo sea legal. */
+  const unknown = d.cards.filter((r) => r.legal === null && !r.id.startsWith("nueva-")).length;
   const illegal = d.cards.filter((r) => r.legal !== null && r.legal !== "legal" && r.legal !== "restricted");
   for (const r of illegal) bad.set(r.id, r.legal === "banned" ? "Prohibida" : "No legal");
   if (illegal.length) problems.push(illegal.length === 1 ? `${shortName(illegal[0].card, lang)} no se puede jugar en ${label}.` : `${illegal.length} cartas no se pueden jugar en ${label}.`);
@@ -95,7 +98,7 @@ export function review(d: Deck, lang: string) {
   }
   if (!commander && side > 15) problems.push(`El banquillo admite 15 cartas y llevas ${side}.`);
   const note = size < goal ? `Faltan ${goal - size}` : commander && size > goal ? `Sobran ${size - goal}` : side ? `Y ${side} de banquillo` : "Mazo completo";
-  return { size, goal, bad, problems, note };
+  return { size, goal, bad, problems, unknown, note };
 }
 
 export interface DeckStatus {
@@ -180,7 +183,8 @@ interface DecksStore extends ReturnType<typeof allocate> {
   error: string | null;
   reload: () => Promise<void>;
   create: (name: string, format: string) => Promise<string | null>;
-  update: (id: string, patch: Partial<Pick<Deck, "name" | "format" | "built_at">>) => Promise<boolean>;
+  update: (id: string, patch: Partial<Pick<Deck, "name" | "description" | "format" | "built_at">>) => Promise<boolean>;
+  duplicate: (id: string) => Promise<string | null>;
   remove: (id: string) => Promise<boolean>;
   changeCard: (deck: string, card: Card, board: Board, delta: number) => void;
   editCard: (deck: string, row: string, patch: { board?: Board; card?: string; pinned?: boolean }) => Promise<boolean>;
@@ -259,7 +263,7 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
   const patchDeck = useCallback((id: string, f: (d: Deck) => Deck) => setDecks((old) => old && old.map((d) => (d.id === id ? f(d) : d))), []);
 
   const create = useCallback(async (name: string, format: string) => {
-    const { data, error: e } = await supabase.from("decks").insert({ name: name.trim(), format }).select("id,name,format,built_at,created_at").single();
+    const { data, error: e } = await supabase.from("decks").insert({ name: name.trim(), format }).select("id,name,description,format,built_at,created_at").single();
     if (e) { toast.error(errorText(e)); return null; }
     const fresh: Deck = { ...(data as Omit<Deck, "cards">), cards: [] };
     saved.current = [fresh, ...(saved.current ?? [])];
@@ -267,10 +271,17 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
     return (data as Deck).id;
   }, []);
 
-  const update = useCallback((id: string, patch: Partial<Pick<Deck, "name" | "format" | "built_at">>) => {
+  const update = useCallback((id: string, patch: Partial<Pick<Deck, "name" | "description" | "format" | "built_at">>) => {
     patchDeck(id, (d) => ({ ...d, ...patch }));
     return enqueue(id, () => supabase.from("decks").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id));
   }, [enqueue, patchDeck]);
+
+  const duplicate = useCallback(async (id: string) => {
+    const { data, error: e } = await supabase.rpc("copy_deck", { p_deck: id });
+    if (e) { toast.error(errorText(e)); return null; }
+    await reload();
+    return data as string;
+  }, [reload]);
 
   const remove = useCallback(async (id: string) => {
     const { error: e } = await supabase.from("decks").delete().eq("id", id);
@@ -296,6 +307,6 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
     enqueue(id, () => supabase.rpc("edit_deck_card", { p_row: row, p_board: patch.board ?? null, p_card: patch.card ?? null, p_pinned: patch.pinned ?? null })), [enqueue]);
 
   const shares = useMemo(() => allocate(decks ?? [], items, prefs.basics), [decks, items, prefs.basics]);
-  const value = useMemo<DecksStore>(() => ({ decks, error, reload, create, update, remove, changeCard, editCard, ...shares }), [decks, error, reload, create, update, remove, changeCard, editCard, shares]);
+  const value = useMemo<DecksStore>(() => ({ decks, error, reload, create, update, duplicate, remove, changeCard, editCard, ...shares }), [decks, error, reload, create, update, duplicate, remove, changeCard, editCard, shares]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

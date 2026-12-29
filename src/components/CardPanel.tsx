@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, SquareStack } from "lucide-react";
+import { DeckPicker } from "./DeckPanels";
 import { RadioGroup, Tabs } from "radix-ui";
 import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
 import { cardKey, useDecks } from "../lib/decks";
@@ -48,6 +49,7 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
   const legal = oracle ? Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal") : [];
   const [spanish, setSpanish] = useState(prefs.language === "es");
   const translated = !!oracle?.text_es, rules = spanish && translated ? oracle.text_es : oracle?.oracle_text;
+  const [toDeck, setToDeck] = useState(false);
   const copies = copiesOf(mine);
   const ref = refs.get(card.id);
   const { decks } = useDecks();
@@ -78,6 +80,8 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
             ))}
           </RadioGroup.Root>
           <Button className="w-full" onClick={() => void change(card, 1, finish, language, condition)}><Plus size={20} strokeWidth={1.75} />Añadir a mi colección</Button>
+          <Button variant="outline" className="to-deck w-full" aria-expanded={toDeck} onClick={() => setToDeck(!toDeck)}><SquareStack size={18} strokeWidth={1.75} />Añadir a un mazo</Button>
+          {toDeck && <DeckPicker card={card} />}
           {custom ? (
             <div className="grid grid-cols-2 gap-4">
               <SelectField label="Idioma" value={language} options={CARD_LANGUAGES} onValue={setLanguage} />

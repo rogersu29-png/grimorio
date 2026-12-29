@@ -72,6 +72,11 @@ function Dots({ label, value, onValue, items }: { label: string; value: string[]
   );
 }
 
+/** Solo los colores, para dentro de un panel de filtros. */
+export const ColorField = ({ value, onValue }: { value: string[]; onValue: (v: string[]) => void }) => (
+  <div className="flex flex-col gap-2 text-sm text-muted-foreground">Color<div className="-mx-1 flex"><Dots label="Color" value={value} onValue={onValue} items={MANA} /></div></div>
+);
+
 /** Colores de maná y rareza. Se pueden marcar varios; sin marcar ninguno, salen todos. */
 export function PickBar({ colors, rarities, onColors, onRarities }: { colors: string[]; rarities: string[]; onColors: (v: string[]) => void; onRarities: (v: string[]) => void }) {
   return (
