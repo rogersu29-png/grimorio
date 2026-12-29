@@ -238,3 +238,32 @@ export async function fetchRules(oracles: string[]): Promise<Map<string, Rules>>
   }
   return out;
 }
+
+const chunks = <T,>(l: T[], n: number) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
+export async function fetchCards(ids: string[]): Promise<Card[]> {
+  const parts = await Promise.all(chunks(ids, 80).map(async (part) => {
+    const { data, error } = await supabase.from("cards").select(CARD_COLS).in("id", part).eq("retired", false);
+    if (error) throw error;
+    return data as Card[];
+  }));
+  return parts.flat();
+}
+/** Las versiones que llevan impresas esa edición y ese número. */
+export async function fetchPrinted(sets: string[], numbers: string[]): Promise<Card[]> {
+  const { data, error } = await supabase.from("cards").select(CARD_COLS).in("set_code", sets).in("collector_number", numbers).eq("retired", false).limit(20);
+  if (error) throw error;
+  return data as Card[];
+}
+
+export interface ScannedLine { card: string; finish: Finish; language: string; quantity: number }
+/** Añade la lista entera o nada. Repetir el mismo lote no duplica. */
+export async function addScanned(batch: string, lines: ScannedLine[]): Promise<number> {
+  const { data, error } = await supabase.rpc("add_scanned", { p_batch: batch, p_lines: lines });
+  if (error) throw error;
+  return data as number;
+}
+export async function undoScanned(batch: string): Promise<number> {
+  const { data, error } = await supabase.rpc("undo_scanned", { p_batch: batch });
+  if (error) throw error;
+  return data as number;
+}

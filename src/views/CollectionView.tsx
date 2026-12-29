@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Layers, Settings } from "lucide-react";
+import { Layers, ScanLine, Settings } from "lucide-react";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
 import { inPeriod, moveOf, priceIndex } from "../lib/value";
@@ -29,7 +29,7 @@ const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
 
 /** En el móvil, Ajustes se abre desde aquí: en la barra de abajo no caben seis secciones. */
 const Title = () => (
-  <div className="flex items-center justify-between"><h1>Colección</h1><Button asChild variant="ghost" size="icon" className="-mr-2 md:hidden" aria-label="Ajustes"><a href="#/ajustes"><Settings size={20} strokeWidth={1.75} /></a></Button></div>
+  <div className="flex items-center justify-between"><h1>Colección</h1><span className="flex items-center"><Button asChild variant="ghost" className="px-3 text-foreground"><a href="#/escanear" aria-label="Escanear cartas"><ScanLine size={20} strokeWidth={1.75} />Escanear</a></Button><Button asChild variant="ghost" size="icon" className="-mr-2 md:hidden"><a href="#/ajustes" aria-label="Ajustes"><Settings size={20} strokeWidth={1.75} /></a></Button></span></div>
 );
 
 export function CollectionView({ tab }: { tab: CollectionTab }) {

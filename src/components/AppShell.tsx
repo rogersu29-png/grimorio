@@ -1,7 +1,7 @@
 import { Layers, LibraryBig, MessageCircleQuestion, Settings, SquareStack, Store, type LucideIcon } from "lucide-react";
 import { Emblem, Wordmark } from "./Marca";
 
-export type NavRoute = "collection" | "expansions" | "decks" | "market" | "archivist" | "settings";
+export type NavRoute = "collection" | "expansions" | "decks" | "market" | "scan" | "archivist" | "settings";
 
 const NAV: { id: NavRoute; href: string; label: string; Icon: LucideIcon }[] = [
   { id: "collection", href: "#/coleccion", label: "Colección", Icon: Layers },
@@ -18,7 +18,7 @@ const NavIcon = ({ Icon, dot }: { Icon: LucideIcon; dot: boolean }) => (
 );
 
 export function AppShell({ active, status, news, children }: { active: NavRoute; status: string; /** Secciones con un aviso sin ver. */ news?: Partial<Record<NavRoute, string>>; children: React.ReactNode }) {
-  const current = (r: NavRoute) => (active === r ? ("page" as const) : undefined);
+  const current = (r: NavRoute) => ((active === "scan" ? "collection" : active) === r ? ("page" as const) : undefined);
   return (
     <div className="md:grid md:min-h-dvh md:grid-cols-[14rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh flex-col gap-8 border-r p-4 md:flex">

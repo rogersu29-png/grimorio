@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/icons.mjs && vite",
-    "build": "tsc --noEmit && node scripts/icons.mjs && vite build",
+    "dev": "node scripts/icons.mjs && node scripts/escaner.mjs && vite",
+    "build": "tsc --noEmit && node scripts/icons.mjs && node scripts/escaner.mjs && vite build && node scripts/escaner.mjs limpiar",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -15,6 +15,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.96.0",
+    "onnxruntime-web": "1.31.1",
     "radix-ui": "1.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

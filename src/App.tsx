@@ -14,13 +14,15 @@ import { ValueView } from "./views/ValueView";
 import { ExpansionsView } from "./views/ExpansionsView";
 import { SetView } from "./views/SetView";
 import { MarketView } from "./views/MarketView";
+import { ScanView } from "./views/ScanView";
+import { ScansProvider } from "./lib/scan/list";
 import { DecksView } from "./views/DecksView";
 import { DeckView } from "./views/DeckView";
 import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
@@ -75,7 +77,7 @@ export function App() {
   if (!session || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
   return (
     <StoreProvider key={session.user.id}>
-      <DecksProvider><FollowsProvider><Main email={session.user.email ?? ""} userId={session.user.id} /></FollowsProvider></DecksProvider>
+      <DecksProvider><FollowsProvider><ScansProvider userId={session.user.id}><Main email={session.user.email ?? ""} userId={session.user.id} /></ScansProvider></FollowsProvider></DecksProvider>
     </StoreProvider>
   );
 }
@@ -126,6 +128,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
+          {route === "scan" && <ScanView part={param} />}
           {route === "settings" && <SettingsView email={email} />}
         </>
       )}

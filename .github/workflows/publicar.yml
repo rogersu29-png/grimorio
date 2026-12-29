@@ -17,6 +17,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: Traer los datos del escáner
+        run: |
+          mkdir -p public/escaner
+          if git fetch -q --depth 1 origin escaner-datos; then git archive FETCH_HEAD | tar -x -C public/escaner; else echo "Todavía no hay datos del escáner"; fi
       - run: npm run build
       - name: Subir la app a gh-pages
         run: |
