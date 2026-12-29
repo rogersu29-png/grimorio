@@ -1,6 +1,6 @@
 import { rarityColor } from "../../lib/cards";
 import { cn } from "../../lib/cn";
-import { parseManaSymbols, RARITY_LABEL_MAP } from "../../lib/mtg";
+import { RARITY_LABEL_MAP } from "../../lib/mtg";
 
 export const Skeleton = ({ className }: { className?: string }) => <div className={cn("animate-pulse rounded-md bg-muted", className)} />;
 
@@ -46,14 +46,3 @@ export const Notice = ({ children, good }: { children: React.ReactNode; good?: b
 export const Rarity = ({ rarity }: { rarity: string }) => (
   <span className="inline-flex items-center gap-2"><i className="size-2 shrink-0 rounded-full" style={{ background: rarityColor(rarity) }} />{RARITY_LABEL_MAP[rarity] ?? rarity}</span>
 );
-
-const PIP: Record<string, string> = { W: "#f3ead0", U: "#a9d3ea", B: "#c3b9c9", R: "#f0a88c", G: "#a5cfa3" };
-export function ManaPips({ cost }: { cost: string | null }) {
-  const symbols = parseManaSymbols(cost);
-  if (symbols.length === 0) return null;
-  return (
-    <span className="inline-flex flex-wrap gap-1" role="img" aria-label={`Coste de maná: ${cost}`}>
-      {symbols.map((s, i) => <span key={i} className="grid h-5 min-w-5 place-items-center rounded-full px-1 text-xs font-semibold text-zinc-900" style={{ background: PIP[s] ?? "#d4d4d8" }}>{s}</span>)}
-    </span>
-  );
-}

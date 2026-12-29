@@ -35,6 +35,7 @@ export interface Card {
   id_es: string | null;
   rarity: string;
   mana_cost: string | null;
+  cmc: number | null;
   type_line: string | null;
   colors: string[];
   finishes: Finish[];
@@ -82,10 +83,11 @@ export interface DayValue { day: string; total_eur: number; copies: number; unpr
 export interface PricePoint { day: string; eur: number | null; foil: number | null; weekly: boolean; source: number }
 /** Precio que tenía una carta en una lectura anterior. */
 export interface PriceRef { card_id: string; day: string; prev_day: string; prev_eur: number | null; prev_eur_foil: number | null; prev_eur_etched: number | null }
-export interface Oracle { oracle_text: string | null; legalities: Record<string, string> }
+/** Texto vigente en inglés y, si existe, el impreso en la edición española más reciente (es_set). */
+export interface Oracle { oracle_text: string | null; text_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
 
 const CARD_COLS =
-  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
+  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,cmc,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
 const ITEM_COLS = `id,card_id,quantity,finish,language,condition,purchase_price,location,notes,created_at,card:cards(${CARD_COLS})`;
 
 const PAGE = 1000;
@@ -172,7 +174,7 @@ export async function fetchSync(): Promise<SyncState> {
 export const fetchValuation = () => all<DayValue>((a, b) => supabase.rpc("my_valuation", {}, { get: true }).range(a, b));
 
 export async function fetchOracle(id: string): Promise<Oracle | null> {
-  const { data, error } = await supabase.from("oracles").select("oracle_text,legalities").eq("oracle_id", id).maybeSingle();
+  const { data, error } = await supabase.from("oracles").select("oracle_text,text_es,type_es,es_set,legalities").eq("oracle_id", id).maybeSingle();
   if (error) throw error;
   return data as Oracle | null;
 }

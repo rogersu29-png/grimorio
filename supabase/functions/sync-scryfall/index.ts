@@ -1,4 +1,4 @@
-// Descarga expansiones, cartas y precios de Scryfall por tandas.
+// Descarga expansiones y cartas de Scryfall por tandas. Los precios los lee sync-cardmarket.
 // Solo la puede ejecutar la tarea programada de la base de datos (cabecera x-sync-secret).
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -75,8 +75,6 @@ function mapCard(c: any) {
     eur: p.eur ?? null,
     eur_foil: p.eur_foil ?? null,
     eur_etched: p.eur_etched ?? null,
-    usd: p.usd ?? null,
-    usd_foil: p.usd_foil ?? null,
     oracle_text: c.oracle_text ?? (f.length ? f.map((x: any) => x.oracle_text ?? "").join("\n//\n") : null),
     color_identity: c.color_identity ?? [],
     keywords: c.keywords ?? [],
@@ -127,6 +125,14 @@ async function syncCards(code: string): Promise<void> {
   await rpc("finish_cards", { p_set: code, p_ids: ids });
 }
 
+/** Lo impreso en español. Si a una cara con texto le falta el suyo, no hay traducción completa. */
+function printed(c: any, key: string, original: string, join: string): string | null {
+  if (c[key]) return c[key];
+  const faces: any[] = c.card_faces ?? [];
+  if (!faces.length || faces.some((f) => f[original] && !f[key])) return null;
+  return faces.some((f) => f[key]) ? faces.map((f) => f[key] ?? "").join(join) : null;
+}
+
 async function syncSpanish(code: string): Promise<void> {
   await eachPage(`e:${code} lang:es`, async (cards) => {
     await rpc("ingest_es", {
@@ -135,6 +141,10 @@ async function syncSpanish(code: string): Promise<void> {
         collector_number: String(c.collector_number),
         id_es: c.id,
         name_es: c.printed_name ?? (c.card_faces?.map((f: any) => f.printed_name ?? f.name).join(" // ") || c.name),
+        oracle_id: c.oracle_id ?? c.card_faces?.[0]?.oracle_id ?? null,
+        released: c.released_at,
+        text_es: printed(c, "printed_text", "oracle_text", "\n//\n"),
+        type_es: printed(c, "printed_type_line", "type_line", " // "),
       })),
     });
   });

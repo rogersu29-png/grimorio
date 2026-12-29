@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { errorText, fetchPriceRefs, type Card, type Finish, type PriceRef } from "../lib/api";
 import { useStore } from "../lib/store";
-import { displayName, eur, finishLabel, itemValue, num, percent, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
+import { eur, finishLabel, itemValue, num, percent, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
 import { PERIODS, daysBetween, inPeriod, moveOf, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
 import { CardImage } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { Change, Percent, money } from "../components/Change";
+import { NumberedName } from "../components/Mana";
 import { HistoryChart } from "../components/HistoryChart";
 import { ValueRing } from "../components/ValueRing";
 import { Skeleton } from "../components/ui/display";
@@ -121,7 +122,7 @@ export function ValueView() {
             : <ul>{ranking.map((l) => (
               <li key={`${l.card.id} ${l.finish}`} className="border-b last:border-0"><button type="button" className="flex w-full items-center gap-4 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => setOpen(l.card)}>
                 <span className="w-10 shrink-0"><CardImage card={l.card} lang={prefs.language} size="small" /></span>
-                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{displayName(l.card, prefs.language)}</span><span className="block truncate text-xs text-muted-foreground">{finishLabel(l.finish)}{l.copies > 1 && `, ${num(l.copies)} copias`}, {setMap.get(l.card.set_code)?.name}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium"><NumberedName card={l.card} /></span><span className="block truncate text-xs text-muted-foreground">{finishLabel(l.finish)}{l.copies > 1 && `, ${num(l.copies)} copias`}, {setMap.get(l.card.set_code)?.name}</span></span>
                 <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(rank === "share" ? l.price! * l.copies : l.price)}{rank === "share" ? <span className="text-xs font-normal text-muted-foreground">{percent(l.price! * l.copies, total)}</span> : <Change v={l.v} />}</span></button></li>))}</ul>}
         </section>
         <section className="where flex flex-col gap-4">

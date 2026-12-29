@@ -7,6 +7,7 @@ import { conditionLabel, displayName, eur, finishLabel, langLabel, num, priceFor
 import { CARD_CONDITIONS, CARD_LANGUAGES } from "../lib/mtg";
 import { Change } from "./Change";
 import { CardImage } from "./CardList";
+import { NumberedName } from "./Mana";
 import { Button } from "./ui/button";
 import { Field, Input, Segmented, SelectField } from "./ui/fields";
 
@@ -108,8 +109,8 @@ export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen
       <div className="flex items-center gap-2 sm:gap-4">
         {onOpen && <button type="button" className="w-12 shrink-0 rounded-[4.75%/3.4%]" aria-label={`Ver ${name}`} onClick={() => onOpen(item.card)}><CardImage card={item.card} lang={prefs.language} size="small" /></button>}
         <span className="min-w-0 flex-1 text-sm">
-          {onOpen && <span className="block truncate text-base font-medium">{name}</span>}
-          <span className="block"><span className="text-muted-foreground">Copia {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code} ${item.card.collector_number}`}</span></span>
+          {onOpen && <span className="block truncate text-base font-medium"><NumberedName card={item.card} /></span>}
+          <span className="block"><span className="text-muted-foreground">Copia {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code}`}</span></span>
           <span className="block">{about(item)}, <span className="text-muted-foreground">{extra(item).replace(/^./, (c) => c.toLowerCase())}</span></span>
         </span>
         <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(priceFor(item.card, item.finish))}<Change v={variation(item.card, item.finish, refs.get(item.card_id))} /></span>

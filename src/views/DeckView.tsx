@@ -8,7 +8,8 @@ import { AddCardsPanel, DeckCardPanel, DeckOptionsPanel } from "../components/De
 import { CardImage, followPointer } from "../components/CardList";
 import { Metrics } from "../components/Metrics";
 import { Button } from "../components/ui/button";
-import { Empty, ManaPips, Notice, RowsSkeleton } from "../components/ui/display";
+import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
+import { ManaCost } from "../components/Mana";
 import { Segmented, SwitchField } from "../components/ui/fields";
 
 export function DeckView({ id }: { id: string }) {
@@ -47,7 +48,7 @@ const Line = memo(function Line({ row, have, warning, lang, onOpen, elsewhere }:
         <b className="w-7 shrink-0 text-right font-semibold">{row.quantity}</b>
         <span className="min-w-0 flex-1"><span className="block truncate font-medium">{shortName(row.card, lang)}</span>
           <span className="block truncate text-xs text-muted-foreground"><State row={row} have={have} warning={warning} />{warning && have < row.quantity && `, ${stateText(row, have).toLowerCase()}`}{have < row.quantity && elsewhere}</span></span>
-        <ManaPips cost={row.card.mana_cost?.split(" // ")[0] ?? null} />
+        <ManaCost cost={row.card.mana_cost?.split(" // ")[0]} />
         <span className="w-16 shrink-0 text-right text-sm">{eur(price === null ? null : price * row.quantity)}</span>
       </button>
     </li>
@@ -93,7 +94,7 @@ function DeckContent({ deck }: { deck: Deck }) {
       </div>
       <header className="flex items-center gap-4">
         <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground md:h-32 md:w-48">{art ? <img src={art} alt="" className="size-full object-cover" title={cover.card.artist ? `Ilustración de ${cover.card.artist}` : undefined} /> : <SquareStack size={32} strokeWidth={1.5} aria-hidden="true" />}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="flex items-center gap-2 text-sm text-muted-foreground">{colors && <ManaPips cost={colors} />}{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="flex items-center gap-2 text-sm text-muted-foreground">{colors && <ManaCost cost={colors} />}{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
       </header>
       {empty ? (
         <Empty icon={<SquareStack size={32} strokeWidth={1.5} />} title="Este mazo está vacío" text="Busca cartas por su nombre. Te diré cuáles tienes ya."><Button onClick={() => setPanel("add")}><Plus size={18} strokeWidth={1.75} />Añadir cartas</Button></Empty>

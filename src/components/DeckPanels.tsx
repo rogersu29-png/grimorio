@@ -7,7 +7,8 @@ import { displayName, eur, normalize, num } from "../lib/cards";
 import { useStore } from "../lib/store";
 import { CardImage } from "./CardList";
 import { Button } from "./ui/button";
-import { ManaPips, Notice, Rarity, RowsSkeleton } from "./ui/display";
+import { Notice, Rarity, RowsSkeleton } from "./ui/display";
+import { ManaCost } from "./Mana";
 import { Field, Input, SearchInput, Segmented, SelectField, SwitchField } from "./ui/fields";
 import { Panel } from "./ui/panel";
 
@@ -130,7 +131,7 @@ export function DeckCardPanel({ deck, row, warning, onClose }: { deck: Deck; row
           <CardImage card={row.card} lang={prefs.language} />
           <div className="flex min-w-0 flex-col gap-3 text-sm">
             <Rarity rarity={row.card.rarity} />
-            <ManaPips cost={row.card.mana_cost} />
+            <ManaCost cost={row.card.mana_cost} />
             <p className="text-muted-foreground">{row.card.type_line}</p>
             {warning && <p className="font-medium text-(--down)">{warning}</p>}
           </div>

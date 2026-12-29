@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ToggleGroup } from "radix-ui";
-import { Diamond, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { rarityColor } from "../lib/cards";
 import { RARITY_LABEL_MAP } from "../lib/mtg";
 import { useStore } from "../lib/store";
@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
 import { Segmented, SearchInput } from "./ui/fields";
 import { Panel } from "./ui/panel";
+import { Symbol } from "./Mana";
 
 /** Buscador y filtros. Está en el mismo sitio en todas las pantallas y no se pierde al bajar. */
 export function FilterBar({ q, onQ, label, active, result, onReset, extra, children }: {
@@ -53,15 +54,18 @@ export function ViewField() {
   );
 }
 
-const MANA = [["W", "Blanco"], ["U", "Azul"], ["B", "Negro"], ["R", "Rojo"], ["G", "Verde"], ["C", "Incoloro"]].map(([id, label]) => ({ id, label, color: `var(--ink-${id.toLowerCase()})`, mark: id === "C" ? <Diamond size={12} strokeWidth={1.75} /> : id }));
+const MANA = [["W", "Blanco"], ["U", "Azul"], ["B", "Negro"], ["R", "Rojo"], ["G", "Verde"], ["C", "Incoloro"]].map(([id, label]) => ({ id, label, color: `var(--ink-${id.toLowerCase()})`, mark: null }));
 const RARITIES = [["common", "C"], ["uncommon", "I"], ["rare", "R"], ["mythic", "M"]].map(([id, mark]) => ({ id, label: RARITY_LABEL_MAP[id], color: rarityColor(id), mark }));
 
-function Dots({ label, value, onValue, items }: { label: string; value: string[]; onValue: (v: string[]) => void; items: { id: string; label: string; color: string; mark: React.ReactNode }[] }) {
+/** Botones redondos de selección múltiple. Sin «mark» llevan el símbolo de maná: apagado sin marcar y con aro al marcarlo. */
+function Dots({ label, value, onValue, items }: { label: string; value: string[]; onValue: (v: string[]) => void; items: { id: string; label: string; color: string; mark: string | null }[] }) {
   return (
     <ToggleGroup.Root type="multiple" aria-label={label} value={value} onValueChange={onValue} className="flex min-w-0 grow-(--n) sm:grow-0" style={{ "--n": items.length } as React.CSSProperties}>
       {items.map((o) => (
         <ToggleGroup.Item key={o.id} value={o.id} aria-label={o.label} title={o.label} className="group grid h-11 min-w-0 flex-1 place-items-center rounded-full sm:w-10 sm:flex-none" style={{ "--dot": o.color } as React.CSSProperties}>
-          <span className="grid size-7 place-items-center rounded-full border border-border text-xs font-semibold text-(--dot) transition-[background-color,border-color,color,box-shadow,scale] group-hover:border-(--dot) group-active:scale-90 group-data-[state=on]:border-(--dot) group-data-[state=on]:bg-(--dot) group-data-[state=on]:text-background group-data-[state=on]:shadow-[0_0_12px_-2px_var(--dot)] sm:size-8">{o.mark}</span>
+          {o.mark
+            ? <span className="grid size-7 place-items-center rounded-full border border-border text-xs font-semibold text-(--dot) transition-[background-color,border-color,color,box-shadow,scale] group-hover:border-(--dot) group-active:scale-90 group-data-[state=on]:border-(--dot) group-data-[state=on]:bg-(--dot) group-data-[state=on]:text-background group-data-[state=on]:shadow-[0_0_12px_-2px_var(--dot)] sm:size-8">{o.mark}</span>
+            : <span className="grid size-7 place-items-center rounded-full border-2 border-transparent text-[1.25rem] leading-none transition-[border-color,opacity,box-shadow,scale] group-hover:opacity-100 group-active:scale-90 group-data-[state=off]:opacity-55 group-data-[state=on]:border-(--dot) group-data-[state=on]:shadow-[0_0_12px_-2px_var(--dot)] sm:size-8" aria-hidden="true"><Symbol code={o.id} className="block" /></span>}
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>

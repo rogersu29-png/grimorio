@@ -117,4 +117,23 @@ reset role;
 select prueba.ok('ningún precio existe sin una lectura de ese día', (select count(*) = 0 from public.card_prices p where not exists (select 1 from public.price_readings r where r.day = p.day)));
 delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';
 select prueba.ok('borrar la cuenta borra lo suyo y deja el mercado', (select count(*) = 0 from public.collection_moves) and (select count(*) > 100 from public.card_prices));
+-- Texto en español: gana la edición más reciente y no se acepta el inglés repetido
+insert into public.oracles (oracle_id, name, oracle_text) values ('20000000-0000-0000-0000-000000000001', 'Forest', 'Flying {G}'), ('20000000-0000-0000-0000-000000000002', 'Vanilla', '');
+set role service_role; -- la misma cuenta que usa la descarga
+select public.ingest_es('aaa', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Vuela {G}","type_es":"Criatura","released":"2020-01-01"},{"collector_number":"2","name_es":"Dragón","oracle_id":"20000000-0000-0000-0000-000000000002","text_es":null,"type_es":"Criatura — Dragón","released":"2020-01-01"}]');
+select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Viejo","type_es":"Criatura","released":"2010-01-01"}]');
+reset role;
+select prueba.ok('se queda el texto español más reciente', (select text_es = 'Vuela {G}' and es_set = 'aaa' from public.oracles where name = 'Forest'));
+select prueba.ok('una carta sin texto guarda su tipo en español', (select text_es is null and type_es = 'Criatura — Dragón' from public.oracles where name = 'Vanilla'));
+select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Flying {G}","type_es":"Creature","released":"2030-01-01"},{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":null,"type_es":"Criatura","released":"2030-01-01"}]');
+select prueba.ok('el inglés no sustituye a la traducción', (select text_es = 'Vuela {G}' from public.oracles where name = 'Forest'));
+select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Infiltración {6WW}. {2(g/w)}, {10}, {W/B}, {CHAOS}, {(}u/p)}: Roba una carta.","type_es":"Tierra","released":"2031-01-01"}]');
+select prueba.ok('los símbolos pegados se separan', (select text_es = 'Infiltración {6}{W}{W}. {2}{g/w}, {10}, {W/B}, {CHAOS}, {u/p}: Roba una carta.' from public.oracles where name = 'Forest'));
+select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":null,"type_es":"Tierra básica — Bosque","released":"2032-01-01"}]');
+select prueba.ok('el tipo cambia sin perder el texto', (select text_es like 'Infiltración%' and type_es = 'Tierra básica — Bosque' from public.oracles where name = 'Forest'));
+select prueba.ok('se distingue el inglés del español', private.is_english('Vigilance', 'Vigilance (Attacking doesn''t cause this creature to tap.)') and private.is_english('{3}{G}: Return this card to your hand.', 'Otra cosa') and not private.is_english('Vigilancia, alcance.', 'Vigilance, reach') and not private.is_english('Roba dos cartas.', 'Draw two cards.') and not private.is_english('{T}', null));
+update public.cards set type_line = 'Creature — Dragon', oracle_id = ('20000000-0000-0000-0000-00000000000' || collector_number)::uuid where set_code = 'aaa' and collector_number in ('1', '2');
+update public.oracles set type_es = null, type_released = null where name = 'Forest';
+select private.fill_types();
+select prueba.ok('el tipo que falta se toma de otra carta con la misma línea', (select type_es = 'Criatura — Dragón' and type_released is null from public.oracles where name = 'Forest'));
 \echo TODO CORRECTO

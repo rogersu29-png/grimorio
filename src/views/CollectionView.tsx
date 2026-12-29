@@ -14,9 +14,16 @@ import { SetRow, setHref } from "../components/SetRow";
 import { Button } from "../components/ui/button";
 import { Empty } from "../components/ui/display";
 import { Segmented, SelectField } from "../components/ui/fields";
+import { SORTS, SortField, compareCards, type Dir, type SortOption } from "../components/SortField";
 
 export type CollectionTab = "expansiones" | "cartas" | "repetidas";
-const EMPTY = { q: "", set: "", colors: [] as string[], rarities: [] as string[], finish: "", lang: "", sort: "recent" };
+const EMPTY = { q: "", set: "", colors: [] as string[], rarities: [] as string[], finish: "", lang: "", sort: "recent", dir: "down" as Dir };
+const MY_SORTS: SortOption[] = [
+  { code: "recent", label: "Fecha en que la añadiste", up: "Más antiguas", down: "Más recientes", start: "down" },
+  { ...SORTS.number, label: "Expansión y número" }, SORTS.name,
+  { code: "value", label: "Valor de tus copias", up: "Menos valor", down: "Más valor", start: "down" },
+  { code: "move", label: "Subida o bajada", up: "Más han bajado", down: "Más han subido", start: "down" }, SORTS.mana
+];
 // Se conservan al entrar en una expansión y volver.
 const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
 
@@ -134,13 +141,16 @@ function MyCards({ dup }: { dup: boolean }) {
       if (i.created_at > r.last) r.last = i.created_at;
       m.set(c.id, r);
     }
+    const s = f.dir === "up" ? 1 : -1, cards = compareCards(f.sort, f.dir, prefs.language, (c) => c.eur_min);
+    const newestSet = (a: Row, b: Row) => (setMap.get(b.card.set_code)?.released_at ?? "").localeCompare(setMap.get(a.card.set_code)?.released_at ?? "") || a.card.set_code.localeCompare(b.card.set_code);
     const by: Record<string, (a: Row, b: Row) => number> = {
-      recent: (a, b) => b.last.localeCompare(a.last),
-      value: (a, b) => b.value - a.value,
-      up: (a, b) => b.move - a.move,
-      down: (a, b) => a.move - b.move,
-      name: (a, b) => displayName(a.card, prefs.language).localeCompare(displayName(b.card, prefs.language), "es"),
-      set: (a, b) => (setMap.get(b.card.set_code)?.released_at ?? "").localeCompare(setMap.get(a.card.set_code)?.released_at ?? "") || a.card.set_code.localeCompare(b.card.set_code) || a.card.sort_key.localeCompare(b.card.sort_key)
+      recent: (a, b) => s * a.last.localeCompare(b.last),
+      value: (a, b) => s * (a.value - b.value),
+      move: (a, b) => s * (a.move - b.move),
+      // El número solo tiene sentido dentro de su expansión: primero la expansión, luego el número.
+      number: (a, b) => newestSet(a, b) || cards(a.card, b.card),
+      name: (a, b) => cards(a.card, b.card),
+      mana: (a, b) => cards(a.card, b.card)
     };
     type Row = { card: Card; copies: number; value: number; last: string; move: number; lines: Item[] };
     return [...m.values()].filter((r) => !dup || r.copies > 1).sort(by[f.sort]);
@@ -148,12 +158,13 @@ function MyCards({ dup }: { dup: boolean }) {
 
   const map = useMemo(() => new Map(rows.map((r) => [r.card.id, r])), [rows]);
   const spare = rows.reduce((n, r) => n + r.copies - 1, 0);
-  const active = [f.set, f.colors.length, f.rarities.length, f.finish, f.lang, f.sort !== "recent"].filter(Boolean).length;
+  const sorted = f.sort !== EMPTY.sort || f.dir !== EMPTY.dir;
+  const active = [f.set, f.colors.length, f.rarities.length, f.finish, f.lang, sorted].filter(Boolean).length;
   const reset = () => upd({ ...EMPTY, q: f.q });
   return (
     <>
       <FilterBar q={f.q} onQ={(q) => upd({ q })} label={dup ? "Buscar en tus repetidas" : "Buscar en tus cartas"} active={active} result={`Ver ${plural(rows.length, "carta", "cartas")}`} onReset={reset}>
-        <SelectField label="Ordenar por" value={f.sort} onValue={(sort) => upd({ sort })} options={[{ code: "recent", label: "Últimas añadidas" }, { code: "value", label: "Más valor" }, { code: "up", label: "Más han subido" }, { code: "down", label: "Más han bajado" }, { code: "name", label: "Nombre" }, { code: "set", label: "Expansión" }]} />
+        <SortField options={MY_SORTS} sort={f.sort} dir={f.dir} onSort={(sort, dir) => upd({ sort, dir })} />
         <SelectField label="Expansión" value={f.set} onValue={(set) => upd({ set })} options={[{ code: "", label: "Todas" }, ...mySets]} />
         <SelectField label="Acabado" value={f.finish} onValue={(finish) => upd({ finish })} options={[{ code: "", label: "Todos" }, ...["nonfoil", "foil", "etched"].map((x) => ({ code: x, label: finishLabel(x) }))]} />
         <SelectField label="Idioma" value={f.lang} onValue={(lang) => upd({ lang })} options={[{ code: "", label: "Todos" }, ...langs.map((l) => ({ code: l, label: langLabel(l) }))]} />
@@ -161,7 +172,7 @@ function MyCards({ dup }: { dup: boolean }) {
       </FilterBar>
       <PickBar colors={f.colors} rarities={f.rarities} onColors={(colors) => upd({ colors })} onRarities={(rarities) => upd({ rarities })} />
       {rows.length === 0 ? (
-        f.q || active - Number(f.sort !== "recent") > 0
+        f.q || active - Number(sorted) > 0
           ? <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Ninguna carta coincide" text="Prueba con otro nombre o quita los filtros."><Button variant="outline" onClick={() => upd(EMPTY)}>Quitar todo</Button></Empty>
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="No tienes repetidas" text="Cuando tengas más de una copia de una carta, aparecerá aquí." />
       ) : <>

@@ -161,13 +161,6 @@ export function parseStringArrayJson(raw: string | null | undefined): string[] {
   }
 }
 
-export function parseManaSymbols(manaCost: string | null | undefined): string[] {
-  if (!manaCost) return [];
-  const matches = manaCost.match(/\{([^}]+)\}/g);
-  if (!matches) return [];
-  return matches.map((token) => token.slice(1, -1));
-}
-
 export function formatCents(cents: number | null | undefined, currency = "EUR"): string {
   if (cents === null || cents === undefined || !Number.isFinite(cents)) return "—";
   return new Intl.NumberFormat("es-ES", {

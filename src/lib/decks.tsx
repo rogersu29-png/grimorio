@@ -6,7 +6,7 @@ import { FORMAT_LABELS } from "./mtg";
 import { useStore } from "./store";
 
 export type Board = "main" | "side" | "commander";
-export type DeckCardData = Card & { cmc: number | null };
+export type DeckCardData = Card;
 export interface DeckRow {
   id: string;
   board: Board;

@@ -8,7 +8,8 @@ import { cn } from "../lib/cn";
 import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, variation } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
 import { Button } from "./ui/button";
-import { ManaPips, Rarity } from "./ui/display";
+import { Rarity } from "./ui/display";
+import { ManaCost, RulesText } from "./Mana";
 import { SelectField } from "./ui/fields";
 import { Panel } from "./ui/panel";
 import { CardImage, followPointer } from "./CardList";
@@ -45,13 +46,15 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
     ? `https://www.cardmarket.com/es/Magic/Products?idProduct=${card.cardmarket_id}`
     : `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(card.name)}`;
   const legal = oracle ? Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal") : [];
+  const [spanish, setSpanish] = useState(prefs.language === "es");
+  const translated = !!oracle?.text_es, rules = spanish && translated ? oracle.text_es : oracle?.oracle_text;
   const copies = copiesOf(mine);
   const ref = refs.get(card.id);
   const { decks } = useDecks();
   const inDecks = (decks ?? []).flatMap((k) => { const n = k.cards.reduce((a, r) => a + (cardKey(r.card) === cardKey(card) ? r.quantity : 0), 0); return n ? [{ id: k.id, name: k.name, n }] : []; });
 
   return (
-    <Panel wide title={displayName(card, prefs.language)} description={`${set?.name ?? card.set_code}, número ${card.collector_number}`} onClose={onClose}>
+    <Panel wide title={`${card.collector_number} - ${displayName(card, prefs.language)}`} description={set?.name ?? card.set_code} onClose={onClose}>
       <div className={cn("grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-6 md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-x-8", big && "grid-cols-1")}>
         <div className="flex flex-col gap-2 md:row-span-3">
           <button type="button" className="foil glow rounded-[4.75%/3.4%] md:cursor-default" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={big ? "Reducir la imagen" : "Ampliar la imagen"} onClick={() => setBig(!big)}>
@@ -62,8 +65,8 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
 
         <div className="flex min-w-0 flex-col gap-3 text-sm">
           <Rarity rarity={card.rarity} />
-          <ManaPips cost={card.mana_cost} />
-          <p className="text-muted-foreground">{card.type_line}</p>
+          <ManaCost cost={card.mana_cost} />
+          <p className="text-muted-foreground">{(spanish && oracle?.type_es) || card.type_line}</p>
         </div>
 
         <div className="col-span-full flex flex-col gap-4 md:col-span-1 md:col-start-2">
@@ -102,7 +105,14 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
             </Tabs.Content>
             <Tabs.Content value="precio" className="py-4"><PriceHistory card={card} finish={finish} history={history} market={market} /></Tabs.Content>
             <Tabs.Content value="texto" className="flex flex-col gap-4 py-2 text-sm">
-              {oracle?.oracle_text && <p className="max-w-prose text-base whitespace-pre-line">{oracle.oracle_text}</p>}
+              {rules && <div className="rules flex flex-col gap-3">
+                {spanish && !translated && <p className="text-muted-foreground">Esta carta no tiene texto oficial en español. Se muestra el original en inglés.</p>}
+                <p lang={spanish && translated ? "es" : "en"} className="max-w-prose text-base leading-7 whitespace-pre-line"><RulesText text={rules} /></p>
+                {translated && <p className="text-xs text-muted-foreground">
+                  {spanish ? `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original. ` : "Texto vigente, en inglés. "}
+                  <button type="button" className="rounded-sm text-foreground underline underline-offset-4 hover:no-underline" onClick={() => setSpanish(!spanish)}>{spanish ? "Ver el original en inglés" : "Ver en español"}</button>
+                </p>}
+              </div>}
               {legal.length > 0 && <p className="text-muted-foreground">Se puede jugar en {legal.map((f) => (oracle!.legalities[f] === "legal" ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} (${LEGALITY_LABELS[oracle!.legalities[f]].toLowerCase()})`)).join(", ")}.</p>}
               {card.artist && <p className="text-muted-foreground">Ilustración de {card.artist}.</p>}
             </Tabs.Content>

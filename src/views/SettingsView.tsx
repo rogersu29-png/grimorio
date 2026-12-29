@@ -66,7 +66,7 @@ export function SettingsView({ email }: { email: string }) {
       <Section title="Cuenta">
         <div className="flex flex-wrap items-center justify-between gap-4"><span className="min-w-0 truncate text-sm">{email}</span><Button variant="outline" onClick={() => void logout()}><LogOut size={18} strokeWidth={1.75} />Cerrar sesión</Button></div>
       </Section>
-      <p className="border-t pt-6 text-xs text-muted-foreground">Precios de Cardmarket. Datos e imágenes de Scryfall; histórico anterior al 28 dic 2026, de MTGJSON. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su carta. Grimorio es una app personal, no oficial.</p>
+      <p className="border-t pt-6 text-xs text-muted-foreground">Precios de Cardmarket. Datos e imágenes de Scryfall; histórico anterior al 28 dic 2026, de MTGJSON. Ilustraciones, textos y símbolos de las cartas © Wizards of the Coast; el autor de cada ilustración figura en su carta. Grimorio es contenido de aficionado no oficial: Wizards ni lo aprueba ni lo respalda.</p>
     </div>
   );
 }

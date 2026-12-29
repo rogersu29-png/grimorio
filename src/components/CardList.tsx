@@ -5,6 +5,7 @@ import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
 import { displayName, eur, imageUrl, num, rarityColor, totalVariation, variation, type Variation } from "../lib/cards";
 import { Change } from "./Change";
+import { NumberedName } from "./Mana";
 import { Button } from "./ui/button";
 import { CARD_GRID, Rarity } from "./ui/display";
 
@@ -45,7 +46,7 @@ const Mark = ({ on, className }: { on: boolean; className?: string }) => (
 interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void }
 
 const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, lit, mark }: ItemProps) {
-  const { prefs } = useStore();
+  const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
     <article className="card -m-3 p-3 [contain-intrinsic-size:auto_340px] [content-visibility:auto]">
@@ -54,11 +55,12 @@ const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, 
         <CardImage card={card} lang={prefs.language} className={cn("transition-opacity", !copies && !lit && "opacity-40 group-hover:opacity-90")} />
         {mark && <Mark on={copies > 0} className="absolute top-2 right-2 z-10" />}
       </button>
-      <div className="flex min-h-11 items-center justify-between gap-1 pt-1">
+      <p className="tile-name mt-2 truncate text-sm" title={name}><NumberedName card={card} /></p>
+      <div className="flex min-h-11 items-center justify-between gap-1">
         <span className="min-w-0">
           <span className="block text-sm font-medium">{eur(price)}</span>
           <Change v={change} className="block" />
-          {showSet && <span className="block truncate text-xs text-muted-foreground">{card.set_code.toUpperCase()} {card.collector_number}</span>}
+          {showSet && <span className="block truncate text-xs text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}</span>}
         </span>
         <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
       </div>
@@ -74,8 +76,8 @@ const Row = memo(function Row({ card, copies, price, change, onOpen, showSet, ma
       <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left transition-colors hover:bg-muted/60 active:bg-muted" aria-pressed={mark ? copies > 0 : undefined} onClick={() => (mark ?? onOpen)(card)}>
         {mark && <Mark on={copies > 0} />}
         <span className="min-w-0 flex-1">
-          <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}>{name}</span>
-          <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />, {showSet ? `${setMap.get(card.set_code)?.name ?? card.set_code} ${card.collector_number}` : `número ${card.collector_number}`}</span>
+          <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}><NumberedName card={card} /></span>
+          <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />{showSet && `, ${setMap.get(card.set_code)?.name ?? card.set_code}`}</span>
         </span>
         <span className="flex w-18 shrink-0 flex-col items-end text-sm">{eur(price)}<Change v={change} /></span>
       </button>
