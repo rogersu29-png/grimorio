@@ -34,7 +34,7 @@ export function AppShell({ active, status, news, children }: { active: NavRoute;
           <p className="px-3 text-xs text-muted-foreground">{status}</p>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-6xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl 2xl:max-w-[92rem] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         {NAV.map(({ id, href, label, glyph, holds }) => { const on = holds.includes(active), center = id === "portal"; return (
           <a key={id} href={href} aria-current={on ? "page" : undefined}

@@ -51,12 +51,12 @@ function Prepared() {
   useEffect(() => { void look(); return () => stop.current?.abort(); }, [look]);
 
   if (manifest && need?.length === 0) return <ScanCamera manifest={manifest} />;
-  if (error && !need) return <div className="flex flex-col gap-6"><h1>Escanear cartas</h1><Notice>{error}<Button variant="outline" onClick={() => void look()}>Reintentar</Button></Notice></div>;
+  if (error && !need) return <div className="flex flex-col gap-6"><h1>Escáner</h1><Notice>{error}<Button variant="outline" onClick={() => void look()}>Reintentar</Button></Notice></div>;
   if (!manifest || !need) return <RowsSkeleton rows={3} />;
   const total = need.reduce((n, f) => n + f.bytes, 0), first = need.length === manifest.files.length;
   return (
     <div className="scan-download flex max-w-xl flex-col gap-6">
-      <h1>Escanear cartas</h1>
+      <h1>Escáner</h1>
       <p className="text-muted-foreground">{first ? "Haz una foto a una carta y Grimorio te dice cuál es. Todo pasa en este dispositivo: la foto no se envía a nadie." : "Hay una versión nueva de lo que reconoce las cartas."}</p>
       {bytes === null ? <p className="text-sm text-muted-foreground">{first ? "Para eso tiene que guardar aquí" : "Hay que descargar"} {mb(total)} MB{first && ", solo la primera vez"}. Mejor con wifi.</p>
         : <div className="flex flex-col gap-2"><Progress pct={(bytes / total) * 100} label="Descarga" /><p role="status" className="text-sm text-muted-foreground">{mb(bytes)} de {mb(total)} MB</p></div>}
@@ -120,7 +120,7 @@ function Review() {
     <div className="scan-review flex max-w-2xl flex-col gap-6 pb-24 md:pb-0">
       <div className="flex items-center justify-between gap-4"><h1>Revisar</h1><Button asChild variant="ghost" className="-mr-2 px-3 text-foreground"><a href="#/escanear"><Camera size={20} strokeWidth={1.75} />Seguir</a></Button></div>
       <p className="-mt-4 text-sm text-muted-foreground">Nada entra en tu colección hasta que lo confirmes.</p>
-      {open.length > 0 && <section className="open flex flex-col gap-2 rounded-lg border border-primary/60 px-4 pt-4 pb-1"><h2>Por resolver</h2><ul>{open.map((s) => {
+      {open.length > 0 && <section className="open flex flex-col gap-2 rounded-lg border border-primary/60 px-4 pt-4 pb-1"><h2 className="section">Por resolver</h2><ul>{open.map((s) => {
         const { title, detail } = scanText(s), card = s.why === "versions" ? s.options[0] : null;
         return (
           <li key={s.id} className="flex items-center gap-3 border-b py-3 last:border-0">{photo(s)}
@@ -129,7 +129,7 @@ function Review() {
               <Button variant="ghost" className="h-9 px-2 text-xs" onClick={() => drop(s)}>Quitar</Button></span></li>
         );
       })}</ul></section>}
-      {ready.length > 0 && <section className="ready flex flex-col gap-2"><h2>Listas para añadir</h2><ul>{ready.map((s) => {
+      {ready.length > 0 && <section className="ready flex flex-col gap-2"><h2 className="section">Listas para añadir</h2><ul>{ready.map((s) => {
         const name = s.card!.name;
         return (
           <li key={s.id} className="flex items-center gap-1 border-b last:border-0">

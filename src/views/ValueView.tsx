@@ -106,7 +106,7 @@ export function ValueView() {
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         <section className="ranking flex flex-col gap-3">
-          <h2>{rank === "up" || rank === "down" ? `Tus cartas ${period === "all" ? `desde el ${shortDate(first)}` : period === "365" ? "en un año" : `en ${p.long}`}` : "Tus cartas hoy"}</h2>
+          <h2 className="section">{rank === "up" || rank === "down" ? `Tus cartas ${period === "all" ? `desde el ${shortDate(first)}` : period === "365" ? "en un año" : `en ${p.long}`}` : "Tus cartas hoy"}</h2>
           <Segmented label="Clasificación" value={rank} onValue={setRank} options={RANKS} />
           {!past ? <div className="flex flex-col gap-4 py-2" role="status" aria-label="Cargando">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
             : ranking.length === 0 ? <p className="py-2 text-sm text-muted-foreground">{past.refs.size === 0 && rank !== "price" && rank !== "share" ? "error" in past && past.error ? past.error : `Todavía no hay precios de hace ${period === "365" ? "un año" : p.long}. El histórico empieza el 29 sept 2026.` : `Ninguna carta de ${eur(MIN_PRICE)} o más ha ${rank === "up" ? "subido" : "bajado"} en este periodo.`}</p>
@@ -117,10 +117,10 @@ export function ValueView() {
                 <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(rank === "share" ? l.price! * l.copies : l.price)}{rank === "share" ? <span className="text-xs font-normal text-muted-foreground">{percent(l.price! * l.copies, total)}</span> : <Change v={l.v} />}</span></button></li>))}</ul>}
         </section>
         <section className="where flex flex-col gap-4">
-          <h2>Dónde está el valor</h2>
+          <h2 className="section">Dónde está el valor</h2>
           <ul className="flex flex-col gap-4 text-sm">{where.map((x) => (
             <li key={x.id} className="flex flex-col gap-2"><span className="flex justify-between gap-4"><span className="truncate">{x.name}</span><span className="shrink-0 font-medium">{eur(x.value)}<span className="ml-2 inline-block w-10 text-right font-normal text-muted-foreground">{percent(x.value, total)}</span></span></span><Bar share={x.value / Math.max(...where.map((w) => w.value))} dim={!x.id} /></li>))}</ul>
-          <h2 className="mt-4">Copias por color</h2>
+          <h2 className="section mt-4">Copias por color</h2>
           <ul className="colors flex flex-col gap-4 text-sm">{colors.map((c) => (
             <li key={c.id} className="grid grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-4"><span className="text-muted-foreground">{c.label}</span><Bar share={c.n / most} color={`var(--ink-${c.id.toLowerCase()})`} /><span className="text-right font-medium">{num(c.n)}</span></li>))}</ul>
         </section>

@@ -12,7 +12,7 @@ export const RowsSkeleton = ({ rows = 6 }: { rows?: number }) => (
   </div>
 );
 
-export const CARD_GRID = "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5";
+export const CARD_GRID = "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7";
 export const CardsSkeleton = () => (
   <div className={CARD_GRID} role="status" aria-label="Cargando cartas">
     {Array.from({ length: 10 }, (_, i) => <div key={i}><Skeleton className="aspect-[63/88] rounded-xl" /><Skeleton className="mt-4 mb-2 h-4 w-16" /></div>)}

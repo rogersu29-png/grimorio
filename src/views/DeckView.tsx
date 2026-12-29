@@ -147,7 +147,7 @@ function DeckContent({ deck }: { deck: Deck }) {
               </section>
             ))}
           </div>
-          <aside className="mt-8 flex flex-col gap-4 lg:mt-0"><Curve values={manaCurve(deck)} /><p className="text-xs text-muted-foreground">«Te falta» cuenta la edición más barata de cada carta.</p></aside>
+          <aside aria-label="Curva de maná" className="mt-8 flex flex-col gap-4 lg:mt-0"><Curve values={manaCurve(deck)} /><p className="text-xs text-muted-foreground">«Te falta» cuenta la edición más barata de cada carta.</p></aside>
         </div>
       </>}
       {panel === "add" && <AddCardsPanel deck={deck} onClose={() => setPanel(null)} />}

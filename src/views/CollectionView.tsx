@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Layers } from "lucide-react";
+import { ChevronRight, Layers } from "lucide-react";
 import { TopActions } from "../components/TopActions";
 import { DecksView } from "./DecksView";
 import { ExpansionsView } from "./ExpansionsView";
@@ -40,7 +40,7 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
       <div className="flex items-center justify-between"><h1>Colección</h1><TopActions /></div>
       <Segmented label="Qué ver" className="collection-tabs lg:max-w-xl [&>button]:flex-auto max-[350px]:[&>button]:text-xs" value={tab} onValue={(t) => { window.location.hash = HREF[t]; }} options={TABS} />
       {tab === "mazos" ? <DecksView /> : <>
-        {!none && <Summary />}
+        {!none && (tab === "expansiones" ? <Summary /> : <SummaryLine />)}
         {none && tab === "expansiones" && <p className="max-w-prose text-muted-foreground">Abre una expansión y pulsa + en cada carta que tengas.</p>}
         {tab === "expansiones" ? <ExpansionsView /> : !none ? <MyCards dup={tab === "repetidas"} />
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Añádelas desde una expansión, buscándolas por su nombre o con el escáner.">
@@ -50,14 +50,30 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
   );
 }
 
+/** Lo que vale ahora y cuánto ha cambiado: en 30 días o, hasta tener dos días guardados, respecto al precio que tenían ayer estas mismas cartas. */
+function useTotals() {
+  const { items, refs, valuation } = useStore(), total = items.reduce((n, i) => n + itemValue(i), 0);
+  const { points, full } = inPeriod(valuation, "30"), move = moveOf(points), daily = move ? null : totalVariation(items, refs);
+  const ring = move ?? (daily && { pct: daily.now / daily.prev - 1, diff: daily.now - daily.prev, flow: 0 });
+  const since = move ? (full ? "en 30 días" : `desde el ${shortDate(points[0].day)}`) : daily ? `desde el ${shortDate(daily.since)}` : null;
+  return { total, points, full, ring, since };
+}
+
+/** En Cartas y Repetidas lo primero son las cartas: el resumen cabe en una línea. */
+function SummaryLine() {
+  const { items, byCard } = useStore(), { total, ring, since } = useTotals(), up = ring && Math.round(ring.pct * 1000) / 10;
+  return (
+    <a href="#/coleccion/valor" className="summary-line glass flex min-h-16 items-center gap-4 rounded-xl py-2 pr-3 pl-4 transition-colors hover:border-input active:bg-muted">
+      <span className="min-w-0 flex-1"><strong className="block text-xl leading-7 font-semibold">{eur(total)}</strong>{ring && <span className="block truncate text-xs text-muted-foreground"><span className={up! > 0 ? "text-(--up)" : up! < 0 ? "text-(--down)" : undefined}>{up !== 0 && <span aria-hidden="true">{up! > 0 ? "▲ " : "▼ "}</span>}{up! > 0 ? "+" : up! < 0 ? "−" : ""}{num(Math.abs(up!))} %</span> {since}</span>}</span>
+      <span className="shrink-0 text-right"><span className="block text-sm font-medium">{plural(copiesOf(items), "carta", "cartas")}</span><span className="block text-xs text-muted-foreground">{num(byCard.size)} distintas</span></span>
+      <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+    </a>
+  );
+}
+
 /** Cabecera: el círculo con el valor y su cambio en 30 días; al lado, cuántas cartas hay y el avance de la última expansión tocada. */
 function Summary() {
-  const { items, sets, progress, byCard, prefs, refs, valuation, historyOk } = useStore();
-  const total = items.reduce((n, i) => n + itemValue(i), 0);
-  const { points, full } = inPeriod(valuation, "30"), move = moveOf(points);
-  // Hasta tener dos días guardados, se compara con el precio que tenían ayer estas mismas cartas.
-  const daily = move ? null : totalVariation(items, refs);
-  const ring = move ?? (daily && { pct: daily.now / daily.prev - 1, diff: daily.now - daily.prev, flow: 0 });
+  const { items, sets, progress, byCard, prefs, historyOk } = useStore(), { total, points, full, ring, since } = useTotals();
   // La última expansión a la que se añadió una carta.
   const last = useMemo(() => {
     const code = items.reduce<Item | null>((a, i) => (!a || i.created_at > a.created_at ? i : a), null)?.card.set_code;
@@ -69,7 +85,7 @@ function Summary() {
   return (
     <section className="summary glass flex items-center gap-4 rounded-xl py-3 pr-4 pl-3 lg:gap-10 lg:px-8 lg:py-6">
       <a href="#/coleccion/valor" className="rounded-full transition-[scale,background-color] hover:bg-foreground/3 active:scale-[.98]" aria-label={`Valor de tu colección: ${eur(total)}. Ver el detalle`}>
-        <ValueRing index={priceIndex(points)} total={total} move={ring} note={move ? (full ? "en 30 días" : `desde el ${shortDate(points[0].day)}`) : daily ? `desde el ${shortDate(daily.since)}` : historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico"} />
+        <ValueRing index={priceIndex(points)} total={total} move={ring} note={since ?? (historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico")} />
       </a>
       {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} title="Valor de la colección" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col divide-y divide-border lg:max-w-52">

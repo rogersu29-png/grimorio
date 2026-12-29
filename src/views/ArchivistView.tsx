@@ -154,11 +154,11 @@ function Talk({ archive, userId }: { archive: Archive; userId: string }) {
   return (
     <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-6 md:min-h-[calc(100dvh-4rem)]">
       <div className="flex items-center justify-between gap-2"><h1>Archivista</h1><span className="-mr-2 flex gap-1">
-        <Button asChild variant="ghost" size="icon" aria-label="Actividad"><a href="#/archivista/actividad"><History size={20} strokeWidth={1.75} /></a></Button>
-        <Button asChild variant="ghost" size="icon" aria-label="Permisos"><a href="#/archivista/permisos"><ShieldCheck size={20} strokeWidth={1.75} /></a></Button></span></div>
+        <Button asChild variant="ghost" size="icon" className="text-foreground" aria-label="Actividad"><a href="#/archivista/actividad"><History size={20} strokeWidth={1.75} /></a></Button>
+        <Button asChild variant="ghost" size="icon" className="text-foreground" aria-label="Permisos"><a href="#/archivista/permisos"><ShieldCheck size={20} strokeWidth={1.75} /></a></Button></span></div>
       {archive.error && <Notice>{archive.error}<Button variant="outline" onClick={() => void archive.load()}>Reintentar</Button></Notice>}
       {off ? <p className="text-muted-foreground">El Archivista está desactivado. Puedes activarlo en <a className={`text-foreground ${linkCls}`} href="#/archivista/permisos">Permisos</a>.</p>
-        : talk.length === 0 ? <div className="flex max-w-2xl flex-col gap-3"><p className="text-muted-foreground">Contesta con tus cartas, tus mazos y los precios de Cardmarket. No cambia nada sin que lo apruebes.</p><h2 className="mt-4">Para empezar</h2>{Hints}</div>
+        : talk.length === 0 ? <div className="flex max-w-2xl flex-col gap-3"><p className="text-muted-foreground">Contesta con tus cartas, tus mazos y los precios de Cardmarket. No cambia nada sin que lo apruebes.</p><h2 className="section mt-4">Para empezar</h2>{Hints}</div>
         : <div className="talk flex max-w-2xl flex-col gap-6" aria-live="polite">{talk.map((x, i) => (
           <div key={x.id} ref={i === talk.length - 1 ? end : undefined} className={`exchange flex scroll-mt-4 flex-col gap-6 ${i === talk.length - 1 ? "min-h-[calc(100dvh-13rem)] md:min-h-[calc(100dvh-9rem)]" : ""}`}>
             <p className="ask ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-muted px-4 py-2.5 break-words">{x.q}</p>

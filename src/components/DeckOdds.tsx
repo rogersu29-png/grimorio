@@ -67,11 +67,11 @@ export function DeckOdds({ deck, copies, setup, about, settings }: { deck: Deck;
       <div className="mt-2 flex items-start justify-between gap-4"><div className="min-w-0"><h1>Probabilidades</h1><p className="mt-1 text-sm text-muted-foreground">{about}</p></div>{settings}</div>
       <div className="grid gap-8 md:grid-cols-2 md:gap-12">
         <section className="odds-lands flex flex-col gap-4">
-          <div><h2>Tierras en la mano inicial</h2><p className="text-sm text-muted-foreground">{lands.length ? <><b className="font-medium text-foreground">{pct(good)}</b> de tener entre 2 y 4. Con un mulligan si no sale, <b className="font-medium text-foreground">{pct(1 - (1 - good) ** 2)}</b>.</> : "Este mazo no lleva tierras."}</p></div>
+          <div><h2 className="section">Tierras en la mano inicial</h2><p className="text-sm text-muted-foreground">{lands.length ? <><b className="font-medium text-foreground">{pct(good)}</b> de tener entre 2 y 4. Con un mulligan si no sale, <b className="font-medium text-foreground">{pct(1 - (1 - good) ** 2)}</b>.</> : "Este mazo no lleva tierras."}</p></div>
           {lands.length > 0 && <div><Bars label="Probabilidad de cada número de tierras en la mano inicial" values={Array.from({ length: hand + 1 }, (_, n) => exactly(size, lands.length, hand, n))} names={Array.from({ length: hand + 1 }, (_, n) => String(n))} on={(i) => i >= 2 && i <= 4} describe={(i) => `${plural(i, "tierra", "tierras")}: ${pct(exactly(size, lands.length, hand, i))}`} /><p className="mt-1 text-center text-xs text-muted-foreground">Tierras, en % de las manos. Llevas {num(lands.length)}.</p></div>}
         </section>
         <section className="odds-when flex flex-col gap-4 border-t pt-6 md:border-0 md:pt-0">
-          <div><h2>Cuándo llega una carta</h2><p className="answer text-sm text-muted-foreground" role="status"><b className="font-medium text-foreground">{pct(when[turn - 1])}</b> de haber robado {goal.hits === 1 ? "" : "al menos "}{goal.what(k)} en tu turno {turn}.</p></div>
+          <div><h2 className="section">Cuándo llega una carta</h2><p className="answer text-sm text-muted-foreground" role="status"><b className="font-medium text-foreground">{pct(when[turn - 1])}</b> de haber robado {goal.hits === 1 ? "" : "al menos "}{goal.what(k)} en tu turno {turn}.</p></div>
           <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-4">
             <SelectField label="Carta o tipo" value={goal.code} onValue={(v) => { setCode(v); setWant(null); }} options={goals.map((g) => ({ code: g.code, label: `${g.label} (${num(g.hits)})` }))} />
             <SelectField label="Al menos" value={String(k)} onValue={(v) => setWant(Number(v))} options={Array.from({ length: Math.min(goal.hits, 7) }, (_, i) => ({ code: String(i + 1), label: String(i + 1) }))} />
@@ -79,7 +79,7 @@ export function DeckOdds({ deck, copies, setup, about, settings }: { deck: Deck;
           <div><Bars label="Probabilidad en cada turno" values={when} names={TURNS.map(String)} on={(i) => i === turn - 1} onPick={(i) => setTurn(i + 1)} describe={(i) => `Turno ${i + 1}: ${pct(when[i])}`} /><p className="mt-1 text-center text-xs text-muted-foreground">Tu turno, en % de las partidas. Toca uno para verlo.</p></div>
         </section>
         {used.length > 0 && <section className="odds-colors flex flex-col gap-4 border-t pt-6 md:col-span-2">
-          <h2>Colores</h2>
+          <h2 className="section">Colores</h2>
           {error ? <Notice>{error}</Notice> : !texts ? <Skeleton className="h-24 w-full" /> : <>
             <table className="w-full max-w-xl text-sm"><thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-2 font-normal">Color</th><th className="pb-2 text-right font-normal">Símbolos en los costes</th><th className="pb-2 text-right font-normal">Tierras que lo dan</th></tr></thead>
               <tbody>{used.map(([c, name]) => { const n = gives.get(c)!; return <tr key={c} className="border-t"><th className="py-3 text-left font-medium"><span className="flex items-center gap-2"><ManaCost cost={`{${c}}`} />{name}</span></th><td className="py-3 text-right">{num(pips[c] ?? 0)}{totalPips > 0 && <span className="text-muted-foreground">, {pct((pips[c] ?? 0) / totalPips)}</span>}</td><td className="py-3 text-right">{num(n)}{lands.length > 0 && <span className="text-muted-foreground">, {pct(n / lands.length)}</span>}</td></tr>; })}</tbody></table>

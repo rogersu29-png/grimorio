@@ -26,7 +26,7 @@ const Out = ({ className }: { className?: string }) => <><ExternalLink size={16}
 function Block({ title, href, more, className, children }: { title: string; href?: string; more?: string; className?: string; children: React.ReactNode }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-3", className)}>
-      <div className="flex min-h-11 items-center justify-between gap-4"><h2 className="font-display text-2xl leading-7">{title}</h2>
+      <div className="flex min-h-11 items-center justify-between gap-4"><h2 className="section">{title}</h2>
         {href && <a href={href} className="-mr-2 inline-flex h-11 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-foreground active:bg-muted">{more}<ChevronRight size={16} strokeWidth={1.75} /></a>}</div>
       {children}
     </section>

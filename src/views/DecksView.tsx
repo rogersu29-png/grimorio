@@ -18,7 +18,7 @@ export function DecksView() {
   return (
     <div className="flex flex-col gap-6">
       {error && <Notice>{error}<Button variant="outline" onClick={() => void reload()}>Reintentar</Button></Notice>}
-      {!decks && !error && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Cargando">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-56 rounded-xl" />)}</div>}
+      {!decks && !error && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" role="status" aria-label="Cargando">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-56 rounded-xl" />)}</div>}
       {decks?.length === 0 && <Empty icon={<SquareStack size={32} strokeWidth={1.5} />} title="Aún no tienes mazos" text="Crea uno y verás qué cartas tienes ya y cuánto cuesta completarlo.">{add}</Empty>}
       {decks && decks.length > 0 && <div className="flex items-center justify-between gap-4">
         <Segmented className="decks-view max-w-52 flex-1" label="Cómo ver los mazos" value={prefs.decksView} onValue={(decksView) => setPrefs({ decksView })} options={[{ id: "visual", label: "Visual" }, { id: "list", label: "Lista" }]} />{add}</div>}
@@ -31,7 +31,7 @@ export function DecksView() {
               <span className="block truncate text-xs text-muted-foreground">{formatLabel(d.format)}{d.built_at && ", montado"}, {plural(check.size, "carta", "cartas")}</span></span>
             <span className="flex shrink-0 flex-col items-end text-sm font-medium">{s.total === 0 ? "Vacío" : s.owned >= s.total ? "Completo" : eur(s.cost)}<span className="text-xs font-normal text-muted-foreground">{s.owned >= s.total ? `Vale ${eur(s.value)}` : s.total - s.owned === 1 ? "Falta 1" : `Faltan ${num(s.total - s.owned)}`}</span></span>
           </a></li>);
-      })}</ul> : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      })}</ul> : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {decks?.map((d) => {
           const s = status.get(d.id)!, cover = deckCover(d), art = cover && artUrl(cover.card);
           return (

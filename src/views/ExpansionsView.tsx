@@ -59,19 +59,19 @@ export function ExpansionsView() {
         <VersionField />
       </FilterBar>
       {!f.q && (f.started
-        ? <div className="-mb-2 flex min-h-11 items-center justify-between gap-4"><h2>Las que has empezado</h2><Button variant="link" size="inline" onClick={() => upd({ started: false })}>Ver todas</Button></div>
+        ? <div className="-mb-2 flex min-h-11 items-center justify-between gap-4"><h2 className="section">Las que has empezado</h2><Button variant="link" size="inline" onClick={() => upd({ started: false })}>Ver todas</Button></div>
         : <>
           {mine.length > 0 && <section className="started flex flex-col gap-1">
-            <div className="flex min-h-11 items-center justify-between gap-4"><h2>Las que has empezado</h2>{mine.length > TOP && <Button variant="link" size="inline" onClick={() => upd({ started: true })}>Ver las {num(mine.length)}</Button>}</div>
-            <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4">{mine.slice(0, TOP).map((s) => <SetRow key={s.code} set={s} art />)}</div></section>}
-          {mine.length > 0 && <h2 className="-mb-3">Todas las expansiones</h2>}
+            <div className="flex min-h-11 items-center justify-between gap-4"><h2 className="section">Las que has empezado</h2>{mine.length > TOP && <Button variant="link" size="inline" onClick={() => upd({ started: true })}>Ver las {num(mine.length)}</Button>}</div>
+            <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 2xl:grid-cols-4">{mine.slice(0, TOP).map((s) => <SetRow key={s.code} set={s} art />)}</div></section>}
+          {mine.length > 0 && <h2 className="section mt-2 -mb-1">Todas las expansiones</h2>}
           <Chips label="Tipo de expansión" value={f.group} onValue={(group) => upd({ group })} options={SET_GROUPS} />
         </>)}
       {shown.length === 0 && <Empty icon={<LibraryBig size={32} strokeWidth={1.5} />} title="No hay expansiones aquí" text={f.started ? "Añade alguna carta y su expansión aparecerá en esta lista." : "Prueba con otro nombre u otro tipo."} />}
       {years.map(([year, list]) => (
         <section key={year}>
           {year && <h2 className="mt-2 mb-1 text-muted-foreground">{year}</h2>}
-          <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 xl:grid-cols-3">{list.map((s) => <SetRow key={s.code} set={s} art={f.started} />)}</div>
+          <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 xl:grid-cols-3 2xl:grid-cols-4">{list.map((s) => <SetRow key={s.code} set={s} art={f.started} />)}</div>
         </section>
       ))}
     </div>

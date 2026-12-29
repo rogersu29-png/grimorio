@@ -180,7 +180,7 @@ function Following({ onOpen }: { onOpen: Open }) {
     <>
       {some && !follows.every(own) && <SwitchField label="Solo las que tengo" checked={mine} onChecked={setMine} />}
       {hits.length > 0 && <section className="hits flex flex-col gap-2 rounded-lg border border-primary/60 px-4 pt-4 pb-1"><h2>Han llegado a tu precio</h2><ul>{hits.map((f) => row(f, hitNote(f)))}</ul></section>}
-      {waiting.length > 0 && <section className="waiting flex flex-col gap-2"><h2>Siguiendo</h2><ul>{waiting.map((f) => row(f, waitNote(f)))}</ul></section>}
+      {waiting.length > 0 && <section className="waiting flex flex-col gap-2"><h2 className="section">Siguiendo</h2><ul>{waiting.map((f) => row(f, waitNote(f)))}</ul></section>}
       {byCard.size > 0 && <a href="#/coleccion/valor" className="self-start text-sm text-foreground underline underline-offset-4 hover:no-underline">Ver cuáles suben y bajan en tu colección</a>}
     </>
   );

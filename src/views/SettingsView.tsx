@@ -16,7 +16,7 @@ let installEvent: InstallEvent | null = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e as InstallEvent; window.dispatchEvent(new Event("grimorio-install")); });
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="flex flex-col gap-4 border-t pt-6"><h2>{title}</h2>{children}</section>
+  <section className="flex flex-col gap-4 border-t pt-6"><h2 className="section">{title}</h2>{children}</section>
 );
 
 export function SettingsView({ email }: { email: string }) {
@@ -37,7 +37,7 @@ export function SettingsView({ email }: { email: string }) {
     <div className="flex max-w-xl flex-col gap-6">
       <h1>Ajustes</h1>
       <fieldset className="palettes">
-        <legend className="mb-4 font-semibold">Color</legend>
+        <legend className="section mb-4 font-semibold">Color</legend>
         <div className="grid grid-cols-2 gap-2">
           {PALETTES.map((p) => (
             <label key={p.id} className="flex h-14 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:border-input active:bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
