@@ -11,6 +11,7 @@ import { CardPanel } from "../components/CardPanel";
 import { Change } from "../components/Change";
 import { ColorField, FilterBar, RarityField } from "../components/FilterBar";
 import { NumberedName } from "../components/Mana";
+import { TopActions } from "../components/TopActions";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
 import { Segmented, SelectField, SwitchField } from "../components/ui/fields";
@@ -57,7 +58,7 @@ export function MarketView({ following }: { following: boolean }) {
   const go: Open = (card, finish) => setOpen({ card, finish });
   return (
     <div className="flex flex-col gap-6">
-      <h1>Mercado</h1>
+      <div className="flex items-center justify-between"><h1>Mercado</h1><TopActions ask={false} /></div>
       <Segmented label="Apartado" className="md:max-w-sm" value={following ? "following" : "search"} onValue={(v) => { window.location.hash = v === "search" ? "#/mercado" : "#/mercado/siguiendo"; }}
         options={[{ id: "search", label: "Buscar" }, { id: "following", label: "Siguiendo", count: follows?.length ? num(follows.length) : undefined }]} />
       {following ? <Following onOpen={go} /> : <Finder onOpen={go} />}

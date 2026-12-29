@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { Layers, ScanLine, Settings } from "lucide-react";
+import { Layers } from "lucide-react";
+import { TopActions } from "../components/TopActions";
+import { ExpansionsView } from "./ExpansionsView";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
 import { inPeriod, moveOf, priceIndex } from "../lib/value";
@@ -27,10 +29,7 @@ const MY_SORTS: SortOption[] = [
 // Se conservan al entrar en una expansión y volver.
 const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
 
-/** En el móvil, Ajustes se abre desde aquí: en la barra de abajo no caben seis secciones. */
-const Title = () => (
-  <div className="flex items-center justify-between"><h1>Colección</h1><span className="flex items-center"><Button asChild variant="ghost" className="px-3 text-foreground"><a href="#/escanear" aria-label="Escanear cartas"><ScanLine size={20} strokeWidth={1.75} />Escanear</a></Button><Button asChild variant="ghost" size="icon" className="-mr-2 md:hidden"><a href="#/ajustes" aria-label="Ajustes"><Settings size={20} strokeWidth={1.75} /></a></Button></span></div>
-);
+const Title = () => <div className="flex items-center justify-between"><h1>Colección</h1><TopActions /></div>;
 
 export function CollectionView({ tab }: { tab: CollectionTab }) {
   const { items, sets } = useStore();
@@ -56,7 +55,7 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
       <Summary />
       <Segmented label="Qué ver" value={tab} onValue={(t) => { window.location.hash = t === "expansiones" ? "#/coleccion" : `#/coleccion/${t}`; }}
         options={[{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }]} />
-      {tab === "expansiones" ? <MySets /> : <MyCards dup={tab === "repetidas"} />}
+      {tab === "expansiones" ? <ExpansionsView inside /> : <MyCards dup={tab === "repetidas"} />}
     </div>
   );
 }
@@ -88,34 +87,6 @@ function Summary() {
         {last && <a href={setHref(last.set.code)} className={`${fact} transition-colors hover:text-foreground active:opacity-80`}><span className="text-xs text-muted-foreground">Progreso</span><strong className="text-xl leading-7 font-semibold">{percent(last.owned, last.total)}</strong><span className="truncate text-xs text-muted-foreground">{last.set.name}</span></a>}
       </div>
     </section>
-  );
-}
-
-function MySets() {
-  const { items, sets, progress, prefs } = useStore();
-  const [f, setF] = useState({ ...memory.sets });
-  const upd = (p: Partial<typeof f>) => { Object.assign(memory.sets, p); setF({ ...memory.sets }); };
-  const list = useMemo(() => {
-    const q = normalize(f.q), last = new Map<string, string>();
-    for (const i of items) if (i.created_at > (last.get(i.card.set_code) ?? "")) last.set(i.card.set_code, i.created_at);
-    const pct = (s: (typeof sets)[0]) => { const p = progress.get(s.code)!; return prefs.baseOnly ? p.ownedBase / (s.total_base || 1) : p.owned / (s.total || 1); };
-    const by: Record<string, (a: (typeof sets)[0], b: (typeof sets)[0]) => number> = {
-      recent: (a, b) => (last.get(b.code) ?? "").localeCompare(last.get(a.code) ?? ""),
-      value: (a, b) => progress.get(b.code)!.value - progress.get(a.code)!.value,
-      progress: (a, b) => pct(b) - pct(a),
-      name: (a, b) => a.name.localeCompare(b.name)
-    };
-    return sets.filter((s) => progress.has(s.code) && (!q || normalize(s.name).includes(q) || s.code === q)).sort(by[f.sort]);
-  }, [items, sets, progress, prefs.baseOnly, f]);
-  return (
-    <>
-      <FilterBar q={f.q} onQ={(q) => upd({ q })} label="Buscar en tus expansiones" active={Number(f.sort !== "recent")} result={`Ver ${plural(list.length, "expansión", "expansiones")}`} onReset={() => upd({ sort: "recent" })}>
-        <SelectField label="Ordenar por" value={f.sort} onValue={(sort) => upd({ sort })} options={[{ code: "recent", label: "Última que has tocado" }, { code: "value", label: "Más valor" }, { code: "progress", label: "Más completas" }, { code: "name", label: "Nombre" }]} />
-        <VersionField />
-      </FilterBar>
-      {list.length === 0 ? <p className="text-sm text-muted-foreground">No tienes cartas de ninguna expansión con ese nombre.</p>
-        : <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4">{list.map((s) => <SetRow key={s.code} set={s} art />)}</div>}
-    </>
   );
 }
 

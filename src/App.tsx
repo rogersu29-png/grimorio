@@ -13,6 +13,7 @@ import { CollectionView, type CollectionTab } from "./views/CollectionView";
 import { ValueView } from "./views/ValueView";
 import { ExpansionsView } from "./views/ExpansionsView";
 import { SetView } from "./views/SetView";
+import { PortalView } from "./views/PortalView";
 import { MarketView } from "./views/MarketView";
 import { ScanView } from "./views/ScanView";
 import { ScansProvider } from "./lib/scan/list";
@@ -23,13 +24,13 @@ import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "decks", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
   const [path, param] = hash.replace(/^#\/?/, "").split("/");
   if (path === "valoracion") return { route: "collection", param: "valor" };
-  return { route: ROUTES[path] ?? "collection", param: param ? decodeURIComponent(param) : null };
+  return { route: ROUTES[path] ?? "portal", param: param ? decodeURIComponent(param) : null };
 }
 const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks") && l.param !== null) || l.param === "valor";
 
@@ -128,6 +129,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
           {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
           {route === "play" && <PlayView key={param} id={param ?? ""} />}
+          {route === "portal" && <PortalView />}
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "scan" && <ScanView part={param} />}
