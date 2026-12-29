@@ -71,6 +71,8 @@ export interface Item {
 export interface SyncState {
   /** Día de la última lectura de precios. */
   prices_day: string | null;
+  /** Día de la última lectura de «desde» y media de 30 días. */
+  quotes_day: string | null;
   /** Cuándo publicó Cardmarket esos precios. */
   prices_at: string | null;
   /** Tamaño de la base de datos, en MB. El plan gratuito admite 500. */
@@ -161,15 +163,54 @@ export async function deleteItem(id: string) {
   if (error) throw error;
 }
 
-export async function searchCards(q: string): Promise<Card[]> {
-  const { data, error } = await supabase.rpc("search_cards", { q, max_rows: 120 }, { get: true });
+/** Oferta más barata y media de lo vendido en 30 días, en céntimos. Solo la última lectura. */
+export interface Quote { low: number | null; low_foil: number | null; avg30: number | null; avg30_foil: number | null }
+const QUOTE_COLS = "low,low_foil,avg30,avg30_foil";
+export type MarketCard = Card & { quote: Quote | null };
+export const SEARCH_LIMIT = 250;
+
+/** Todas las versiones de las cartas con ese nombre. Primero las que se llaman justo así. */
+export async function searchCards(q: string): Promise<MarketCard[]> {
+  const { data, error } = await supabase.rpc("search_cards", { q, max_rows: SEARCH_LIMIT }, { get: true }).select(`${CARD_COLS},quote:card_quotes(${QUOTE_COLS})`);
   if (error) throw error;
-  return data as Card[];
+  return data as unknown as MarketCard[];
+}
+
+export async function fetchQuote(cardId: string): Promise<Quote | null> {
+  const { data, error } = await supabase.from("card_quotes").select(QUOTE_COLS).eq("card_id", cardId).maybeSingle();
+  if (error) throw error;
+  return data as Quote | null;
+}
+
+/** Una impresión y un acabado que se siguen. «hit» es cuándo llegó al precio pedido y a cuánto. */
+export interface Follow {
+  id: string; card_id: string; finish: Finish; direction: "down" | "up"; target: number | null;
+  hit_day: string | null; hit_price: number | null; seen: boolean; created_at: string; card: Card;
+}
+const FOLLOW_COLS = `id,card_id,finish,direction,target,hit_day,hit_price,seen,created_at,card:cards(${CARD_COLS})`;
+export const fetchFollows = () => all<Follow>((a, b) => supabase.from("price_follows").select(FOLLOW_COLS).order("created_at", { ascending: false }).order("id").range(a, b));
+export async function addFollow(f: Pick<Follow, "card_id" | "finish" | "direction" | "target">): Promise<Follow> {
+  const { data, error } = await supabase.from("price_follows").insert(f).select(FOLLOW_COLS).single();
+  if (error) throw error;
+  return data as unknown as Follow;
+}
+export async function editFollow(id: string, patch: Pick<Follow, "direction" | "target">): Promise<Follow> {
+  const { data, error } = await supabase.from("price_follows").update(patch).eq("id", id).select(FOLLOW_COLS).single();
+  if (error) throw error;
+  return data as unknown as Follow;
+}
+export async function removeFollow(id: string) {
+  const { error } = await supabase.from("price_follows").delete().eq("id", id);
+  if (error) throw error;
+}
+export async function seeFollows(ids: string[]) {
+  const { error } = await supabase.from("price_follows").update({ seen: true }).in("id", ids);
+  if (error) throw error;
 }
 
 export async function fetchSync(): Promise<SyncState> {
   const [{ data, error }, read] = await Promise.all([
-    supabase.from("sync_state").select("prices_day,db_mb,last_run_at,last_error").single(),
+    supabase.from("sync_state").select("prices_day,quotes_day,db_mb,last_run_at,last_error").single(),
     supabase.from("price_readings").select("file_at").order("day", { ascending: false }).limit(1)
   ]);
   if (error) throw error;

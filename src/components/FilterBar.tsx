@@ -11,13 +11,13 @@ import { Panel } from "./ui/panel";
 import { Symbol } from "./Mana";
 
 /** Buscador y filtros. Está en el mismo sitio en todas las pantallas y no se pierde al bajar. */
-export function FilterBar({ q, onQ, label, active, result, onReset, extra, children }: {
-  q: string; onQ: (v: string) => void; label: string; active: number; result: string; onReset: () => void; extra?: React.ReactNode; children: React.ReactNode;
+export function FilterBar({ q, onQ, label, autoFocus, active, result, onReset, extra, children }: {
+  q: string; onQ: (v: string) => void; label: string; /** Solo con ratón: en el móvil abriría el teclado. */ autoFocus?: boolean; active: number; result: string; onReset: () => void; extra?: React.ReactNode; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="sticky top-0 z-20 -mx-4 flex gap-2 bg-background/80 px-4 backdrop-blur-xl pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:-mx-8 md:px-8">
-      <SearchInput label={label} value={q} onValue={onQ} />
+      <SearchInput label={label} value={q} onValue={onQ} autoFocus={autoFocus && window.matchMedia("(hover: hover)").matches} />
       {extra}
       <Button variant="outline" className={cn("bg-card px-3 sm:px-4", active > 0 && "border-primary")} aria-label={active ? `Filtros, ${active} activos` : "Filtros"} aria-expanded={open} onClick={() => setOpen(true)}>
         <SlidersHorizontal size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Filtros</span>
@@ -75,6 +75,11 @@ function Dots({ label, value, onValue, items }: { label: string; value: string[]
 /** Solo los colores, para dentro de un panel de filtros. */
 export const ColorField = ({ value, onValue }: { value: string[]; onValue: (v: string[]) => void }) => (
   <div className="flex flex-col gap-2 text-sm text-muted-foreground">Color<div className="-mx-1 flex"><Dots label="Color" value={value} onValue={onValue} items={MANA} /></div></div>
+);
+
+/** Solo las rarezas, para dentro de un panel de filtros. */
+export const RarityField = ({ value, onValue }: { value: string[]; onValue: (v: string[]) => void }) => (
+  <div className="flex flex-col gap-2 text-sm text-muted-foreground">Rareza<div className="-mx-1 flex"><Dots label="Rareza" value={value} onValue={onValue} items={RARITIES} /></div></div>
 );
 
 /** Colores de maná y rareza. Se pueden marcar varios; sin marcar ninguno, salen todos. */

@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { supabase } from "./lib/api";
 import { StoreProvider, useStore } from "./lib/store";
 import { DecksProvider } from "./lib/decks";
+import { FollowsProvider, useFollows } from "./lib/follows";
 import { AppShell, type NavRoute } from "./components/AppShell";
 import { Button } from "./components/ui/button";
 import { Notice, RowsSkeleton } from "./components/ui/display";
@@ -12,14 +13,14 @@ import { CollectionView, type CollectionTab } from "./views/CollectionView";
 import { ValueView } from "./views/ValueView";
 import { ExpansionsView } from "./views/ExpansionsView";
 import { SetView } from "./views/SetView";
-import { SearchView } from "./views/SearchView";
+import { MarketView } from "./views/MarketView";
 import { DecksView } from "./views/DecksView";
 import { DeckView } from "./views/DeckView";
 import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", buscar: "search", archivista: "archivist", ajustes: "settings" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
@@ -74,13 +75,13 @@ export function App() {
   if (!session || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
   return (
     <StoreProvider key={session.user.id}>
-      <DecksProvider><Main email={session.user.email ?? ""} userId={session.user.id} /></DecksProvider>
+      <DecksProvider><FollowsProvider><Main email={session.user.email ?? ""} userId={session.user.id} /></FollowsProvider></DecksProvider>
     </StoreProvider>
   );
 }
 
 function Main({ email, userId }: { email: string; userId: string }) {
-  const { loading, error, sets, sync, reload, prefs } = useStore();
+  const { loading, error, sets, sync, reload, prefs } = useStore(), { news } = useFollows();
   const [{ route, param }, setLoc] = useState(() => parse(hash));
   const [online, setOnline] = useState(navigator.onLine);
   useOpened(!loading);
@@ -97,6 +98,8 @@ function Main({ email, userId }: { email: string; userId: string }) {
     };
     const onNet = () => setOnline(navigator.onLine);
     window.addEventListener("hashchange", onHash);
+    // Si la dirección ha cambiado mientras la app arrancaba, se atiende ahora.
+    if (window.location.hash !== hash) onHash();
     window.addEventListener("online", onNet);
     window.addEventListener("offline", onNet);
     return () => {
@@ -109,7 +112,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
   const status = !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
   return (
-    <AppShell active={route} status={status}>
+    <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
       {(!online || error) && (
         <div className="mb-4 flex flex-col gap-2">
           {!online && <Notice>Sin conexión: puedes ver lo que ya habías abierto, pero no guardar cambios.</Notice>}
@@ -121,7 +124,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
           {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
           {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
-          {route === "search" && <SearchView />}
+          {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "settings" && <SettingsView email={email} />}
         </>

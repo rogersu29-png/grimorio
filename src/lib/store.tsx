@@ -25,8 +25,10 @@ interface Store {
   refreshCard: (cardId: string) => Promise<void>;
   /** Devuelve si el cambio se guardó. */
   change: (card: Card, delta: number, finish: Finish, language: string, condition?: string) => Promise<boolean>;
-  /** Suma o resta una copia desde la lista. Devuelve false si hay varias versiones y toca elegir cuál quitar. */
-  quickChange: (card: Card, delta: 1 | -1) => boolean;
+  /** Suma o resta una copia desde la lista, del acabado que toque o del que se diga. Devuelve false si hay varias versiones y toca elegir cuál quitar. */
+  quickChange: (card: Card, delta: 1 | -1, finish?: Finish) => boolean;
+  /** Vuelve a pedir los cambios de precio. */
+  refreshRefs: () => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -86,6 +88,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [reload]);
 
+  const refreshRefs = useCallback(async () => {
+    const p = await fetchPriceRefs().catch(() => null);
+    if (p) setRefs(new Map(p.map((r) => [r.card_id, r])));
+  }, []);
+
   const refreshCard = useCallback(async (cardId: string) => {
     const fresh = await fetchCardItems(cardId);
     setItems((old) => [...old.filter((i) => i.card_id !== cardId), ...fresh]);
@@ -112,10 +119,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     for (const i of items) m.set(i.card_id, [...(m.get(i.card_id) ?? []), i]);
     return m;
   }, [items]);
-  const quickChange = useCallback((card: Card, delta: 1 | -1) => {
-    const d = defaults(card, prefs.language);
+  const quickChange = useCallback((card: Card, delta: 1 | -1, finish?: Finish) => {
+    const d = { ...defaults(card, prefs.language), ...(finish && { finish }) };
     if (delta === 1) { void change(card, 1, d.finish, d.language); return true; }
-    const mine = byCard.get(card.id) ?? [];
+    const mine = (byCard.get(card.id) ?? []).filter((i) => !finish || i.finish === finish);
     const item = mine.find((i) => i.finish === d.finish && i.language === d.language && i.condition === "NM") ?? (mine.length === 1 ? mine[0] : undefined);
     // Si hay copias con coste, sitio o notas, se elige en la ficha cuál sale.
     if (!item || mine.filter((i) => i.finish === item.finish && i.language === item.language && i.condition === item.condition).length > 1) return false;
@@ -135,8 +142,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setMap = useMemo(() => new Map(sets.map((s) => [s.code, s])), [sets]);
 
   const value = useMemo<Store>(
-    () => ({ loading, error, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, change, quickChange }),
-    [loading, error, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, change, quickChange]
+    () => ({ loading, error, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, refreshRefs, change, quickChange }),
+    [loading, error, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, refreshRefs, change, quickChange]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

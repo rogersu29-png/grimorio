@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { ExternalLink } from "lucide-react";
 import type { Card, Finish, PricePoint } from "../lib/api";
 import { dateTime, eur, finishLabel, missingSince, pricesLate, shortDate } from "../lib/cards";
 import { PERIODS, changeSince, inPeriod, type Period, type Point } from "../lib/value";
@@ -14,14 +13,13 @@ const SPANS = [["Día", 1], ["Semana", 7], ["Mes", 30], ["Año", 365]] as const;
 const MTGJSON = 3;
 
 /** Histórico de una impresión concreta en el acabado elegido. */
-export function PriceHistory({ card, finish, history, market }: { card: Card; finish: Finish; history: PricePoint[] | null; market: string }) {
+export function PriceHistory({ card, finish, history }: { card: Card; finish: Finish; history: PricePoint[] | null }) {
   const { sync } = useStore();
   const [period, setPeriod] = useState<Period>("90"), [list, setList] = useState(false);
   const key = finish === "nonfoil" ? "eur" : "foil";
   const points = useMemo<Point[]>(() => (history ?? []).flatMap((h) => (h[key] === null ? [] : [{ day: h.day, value: Number(h[key]), flow: 0, weekly: h.weekly }])), [history, key]);
-  const link = <Button asChild variant="outline" className="flex-1"><a href={market} target="_blank" rel="noreferrer">Ver en Cardmarket<ExternalLink size={16} strokeWidth={1.75} /></a></Button>;
   if (!history) return <div className="flex flex-col gap-4" role="status" aria-label="Cargando el histórico"><Skeleton className="h-16" /><Skeleton className="h-11" /><Skeleton className="h-48" /></div>;
-  if (points.length === 0) return <div className="flex flex-col gap-4"><p className="text-sm text-muted-foreground">Cardmarket no ha dado ningún precio de esta carta en {finishLabel(finish).toLowerCase()}.</p><div className="flex">{link}</div></div>;
+  if (points.length === 0) return <p className="text-sm text-muted-foreground">Cardmarket no ha dado ningún precio de esta carta en {finishLabel(finish).toLowerCase()}.</p>;
 
   const shown = inPeriod(points, period).points, last = points[points.length - 1];
   const high = points.reduce((a, p) => (p.value > a.value ? p : a)), low = points.reduce((a, p) => (p.value < a.value ? p : a));
@@ -40,7 +38,7 @@ export function PriceHistory({ card, finish, history, market }: { card: Card; fi
         <dt>Moneda</dt><dd>Euro</dd>
         <dt>Última lectura</dt><dd className={pricesLate(sync?.prices_day) ? "text-destructive" : undefined}>{sync?.prices_at && last.day === sync.prices_day ? dateTime(sync.prices_at) : shortDate(last.day)}{pricesLate(sync?.prices_day) && " (atrasada)"}</dd>
       </dl>
-      <div className="flex gap-2"><Button variant="outline" className="flex-1" aria-expanded={list} onClick={() => setList(!list)}>{list ? "Ocultar registros" : "Ver cada registro"}</Button>{link}</div>
+      <Button variant="outline" aria-expanded={list} onClick={() => setList(!list)}>{list ? "Ocultar registros" : "Ver cada registro"}</Button>
       {list && (
         <table className="records w-full text-sm [&_td]:py-2 [&_td:not(:first-child)]:text-right [&_th]:py-2 [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground [&_th:not(:first-child)]:text-right">
           <thead><tr className="border-b text-left"><th scope="col">Día</th><th scope="col">Precio</th><th scope="col">Cambio</th></tr></thead>

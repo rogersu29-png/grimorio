@@ -1,9 +1,10 @@
 import { memo, useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
-import type { Card } from "../lib/api";
+import type { Card, Finish } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { displayName, eur, imageUrl, num, rarityColor, totalVariation, variation, type Variation, missingSince } from "../lib/cards";
+import type { ViewMode } from "../lib/uiPrefs";
+import { displayName, eur, imageUrl, num, priceFor, rarityColor, totalVariation, variation, type Variation, missingSince } from "../lib/cards";
 import { Change } from "./Change";
 import { NumberedName } from "./Mana";
 import { Button } from "./ui/button";
@@ -25,16 +26,16 @@ export const followPointer = (e: React.PointerEvent<HTMLElement>) => {
   el.style.setProperty("--y", `${((e.clientY - r.top) / r.height) * 100}%`);
 };
 
-function Counter({ card, copies, name, onOpen }: { card: Card; copies: number; name: string; onOpen: (c: Card) => void }) {
+export function Counter({ card, copies, name, onOpen, finish }: { card: Card; copies: number; name: string; onOpen: (c: Card) => void; finish?: Finish }) {
   const { quickChange } = useStore();
   const button = "w-9 rounded-full hover:text-primary";
   return (
     <span className="counter -mr-2 flex shrink-0 items-center">
       {copies > 0 && <>
-        <Button variant="ghost" size="icon" className={button} aria-label={`Quitar una copia de ${name}`} onClick={() => { if (!quickChange(card, -1)) onOpen(card); }}><Minus size={16} strokeWidth={1.75} /></Button>
+        <Button variant="ghost" size="icon" className={button} aria-label={`Quitar una copia de ${name}`} onClick={() => { if (!quickChange(card, -1, finish)) onOpen(card); }}><Minus size={16} strokeWidth={1.75} /></Button>
         <b className="copies min-w-5 text-center text-sm font-semibold" aria-label={`Tienes ${copies}`}>{num(copies)}</b>
       </>}
-      <Button variant="ghost" size="icon" className={button} aria-label={`Añadir una copia de ${name}`} onClick={() => quickChange(card, 1)}><Plus size={18} strokeWidth={1.75} /></Button>
+      <Button variant="ghost" size="icon" className={button} aria-label={`Añadir una copia de ${name}`} onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} /></Button>
     </span>
   );
 }
@@ -43,9 +44,9 @@ const Mark = ({ on, className }: { on: boolean; className?: string }) => (
   <span className={cn("mark grid size-8 shrink-0 place-items-center rounded-full border-2 transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-white/80 bg-black/60", className)} aria-hidden="true">{on && <Check size={18} strokeWidth={2.5} />}</span>
 );
 
-interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; old: string | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void }
+interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; old: string | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void; finish?: Finish }
 
-const Tile = memo(function Tile({ card, copies, price, change, old, onOpen, showSet, lit, mark }: ItemProps) {
+const Tile = memo(function Tile({ card, copies, price, change, old, onOpen, showSet, lit, mark, finish }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -62,13 +63,13 @@ const Tile = memo(function Tile({ card, copies, price, change, old, onOpen, show
           <Change v={change} old={old} className="block" />
           {showSet && <span className="block truncate text-xs text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}</span>}
         </span>
-        <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
+        <Counter card={card} copies={copies} name={name} onOpen={onOpen} finish={finish} />
       </div>
     </article>
   );
 });
 
-const Row = memo(function Row({ card, copies, price, change, old, onOpen, showSet, mark }: ItemProps) {
+const Row = memo(function Row({ card, copies, price, change, old, onOpen, showSet, mark, finish }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -81,28 +82,32 @@ const Row = memo(function Row({ card, copies, price, change, old, onOpen, showSe
         </span>
         <span className="flex w-18 shrink-0 flex-col items-end text-sm">{eur(price)}<Change v={change} old={old} /></span>
       </button>
-      <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
+      <Counter card={card} copies={copies} name={name} onOpen={onOpen} finish={finish} />
     </li>
   );
 });
 
-export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark }: {
+export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark, finish, view }: {
   cards: Card[]; copies: (id: string) => number; onOpen: (c: Card) => void; showSet?: boolean; priceOf?: (c: Card) => number | null; lit?: boolean;
   /** Con «mark», tocar una carta la marca como «tengo» o «no tengo» en vez de abrirla. */
   mark?: (c: Card) => void;
+  /** Precio, cambio y copias de este acabado. Sin él, normal o, si no existe, foil. */
+  finish?: Finish;
+  view?: ViewMode;
 }) {
   const { prefs, byCard, refs } = useStore();
   const [limit, setLimit] = useState(180);
-  const grid = prefs.view === "grid";
+  const grid = (view ?? prefs.view) === "grid";
+  const kind = (c: Card): Finish => finish ?? (c.eur !== null ? "nonfoil" : "foil");
   // Con «priceOf» el precio es el de todas mis copias; si no, el de una copia normal o, si no existe, foil.
-  const changeOf = (c: Card) => priceOf ? totalVariation(byCard.get(c.id) ?? [], refs) : variation(c, c.eur !== null ? "nonfoil" : "foil", refs.get(c.id));
+  const changeOf = (c: Card) => priceOf ? totalVariation(byCard.get(c.id) ?? [], refs) : variation(c, kind(c), refs.get(c.id));
   const oldOf = (c: Card) => {
-    if (!priceOf) return missingSince(c, c.eur !== null ? "nonfoil" : "foil");
+    if (!priceOf) return missingSince(c, kind(c));
     const dates = (byCard.get(c.id) ?? []).map((i) => missingSince(i.card, i.finish));
     return dates.length && dates.every(Boolean) ? dates[0] : null;
   };
   const Item = grid ? Tile : Row;
-  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} change={changeOf(c)} old={oldOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} />);
+  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : finish ? priceFor(c, finish) : c.eur ?? c.eur_min} change={changeOf(c)} old={oldOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} finish={finish} />);
   return (
     <>
       {grid ? <div className={CARD_GRID}>{list}</div> : <ul>{list}</ul>}

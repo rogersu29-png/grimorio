@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, SquareStack } from "lucide-react";
 import { DeckPicker } from "./DeckPanels";
 import { RadioGroup, Tabs } from "radix-ui";
@@ -16,20 +16,32 @@ import { Panel } from "./ui/panel";
 import { CardImage, followPointer } from "./CardList";
 import { Change } from "./Change";
 import { CopiesToggle, CopyLine, SingleCopy, eachCopy } from "./Copies";
-import { PriceHistory } from "./PriceHistory";
+import { MarketPrice } from "./MarketPrice";
 
 const TabItem = ({ value, children }: { value: string; children: React.ReactNode }) => (
   <Tabs.Trigger value={value} className="h-11 flex-1 border-b-2 border-transparent px-2 text-sm font-medium text-muted-foreground transition-colors -outline-offset-2 hover:text-foreground active:bg-muted data-[state=active]:border-primary data-[state=active]:text-foreground">{children}</Tabs.Trigger>
 );
 
-export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }) {
+/** Ficha de una carta. Desde ella se puede pasar a otra versión sin cerrarla. */
+export function CardPanel({ card, onClose, start, tab = "copias" }: { card: Card; onClose: () => void; start?: Finish; tab?: "copias" | "precio" | "texto" }) {
+  const { prefs, setMap } = useStore();
+  const [shown, setShown] = useState({ card, finish: start, tab: tab as string }), top = useRef<HTMLDivElement>(null);
+  const go = (next: Card, finish: Finish) => { setShown({ card: next, finish, tab: "precio" }); top.current?.scrollIntoView({ block: "start" }); };
+  return (
+    <Panel wide title={`${shown.card.collector_number} - ${displayName(shown.card, prefs.language)}`} description={setMap.get(shown.card.set_code)?.name ?? shown.card.set_code} onClose={onClose}>
+      <div ref={top}><CardSheet key={shown.card.id} card={shown.card} start={shown.finish} tab={shown.tab} onOpen={go} /></div>
+    </Panel>
+  );
+}
+
+function CardSheet({ card, start, tab, onOpen }: { card: Card; start?: Finish; tab: string; onOpen: (c: Card, f: Finish) => void }) {
   const { byCard, change, prefs, refs, setMap } = useStore();
   const mine = byCard.get(card.id) ?? [];
   const d = defaults(card, prefs.language);
   const [face, setFace] = useState<"front" | "back">("front");
   const [big, setBig] = useState(false);
   const [custom, setCustom] = useState(false);
-  const [finish, setFinish] = useState<Finish>(d.finish);
+  const [finish, setFinish] = useState<Finish>(start ?? d.finish);
   const [language, setLanguage] = useState(d.language);
   const [condition, setCondition] = useState("NM");
   const [oracle, setOracle] = useState<Oracle | null>(null);
@@ -42,10 +54,6 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
     return () => { live = false; };
   }, [card]);
 
-  const set = setMap.get(card.set_code);
-  const market = card.cardmarket_id
-    ? `https://www.cardmarket.com/es/Magic/Products?idProduct=${card.cardmarket_id}`
-    : `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(card.name)}`;
   const legal = oracle ? Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal") : [];
   const [spanish, setSpanish] = useState(prefs.language === "es");
   const translated = !!oracle?.text_es, rules = spanish && translated ? oracle.text_es : oracle?.oracle_text;
@@ -56,7 +64,6 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
   const inDecks = (decks ?? []).flatMap((k) => { const n = k.cards.reduce((a, r) => a + (cardKey(r.card) === cardKey(card) ? r.quantity : 0), 0); return n ? [{ id: k.id, name: k.name, n }] : []; });
 
   return (
-    <Panel wide title={`${card.collector_number} - ${displayName(card, prefs.language)}`} description={set?.name ?? card.set_code} onClose={onClose}>
       <div className={cn("grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-6 md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-x-8", big && "grid-cols-1")}>
         <div className="flex flex-col gap-2 md:row-span-3">
           <button type="button" className="foil glow rounded-[4.75%/3.4%] md:cursor-default" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={big ? "Reducir la imagen" : "Ampliar la imagen"} onClick={() => setBig(!big)}>
@@ -95,9 +102,9 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
           )}
         </div>
 
-        <Tabs.Root defaultValue="copias" className="col-span-full min-w-0 md:col-span-1 md:col-start-2">
+        <Tabs.Root defaultValue={tab} className="col-span-full min-w-0 md:col-span-1 md:col-start-2">
           <Tabs.List className="mb-2 flex border-b" aria-label="Detalles de la carta">
-            <TabItem value="copias">Mis copias{copies > 0 && ` (${num(copies)})`}</TabItem><TabItem value="precio">Evolución</TabItem><TabItem value="texto">Texto</TabItem>
+            <TabItem value="copias">Mis copias{copies > 0 && ` (${num(copies)})`}</TabItem><TabItem value="precio">Precio</TabItem><TabItem value="texto">Texto</TabItem>
           </Tabs.List>
           <div className="min-h-40">
             <Tabs.Content value="copias">
@@ -107,7 +114,7 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
               </>}
               {inDecks.length > 0 && <p className="in-decks border-t pt-4 text-sm text-muted-foreground">En tus mazos: {inDecks.map((k, i) => <span key={k.id}>{i > 0 && ", "}<a className="text-foreground underline underline-offset-4 hover:no-underline" href={`#/mazos/${k.id}`}>{k.name}</a> ({k.n})</span>)}</p>}
             </Tabs.Content>
-            <Tabs.Content value="precio" className="py-4"><PriceHistory card={card} finish={finish} history={history} market={market} /></Tabs.Content>
+            <Tabs.Content value="precio" className="py-4"><MarketPrice card={card} finish={finish} history={history} onOpen={onOpen} /></Tabs.Content>
             <Tabs.Content value="texto" className="flex flex-col gap-4 py-2 text-sm">
               {rules && <div className="rules flex flex-col gap-3">
                 {spanish && !translated && <p className="text-muted-foreground">No está disponible el texto oficial completo en español. Se muestra el original en inglés.</p>}
@@ -123,6 +130,5 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
           </div>
         </Tabs.Root>
       </div>
-    </Panel>
   );
 }

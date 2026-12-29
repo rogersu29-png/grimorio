@@ -15,6 +15,8 @@ export interface UiPrefs {
   baseOnly: boolean;
   /** Las repetidas, juntas o una fila por copia. */
   copies: "group" | "single";
+  /** Cómo se ven los resultados de Mercado. */
+  marketView: ViewMode;
   /** Cómo se ven los mazos. */
   deckView: "visual" | "list";
   /** Cómo se ve la lista de mazos. */
@@ -26,7 +28,7 @@ export interface UiPrefs {
 }
 
 const KEY = "grimorio_ui_prefs_v2";
-const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", deckView: "visual", decksView: "visual", basics: true, effects: true };
+const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", marketView: "list", deckView: "visual", decksView: "visual", basics: true, effects: true };
 
 export function loadUiPrefs(): UiPrefs {
   try {

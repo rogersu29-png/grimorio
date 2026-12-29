@@ -44,7 +44,7 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
       <div className="flex flex-col gap-6">
         <Title />
         <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Abre una expansión y pulsa + en cada carta que tengas. También puedes buscarlas por su nombre.">
-          <Button asChild><a href="#/expansiones">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/buscar">Buscar una carta</a></Button>
+          <Button asChild><a href="#/expansiones">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/mercado">Buscar una carta</a></Button>
         </Empty>
         <section><h2 className="mb-2">Últimas expansiones</h2><div className="-mx-2 grid grid-cols-1 md:grid-cols-2 md:gap-x-4">{latest.map((s) => <SetRow key={s.code} set={s} />)}</div></section>
       </div>
