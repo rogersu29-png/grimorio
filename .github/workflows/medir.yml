@@ -1,0 +1,28 @@
+name: Medir el escáner (temporal)
+on:
+  push:
+    branches: [importar-historial]
+permissions:
+  contents: write
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy opencv-python-headless onnxruntime rapidocr-onnxruntime
+      - run: python prueba.py > registro_completo.txt 2>&1 || true
+      - name: Dejar el resultado en la rama temporal
+        if: always()
+        run: |
+          mkdir -p salida && tail -c 60000 registro_completo.txt > salida/registro_completo.txt && cd salida
+          git init -q -b datos-temporales
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Medición del escáner (temporal)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos-temporales

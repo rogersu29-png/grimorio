@@ -1,0 +1,114 @@
+"""Descarga modelos, índice y cartas, simula fotos y guarda los datos en bruto para analizarlos después."""
+import urllib.request, shutil, traceback
+from medir import *
+import onnxruntime as ort
+from rapidocr_onnxruntime import RapidOCR
+N = json.load(open("tamano.json")); OUT = "salida"; os.makedirs(OUT, exist_ok=True); os.makedirs("img", exist_ok=True)
+LOG = open(f"{OUT}/registro.txt", "w")
+def di(*a): print(*a, flush=True); print(*a, file=LOG, flush=True)
+def get(url, path=None, tries=4):
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=180) as r:
+                if path is None: return r.read()
+                with open(path + ".t", "wb") as f: shutil.copyfileobj(r, f)
+                os.replace(path + ".t", path); return path
+        except Exception:
+            if k == tries - 1: raise
+            time.sleep(2 * (k + 1))
+HF = "https://huggingface.co"
+def arbol(repo): return [(x["path"], x.get("size")) for x in json.loads(get(f"{HF}/api/models/{repo}/tree/main?recursive=true")) if x["type"] == "file"]
+def baja(repo, p):
+    q = os.path.basename(p)
+    if not os.path.exists(q): get(f"{HF}/{repo}/resolve/main/{p}", q)
+    return q
+ID, POSE, GAL = "dhvazquez/mtg_card_identification_embeddings", "dhvazquez/mtg_card_pose_estimation", "maxhille/mtg-gallery-creator"
+fi, fp, fg = arbol(ID), arbol(POSE), arbol(GAL); di("ID", fi); di("POSE", fp); di("GAL", fg)
+pick = lambda l, *w: next(p for p, _ in l if all(x in p for x in w))
+m32, m8 = baja(ID, pick(fi, "fp32", ".onnx")), baja(ID, pick(fi, "int8", ".onnx")); pose16 = baja(POSE, pick(fp, "r4b_fp16.onnx"))
+gb, gi = baja(GAL, pick(fg, "gallery_f16.bin")), baja(GAL, pick(fg, "gallery_ids.json"))
+SO = ort.SessionOptions(); SO.intra_op_num_threads = 4
+def ses(f):
+    s = ort.InferenceSession(f, SO, providers=["CPUExecutionProvider"]); di(f, [(i.name, i.shape, i.type) for i in s.get_inputs()], [(o.name, o.shape, o.type) for o in s.get_outputs()]); return s
+E, E8 = ses(m32), ses(m8)
+try: P = ses(pose16)
+except Exception as e: di("pose fp16 no carga:", str(e)[:300]); P = None
+MEAN, STD = np.array([.485, .456, .406], np.float32), np.array([.229, .224, .225], np.float32)
+def emb(bgrs, s=None):
+    s = s or E; i = s.get_inputs()[0]; v = []
+    for b in bgrs:
+        x = ((cv2.cvtColor(cv2.resize(b, (320, 448), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]; v.append(s.run(None, {i.name: x})[0][0])
+    v = np.asarray(v, np.float32); return v / np.linalg.norm(v, axis=1, keepdims=True)
+def esquinas(img):
+    H, W = img.shape[:2]; x = (cv2.cvtColor(cv2.resize(img, (640, 640), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255).transpose(2, 0, 1)[None]; feed = {}
+    for i in P.get_inputs(): feed[i.name] = x.astype(np.float16 if "16" in i.type else np.float32) if len(i.shape) == 4 else np.array([[640, 640]], np.int64 if "int64" in i.type else np.float32)
+    o = [np.asarray(a, np.float32) for a in P.run(None, feed)]; kp = next(a for a in o if a.size % 8 == 0 and (a.shape[-1] == 8 or a.shape[-2:] == (4, 2))).reshape(-1, 4, 2); sc = next(a for a in o if a.size in (len(kp), 2 * len(kp)) and a.shape[-1] != 4).reshape(len(kp), -1).max(1)
+    j = int(sc.argmax()); q = kp[j].copy(); q *= [W, H] if np.abs(q).max() <= 2 else [W / 640, H / 640]; return q, float(sc[j]), kp, sc
+
+# ---------- Catálogo ----------
+t = time.time(); b = next(x for x in json.loads(get("https://api.scryfall.com/bulk-data"))["data"] if x["type"] == "default_cards"); get(b["download_uri"], "cartas.json"); di("catálogo", b["updated_at"], round(time.time() - t), "s")
+CAT = {}
+for c in json.load(open("cartas.json")):
+    f = (c.get("card_faces") or [{}])[0]; u = c.get("image_uris") or f.get("image_uris")
+    if not u or "paper" not in c["games"]: continue
+    CAT[c["id"]] = dict(o=c.get("oracle_id") or f.get("oracle_id"), a=c.get("illustration_id") or f.get("illustration_id"), n=c["name"], s=c["set"], c=c["collector_number"], d=c["released_at"], l=c["lang"], st=c["image_status"], png=u["png"], normal=u["normal"], fr=c.get("frame"), ly=c["layout"], b=c.get("border_color"), fa=c.get("full_art"), r=c["rarity"][0].upper())
+os.remove("cartas.json"); ids = json.load(open(gi)); G = np.fromfile(gb, np.float16).reshape(-1, 256).astype(np.float32); di("índice", G.shape, "en papel", sum(i in CAT for i in ids), "de", len(CAT))
+k = [n for n, i in enumerate(ids) if i in CAT]; ids = [ids[n] for n in k]; G = G[k]; have = set(ids); fechas = sorted(CAT[i]["d"] for i in ids); di("última carta del índice", fechas[-1], "percentil 99,9", fechas[int(len(fechas) * .999)])
+hoy = time.strftime("%Y-%m-%d"); nuevas = [i for i, c in CAT.items() if i not in have and c["st"] in ("highres_scan", "lowres") and c["d"] <= hoy]; di("publicadas y fuera del índice", len(nuevas), collections.Counter(CAT[i]["s"] for i in nuevas).most_common(12))
+
+# ---------- Muestra ----------
+buenas = [i for i in ids if CAT[i]["st"] == "highres_scan"]; viejas = [i for i in buenas if CAT[i]["d"] < "2014-07-18"]; modernas = [i for i in buenas if CAT[i]["d"] >= "2014-07-18"]
+Q = [("antigua", i, None) for i in random.sample(viejas, N["viejas"])] + [("moderna", i, None) for i in random.sample(modernas, N["modernas"])]
+hn = [i for i in nuevas if CAT[i]["st"] == "highres_scan"] or nuevas; Q += [("nueva", i, None) for i in random.sample(hn, min(N["nuevas"], len(hn)))]
+porset = {(c["s"], c["c"]): i for i, c in CAT.items() if i in have}
+for s in N["es"]:
+    try:
+        r = json.loads(get(f"https://api.scryfall.com/cards/search?q=lang%3Aes+set%3A{s}&unique=prints")); time.sleep(.2)
+        l = [c for c in r["data"] if c.get("image_uris") and c["image_status"] == "highres_scan" and (c["set"], c["collector_number"]) in porset]
+        Q += [("español", porset[c["set"], c["collector_number"]], c["image_uris"]["png"]) for c in random.sample(l, min(len(l), N["por_set_es"]))]
+    except Exception as e: di("es", s, e)
+di("muestra", collections.Counter(q[0] for q in Q))
+def trae(url):
+    p = "img/" + re.sub(r"\W", "_", url.split("scryfall.io/")[1].split("?")[0])
+    if not os.path.exists(p): get(url, p)
+    return p
+with cf.ThreadPoolExecutor(6) as ex:
+    rutas = list(ex.map(lambda q: trae(q[2] or CAT[q[1]]["png"]), Q)); nq = [q[1] for q in Q if q[0] == "nueva"]; ref = dict(zip(nq, ex.map(lambda i: trae(CAT[i]["normal"]), nq)))
+# ¿Se reproduce el índice con las mismas imágenes?
+chk = [n for n, q in enumerate(Q) if q[0] in ("antigua", "moderna")][:20]; pos = {i: n for n, i in enumerate(ids)}; di("parecido con el índice al rehacerlo", np.round([float(emb([cv2.imread(rutas[n])])[0] @ G[pos[Q[n][1]]]) for n in chk], 3).tolist())
+if ref: G = np.vstack([G, emb([cv2.imread(p) for p in ref.values()])]); ids += list(ref)  # así se añadiría una colección nueva
+arte = {}; art = np.array([arte.setdefault(CAT[i]["a"] or i, len(arte)) for i in ids]); G8 = np.round(G * 127 / np.abs(G).max(1, keepdims=True)).astype(np.float32); G8 /= np.linalg.norm(G8, axis=1, keepdims=True)
+mismas = collections.defaultdict(list)
+for i in ids: mismas[CAT[i]["a"] or i].append(i)
+REC = RapidOCR().text_recognizer
+def linea(card):
+    y0, y1, x0, x1 = int(.925 * CH), int(.99 * CH), int(.035 * CW), int(.40 * CW); k = cv2.resize(card[y0:y1, x0:x1], None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC); h = k.shape[0]
+    return [[t, round(float(s), 3)] for t, s in REC([k[:int(.5 * h)], k[int(.45 * h):]])[0]]
+
+# ---------- Medición ----------
+def busca(v, M):
+    s = M @ v; j = int(s.argmax()); o = int(np.where(art != art[j], s, -1).argmax()); return [ids[j], round(float(s[j]), 4), ids[o], round(float(s[o]), 4)]
+R, T = [], collections.defaultdict(list)
+for n, ((grupo, i, _), ruta) in enumerate(zip(Q, rutas)):
+    card = cv2.imread(ruta)
+    if card is None: di("sin imagen", ruta); continue
+    card = cv2.resize(card, (CW, CH), interpolation=cv2.INTER_CUBIC)
+    for nivel in NIVEL:
+        vuelta = 180 if n % 10 == 9 else 0; f, q = foto(card, nivel, vuelta); r = dict(g=grupo, id=i, nivel=nivel, vuelta=vuelta)
+        jit = (q + np.random.normal(0, .008 * np.linalg.norm(q[1] - q[0]), (4, 2))).astype(np.float32); c = enderezar(f, jit, 320, 448)
+        a = time.time(); v = emb([c])[0]; T["identificar"].append(time.time() - a); a = time.time(); r["corte"] = busca(v, G); T["buscar"].append(time.time() - a)
+        a = time.time(); v8 = emb([c], E8)[0]; T["identificar int8"].append(time.time() - a); r["int8"] = busca(v8, G8); q0 = jit
+        if P is not None:
+            try:
+                a = time.time(); q1, sc, kp, ss = esquinas(f); T["esquinas"].append(time.time() - a); r["err"] = round(float(np.linalg.norm(q1 - q, axis=1).mean() / np.linalg.norm(q[1] - q[0])), 4); r["sc"] = round(sc, 3)
+                if n < 2: di(nivel, "esquinas", q1.round().tolist(), "reales", q.round().tolist(), "crudo", kp.round(3).tolist(), ss.round(3).tolist())
+                r["pose"] = busca(emb([enderezar(f, q1, 320, 448)])[0], G); q0 = q1
+            except Exception:
+                if n < 2: di(traceback.format_exc()[-900:])
+        r["ocr"] = linea(enderezar(f, q0)); r["ocr_corte"] = linea(enderezar(f, jit)); R.append(r)
+    if n % 50 == 0: di(n, "de", len(Q))
+limpio = [dict(id=q[1], g=q[0], t=linea(cv2.resize(cv2.imread(p), (CW, CH), interpolation=cv2.INTER_CUBIC))) for p, q in zip(rutas, Q)]
+usadas = {x for r in R for k in ("corte", "int8", "pose") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
+json.dump(dict(filas=R, limpio=limpio, cat={i: {k: CAT[i][k] for k in ("o", "a", "n", "s", "c", "d", "fr", "ly", "b", "fa", "r")} for i in usadas}, tiempos={k: [round(float(np.median(v)) * 1000, 1), len(v)] for k, v in T.items()}, indice=len(ids), artes=len(arte)), open(f"{OUT}/datos.json", "w"), ensure_ascii=False)
+for f in (m8, pose16): shutil.copy(f, OUT)
+di("tiempos ms", {k: round(float(np.median(v)) * 1000, 1) for k, v in T.items()}); di("FIN")
