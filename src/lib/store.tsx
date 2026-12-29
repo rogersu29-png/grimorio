@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, isNetwork, isRefusal, once, Unsure, fetchCardItems, fetchItems, fetchPriceRefs, fetchSets, fetchSync, fetchValuation, type Card, type DayValue, type Finish, type Item, type MtgSet, type PriceRef, type SyncState } from "./api";
 import { copiesOf, defaults, displayName, itemValue, plural, progressBySet, type SetProgress } from "./cards";
-import { dropEntry, dropRefused, holdEntry, holdRefused, isNew, openEntries, openRefused, tooLate, withPending, type Entry, type Op, type Refused } from "./outbox";
+import { dropEntry, dropRefused, holdEntry, holdRefused, isNew, lane, nextTry, openEntries, openRefused, TELL, tooLate, withPending, type Entry, type Op, type Refused } from "./outbox";
 import { forgetOthers, readSaved, save } from "./saved";
 import { madridToday, type Point } from "./value";
 import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
@@ -41,10 +41,12 @@ interface Store {
   stuck: boolean;
   /** Cartas con copias esperando a guardarse. */
   waiting: ReadonlySet<string>;
-  flush: () => Promise<boolean>;
+  flush: (now?: boolean) => Promise<boolean>;
   /** Hay un envío sin respuesta: lo que se lea ahora podría incluirlo ya. */
   unsure: () => boolean;
   dismiss: (key: string) => void;
+  /** Quita un cambio con el que el servidor falla una y otra vez. */
+  forget: (key: string) => void;
   /** Apunta un cambio y lo envía en cuanto se pueda. Se ve al momento. Devuelve false si el servidor lo rechaza. */
   push: (op: Op, p: Entry["p"], card: Card) => Promise<boolean>;
   /** Los mazos se releen aparte: aquí dicen cómo, cuando se ha guardado un cambio suyo. */
@@ -71,6 +73,8 @@ const SLOW = "lento";
 const RETRY_MS = 15_000;
 /** Veces que se insiste cuando el servidor falla por dentro, antes de darlo por rechazado. */
 const GIVE_UP = 5;
+/** Cartas o mazos distintos con los que tiene que fallar el servidor para dar por hecho que falla con todo. */
+const DOWN = 3;
 const full = () => toast.error("No queda sitio en el dispositivo para guardar el cambio. No cierres la app hasta que se envíe.", { id: "lleno", duration: 10_000 });
 
 export function StoreProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
@@ -97,9 +101,14 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     saveUiPrefs(prefs);
   }, [prefs]);
 
-  /** Envía lo pendiente en orden. Devuelve si no queda nada. */
-  const flush = useCallback((): Promise<boolean> => {
-    if (sending.current) return sending.current;
+  const flushRef = useRef<(now?: boolean) => Promise<boolean>>(() => Promise.resolve(true));
+  /**
+   * Envía lo pendiente. Los cambios de una misma carta o mazo van en orden; si el servidor falla con una, las demás siguen.
+   * Devuelve si no queda nada, o solo cambios con los que el servidor falla. now: probar también los que esperan su hora.
+   */
+  const flush = useCallback((now = false): Promise<boolean> => {
+    // Si ya se está enviando y ahora se pide probarlo todo, se hace otra pasada al acabar.
+    if (sending.current) return now ? sending.current.then(() => flushRef.current(true)) : sending.current;
     clearTimeout(again.current);
     if (!queue.current.length) return Promise.resolve(true);
     const leave = (e: Entry, ok: boolean, commit?: () => void) => {
@@ -112,11 +121,16 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       waiters.current.delete(e.key);
     };
     let sent = 0;
+    const skip = new Set<string>();
+    let broken = 0;
     // Si tarda, se dice que falta por guardar.
     const slow = setTimeout(() => setStuck(true), 4000);
     const run = async () => {
-      while (queue.current.length) {
-        const e = queue.current[0], late = e.off || e.tries > 0 || Date.now() - Date.parse(e.at) > 5000;
+      for (;;) {
+        const e = queue.current.find((x) => !skip.has(lane(x)));
+        if (!e) break;
+        if (!now && e.after && e.after > new Date().toISOString()) { skip.add(lane(e)); continue; }
+        const late = e.off || e.tries > 0 || Date.now() - Date.parse(e.at) > 5000;
         try {
           if (tooLate(e)) throw Object.assign(new Error("Se envió hace más de 25 días y no se sabe si llegó. Mira cuántas tienes."), { status: 410 });
           await once(e.op, e.p, e.key, userId);
@@ -130,9 +144,19 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
             leave(e, false);
             continue;
           }
+          const only = err instanceof Unsure && err.status === 500;
           // Sin red ni siquiera ha salido de aquí: no cuenta como intento.
-          if (navigator.onLine) { const next = { ...e, tries, sent: e.sent ?? new Date().toISOString() }; if (!holdEntry(userId, next)) full(); queue.current = queue.current.map((x) => (x.key === e.key ? next : x)); setPending(queue.current); }
-          return false;
+          if (navigator.onLine) {
+            const next: Entry = { ...e, tries, sent: err instanceof Unsure && err.undone ? undefined : e.sent ?? new Date().toISOString(), why: only ? err.message : undefined, after: only ? nextTry(tries) : undefined };
+            if (!holdEntry(userId, next)) full();
+            queue.current = queue.current.map((x) => (x.key === e.key ? next : x));
+            setPending(queue.current);
+            if (only && tries === TELL) toast.error(`${displayName(e.card, loadUiPrefs().language)}: el servidor falla al guardar este cambio. Sigue apuntado y los demás se guardan con normalidad. Está en Ajustes.`, { duration: 8000 });
+          }
+          // Si falla con varias cartas distintas, no es cosa de una: se espera.
+          if (!only || ++broken >= DOWN) return false;
+          skip.add(lane(e));
+          continue;
         }
         changes.current++;
         if (late) sent++;
@@ -147,21 +171,23 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           leave(e, true, fresh ? () => setItems((old) => [...old.filter((i) => i.card_id !== e.card.id), ...fresh]) : fold);
         }
       }
-      return true;
+      return queue.current.every((x) => x.why);
     };
     sending.current = run().then((done) => {
+      const left = queue.current.length > 0;
       sending.current = null;
       clearTimeout(slow);
-      setStuck(!done);
+      setStuck(left);
       // Apuntado queda: quien esperaba ya puede seguir.
-      if (!done) { for (const ok of waiters.current.values()) ok(true); waiters.current.clear(); }
+      if (left) { for (const ok of waiters.current.values()) ok(true); waiters.current.clear(); }
       if (done && sent) toast(`${plural(sent, "cambio guardado", "cambios guardados")}.`);
       const later = () => { if (document.visibilityState === "visible" && navigator.onLine) void flush(); else again.current = window.setTimeout(later, RETRY_MS); };
-      if (!done) again.current = window.setTimeout(later, RETRY_MS);
+      if (left) again.current = window.setTimeout(later, done ? Math.max(RETRY_MS, Math.min(...queue.current.map((x) => Date.parse(x.after ?? "") || 0)) - Date.now()) : RETRY_MS);
       return done;
     });
     return sending.current;
   }, [userId]);
+  flushRef.current = flush;
 
   const push = useCallback((op: Op, p: Entry["p"], card: Card) => {
     const e: Entry = { key: crypto.randomUUID(), n: (queue.current.at(-1)?.n ?? 0) + 1, at: new Date().toISOString(), op, p, card, tries: 0, off: !navigator.onLine };
@@ -176,7 +202,10 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   }, [flush, userId]);
   const dismiss = useCallback((key: string) => { dropRefused(userId, key); setRefused((l) => l.filter((x) => x.key !== key)); }, [userId]);
 
-  const unsure = useCallback(() => queue.current.some((e) => e.tries > 0 && e.tries < GIVE_UP), []);
+  /** Quita un cambio con el que falla el servidor. Solo a petición del usuario. */
+  const forget = useCallback((key: string) => { queue.current = queue.current.filter((x) => x.key !== key); dropEntry(userId, key); setPending(queue.current); setStuck(queue.current.length > 0); waiters.current.delete(key); }, [userId]);
+
+  const unsure = useCallback(() => queue.current.some((e) => e.tries > 0 && !!e.sent && e.tries < (e.why ? 2 : GIVE_UP)), []);
   const reload = useCallback(async (): Promise<void> => {
     clearTimeout(retry.current);
     // Primero se envía lo pendiente: así lo que se lee ya lo incluye.
@@ -222,12 +251,14 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       setFreshness((f) => ({ ...f, at: b.at < i.at ? b.at : i.at }));
       setLoading(false);
     });
+    // Al abrir se prueba también lo que esperaba su hora.
+    void flush(true);
     void reload();
-    const back = () => void reload(), gone = () => setStuck(queue.current.length > 0);
+    const back = () => { void flush(true); void reload(); }, gone = () => setStuck(queue.current.length > 0);
     window.addEventListener("online", back);
     window.addEventListener("offline", gone);
     return () => { live = false; clearTimeout(retry.current); clearTimeout(again.current); window.removeEventListener("online", back); window.removeEventListener("offline", gone); };
-  }, [reload, userId]);
+  }, [reload, flush, userId]);
   // Se guarda al rato de dejar de cambiar, no en cada pulsación.
   useEffect(() => { if (!read.current) return; const t = setTimeout(() => void save(userId, "base", { sets, refs: [...refs.values()], days, sync } satisfies Base), 1500); return () => clearTimeout(t); }, [userId, sets, refs, days, sync, stamp]);
   useEffect(() => { if (!read.current) return; const t = setTimeout(() => void save(userId, "cartas", base), 1500); return () => clearTimeout(t); }, [userId, base, stamp]);
@@ -238,12 +269,13 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     const onShow = () => {
       if (document.visibilityState === "visible" && Date.now() - last > 30_000) {
         last = Date.now();
+        void flush(true);
         void reload();
       }
     };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
-  }, [reload]);
+  }, [reload, flush]);
 
   const refreshRefs = useCallback(async () => {
     const p = await fetchPriceRefs().catch(() => null);
@@ -305,8 +337,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   const setMap = useMemo(() => new Map(sets.map((s) => [s.code, s])), [sets]);
 
   const value = useMemo<Store>(
-    () => ({ userId, loading, error, freshness, stamp, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, apply, pending, refused, stuck, waiting, flush, unsure, dismiss, push, onDeckSaved, changeLine, refreshRefs, change, quickChange }),
-    [userId, loading, error, freshness, stamp, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, apply, pending, refused, stuck, waiting, flush, unsure, dismiss, push, changeLine, refreshRefs, change, quickChange]
+    () => ({ userId, loading, error, freshness, stamp, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, apply, pending, refused, stuck, waiting, flush, unsure, dismiss, forget, push, onDeckSaved, changeLine, refreshRefs, change, quickChange }),
+    [userId, loading, error, freshness, stamp, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, apply, pending, refused, stuck, waiting, flush, unsure, dismiss, forget, push, changeLine, refreshRefs, change, quickChange]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

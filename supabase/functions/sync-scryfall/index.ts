@@ -78,6 +78,8 @@ function mapCard(c: any) {
     oracle_text: c.oracle_text ?? (f.length ? f.map((x: any) => x.oracle_text ?? "").join("\n//\n") : null),
     color_identity: c.color_identity ?? [],
     keywords: c.keywords ?? [],
+    power: c.power ?? f[0]?.power ?? null,
+    toughness: c.toughness ?? f[0]?.toughness ?? null,
     legalities: c.legalities ?? {},
     edhrec_rank: c.edhrec_rank ?? null,
   };

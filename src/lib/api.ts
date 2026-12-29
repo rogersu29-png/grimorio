@@ -109,7 +109,10 @@ export function errorText(e: unknown): string {
 /** El servidor ha entendido el cambio y dice que no. Repetirlo no serviría de nada. */
 export const isRefusal = (e: unknown) => { const s = (e as { status?: number } | null)?.status ?? 0; return s >= 400 && s < 500 && ![401, 408, 429].includes(s); };
 /** Se ha enviado un cambio y no se sabe si llegó a guardarse. */
-export class Unsure extends Error {}
+export class Unsure extends Error {
+  /** status: lo último que contestó el servidor, 0 si nada. undone: la propia base de datos dice que ha fallado, así que seguro que no se guardó. */
+  constructor(message: string, readonly status = 0, readonly undone = false) { super(message); }
+}
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
  * Un cambio que no se puede aplicar dos veces. Si no llega la respuesta, se repite con la misma clave y la base de datos sabe que es el mismo.
@@ -117,6 +120,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function once(op: string, p: Record<string, unknown>, key: string = crypto.randomUUID(), user = storedUser()?.id): Promise<string | null> {
   if (!navigator.onLine) throw new Error("Sin conexión");
+  let last = { status: 0, undone: false };
   for (const wait of [800, 2500, 0]) {
     if (!user || storedUser()?.id !== user) throw new Unsure("La sesión se ha cerrado. El cambio espera a que vuelvas a entrar.");
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
@@ -125,9 +129,12 @@ export async function once(op: string, p: Record<string, unknown>, key: string =
     if (!error) return data as string | null;
     // Solo se para si el servidor dice que no. Con la sesión renovándose (401), saturado (408, 429) o averiado (5xx), se repite.
     if (isRefusal({ status })) throw Object.assign(new Error(error.message), { status, code: error.code });
+    // Con código de error de la base de datos, todo lo de esta clave se ha deshecho. Sin él, puede haber fallado algo por el camino.
+    last = { status, undone: status === 500 && /^[0-9A-Z]{5}$/.test(error.code ?? "") };
     if (wait) await pause(wait);
   }
-  throw new Unsure("El servidor no contesta. En cuanto vuelva, comprobaré si el cambio se guardó.");
+  if (last.status === 500) throw new Unsure(last.undone ? "El servidor falla con este cambio y no se ha guardado." : "El servidor falla con este cambio. En cuanto conteste, comprobaré si se guardó.", 500, last.undone);
+  throw new Unsure("El servidor no contesta. En cuanto vuelva, comprobaré si el cambio se guardó.", last.status);
 }
 
 // La API devuelve como mucho 1.000 filas por petición.
