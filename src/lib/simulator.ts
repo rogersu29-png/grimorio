@@ -43,14 +43,24 @@ export function shuffle<T>(cards: readonly T[], rnd: (n: number) => number = pic
   return out;
 }
 
-/** Una prueba en marcha. Cada número es una copia del mazo, así dos copias iguales no se confunden. */
+export type Zone = "hand" | "table" | "grave" | "exile" | "command";
+/** Una prueba en marcha. Cada número es una copia del mazo, así dos copias iguales no se confunden. Los comandantes van detrás de las del mazo. */
 export interface Game {
   size: number;
+  chiefs: number;
   hand: number[];
+  table: number[];
+  grave: number[];
+  exile: number[];
+  command: number[];
   /** De arriba abajo. */
   library: number[];
-  /** Cuántas de las últimas de la biblioteca dejó el usuario al fondo: esas sí se sabe dónde están. */
+  /** Cuántas de las primeras y de las últimas de la biblioteca ha colocado el usuario: esas sí se sabe dónde están. */
+  raised: number;
   sunk: number;
+  tapped: number[];
+  /** Cartas de dos caras que enseñan la de detrás. */
+  turned: number[];
   mulligans: number;
   /** 0 mientras se elige la mano. */
   turn: number;
@@ -59,31 +69,69 @@ export interface Game {
   back: Game | null;
 }
 
-export function deal(size: number, mulligans = 0): Game {
+export function deal(size: number, chiefs = 0, mulligans = 0): Game {
   const all = shuffle(Array.from({ length: size }, (_, i) => i));
-  return { size, hand: all.slice(0, HAND), library: all.slice(HAND), sunk: 0, mulligans, turn: 0, fresh: [], back: null };
+  return { size, chiefs, hand: all.slice(0, HAND), library: all.slice(HAND), table: [], grave: [], exile: [], command: Array.from({ length: chiefs }, (_, i) => size + i), raised: 0, sunk: 0, tapped: [], turned: [], mulligans, turn: 0, fresh: [], back: null };
 }
 /** Siempre se vuelven a robar siete; lo que va al fondo se elige al quedarse con la mano. */
-export const mulligan = (g: Game) => deal(g.size, g.mulligans + 1);
+export const mulligan = (g: Game) => deal(g.size, g.chiefs, g.mulligans + 1);
 /** Se puede cambiar de mano mientras quede al menos una carta con la que quedarse. */
 export const canMulligan = (g: Game, s: Setup) => g.turn === 0 && toBottom(g.mulligans + 1, s.players) < g.hand.length;
 
+/** Quita la de arriba y ajusta lo que se sabe de la biblioteca. */
+function pop(g: Game): [number, Game] {
+  const [top, ...library] = g.library, raised = Math.max(0, g.raised - 1);
+  return [top, { ...g, library, raised, sunk: Math.min(g.sunk, library.length - raised) }];
+}
 export function draw(g: Game): Game {
   if (!g.library.length) return g;
-  const [top, ...library] = g.library;
-  return { ...g, hand: [...g.hand, top], library, sunk: Math.min(g.sunk, library.length), fresh: [top], back: g };
+  const [top, rest] = pop(g);
+  return { ...rest, hand: [...g.hand, top], fresh: [top], back: g };
+}
+/** La de arriba, al cementerio. */
+export function mill(g: Game): Game {
+  if (!g.library.length) return g;
+  const [top, rest] = pop(g);
+  return { ...rest, grave: [...g.grave, top], fresh: [], back: g };
 }
 /** Se queda con la mano, deja «sink» al fondo en ese orden y empieza el primer turno. */
 export function keep(g: Game, sink: number[], s: Setup): Game {
   const start: Game = { ...g, hand: g.hand.filter((c) => !sink.includes(c)), library: [...g.library, ...sink], sunk: sink.length, turn: 1, fresh: [], back: null };
   return drawsFirstTurn(s) ? { ...draw(start), back: null } : start;
 }
+/** Endereza todo y roba. */
 export function nextTurn(g: Game): Game {
   const d = draw(g);
-  return { ...d, turn: g.turn + 1, fresh: d === g ? [] : d.fresh, back: g };
+  return { ...d, turn: g.turn + 1, tapped: [], fresh: d === g ? [] : d.fresh, back: g };
 }
-/** Cartas de arriba cuyo orden no se conoce. Si solo quedan las del fondo, esas. */
-export const unknownTop = (g: Game) => (g.library.length > g.sunk ? g.library.slice(0, g.library.length - g.sunk) : g.library.slice(0, 1));
+
+const without = (l: number[], id: number) => (l.includes(id) ? l.filter((x) => x !== id) : l);
+/** Saca una carta de donde esté. Al cambiar de zona se endereza y vuelve a su cara de delante. */
+function lift(g: Game, id: number): Game {
+  const at = g.library.indexOf(id);
+  return { ...g, hand: without(g.hand, id), table: without(g.table, id), grave: without(g.grave, id), exile: without(g.exile, id), command: without(g.command, id), library: without(g.library, id),
+    raised: at >= 0 && at < g.raised ? g.raised - 1 : g.raised, sunk: at >= 0 && at >= g.library.length - g.sunk ? g.sunk - 1 : g.sunk, tapped: without(g.tapped, id), turned: without(g.turned, id), fresh: [], back: g };
+}
+export const mix = (g: Game): Game => ({ ...g, library: shuffle(g.library), raised: 0, sunk: 0, fresh: [], back: g });
+/** Mueve una carta. Si sale de la biblioteca es que se ha buscado, así que después se baraja. */
+export function move(g: Game, id: number, to: Zone): Game {
+  const searched = g.library.includes(id), l = lift(g, id), next = { ...l, [to]: [...l[to], id] };
+  return searched ? { ...mix(next), back: g } : next;
+}
+export function toLibrary(g: Game, id: number, where: "top" | "bottom" | "mixed"): Game {
+  const l = lift(g, id);
+  if (where === "top") return { ...l, library: [id, ...l.library], raised: l.raised + 1 };
+  const down = { ...l, library: [...l.library, id], sunk: l.sunk + 1 };
+  return where === "bottom" ? down : { ...mix(down), back: g };
+}
+export const toggleTap = (g: Game, id: number): Game => ({ ...g, tapped: g.tapped.includes(id) ? without(g.tapped, id) : [...g.tapped, id], fresh: [], back: g });
+export const turnOver = (g: Game, id: number): Game => ({ ...g, turned: g.turned.includes(id) ? without(g.turned, id) : [...g.turned, id], fresh: [], back: g });
+
+/** Entre qué cartas está la próxima. Si el usuario la dejó arriba, o solo quedan las del fondo, se sabe cuál es. */
+export function nextAmong(g: Game): number[] {
+  if (g.raised > 0 || g.library.length <= g.sunk) return g.library.slice(0, 1);
+  return g.library.slice(0, g.library.length - g.sunk);
+}
 
 const ALL = ["W", "U", "B", "R", "G"];
 /** Qué colores da una tierra, según su texto en inglés. Las que buscan otra tierra o dependen del rival no dan ninguno por sí solas. */
