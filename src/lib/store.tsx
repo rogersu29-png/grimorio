@@ -131,7 +131,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
             continue;
           }
           // Sin red ni siquiera ha salido de aquí: no cuenta como intento.
-          if (navigator.onLine) { const next = { ...e, tries, sent: new Date().toISOString() }; if (!holdEntry(userId, next)) full(); queue.current = queue.current.map((x) => (x.key === e.key ? next : x)); setPending(queue.current); }
+          if (navigator.onLine) { const next = { ...e, tries, sent: e.sent ?? new Date().toISOString() }; if (!holdEntry(userId, next)) full(); queue.current = queue.current.map((x) => (x.key === e.key ? next : x)); setPending(queue.current); }
           return false;
         }
         changes.current++;
