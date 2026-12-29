@@ -90,7 +90,7 @@ export interface PriceRef { card_id: string; day: string; prev_day: string; prev
 /** Texto vigente en inglés y, si existe, el impreso en la edición española más reciente (es_set). */
 export interface Oracle { oracle_text: string | null; text_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
 
-const CARD_COLS =
+export const CARD_COLS =
   "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,cmc,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
 const ITEM_COLS = `id,card_id,quantity,finish,language,condition,purchase_price,location,notes,created_at,card:cards(${CARD_COLS})`;
 

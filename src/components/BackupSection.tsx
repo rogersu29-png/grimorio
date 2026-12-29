@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Download, FileUp, History } from "lucide-react";
 import { toast } from "sonner";
 import { errorText } from "../lib/api";
-import { copiesIn, fetchBackups, makeBackup, prefChanges, readFile, restore, saveFile, type Backup, type Changes, type Source } from "../lib/backups";
+import { copiesIn, fetchBackups, isLate, makeBackup, prefChanges, readFile, restore, saveFile, type Backup, type Changes, type Source } from "../lib/backups";
 import { dateTime, num, plural, shortDate } from "../lib/cards";
 import { useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
@@ -35,6 +35,7 @@ export function BackupSection() {
       {error ? <Notice>{error}<Button variant="outline" onClick={() => void load()}>Reintentar</Button></Notice>
         : !list ? <div className="flex flex-col gap-2" role="status" aria-label="Cargando"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
           : <p className="backup-last text-sm text-muted-foreground">{last ? <>Última copia automática: <span className="text-foreground">{when(last.checked_at)}</span>, con {holds(last.copies, last.decks)}.</> : "La primera copia automática se guarda esta noche."} Se hace una cada día y se conservan 30 días.</p>}
+      {last && isLate(last.checked_at) && <Notice>Las copias automáticas llevan más de dos días sin hacerse. Descarga una ahora para no perder nada.</Notice>}
       <p className="text-sm text-muted-foreground">Descarga también una de vez en cuando y guárdala en otro sitio: te sirve aunque pierdas la cuenta.</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={busy} onClick={() => void download()}><Download size={18} strokeWidth={1.75} />{busy ? "Preparando…" : "Descargar copia"}</Button>

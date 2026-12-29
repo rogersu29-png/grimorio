@@ -21,6 +21,15 @@ export async function fetchBackups(): Promise<Backup[]> {
   return data as Backup[];
 }
 
+/** La copia automática pasa cada madrugada. Si la última revisión tiene más de dos días, algo falla. */
+export async function backupLate(oldest: string | null): Promise<string | null> {
+  const { data, error } = await supabase.from("backups").select("checked_at").eq("kind", "daily").order("checked_at", { ascending: false }).limit(1);
+  if (error) throw error;
+  const last = (data[0]?.checked_at as string | undefined) ?? oldest;
+  return last && isLate(last) ? last : null;
+}
+export const isLate = (iso: string) => Date.now() - Date.parse(iso) > 2 * 864e5;
+
 export async function makeBackup(prefs: UiPrefs): Promise<BackupFile> {
   const { data, error } = await supabase.rpc("backup_data");
   if (error) throw error;

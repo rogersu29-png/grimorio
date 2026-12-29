@@ -11,25 +11,27 @@ import { Notice, RowsSkeleton } from "./components/ui/display";
 import { LoginView } from "./views/LoginView";
 import { CollectionView, type CollectionTab } from "./views/CollectionView";
 import { ValueView } from "./views/ValueView";
-import { ExpansionsView } from "./views/ExpansionsView";
 import { SetView } from "./views/SetView";
 import { PortalView } from "./views/PortalView";
 import { MarketView } from "./views/MarketView";
 import { ScanView } from "./views/ScanView";
 import { ScansProvider } from "./lib/scan/list";
-import { DecksView } from "./views/DecksView";
+import { SimulationView } from "./views/SimulationView";
 import { DeckView } from "./views/DeckView";
 import { PlayView } from "./views/PlayView";
 import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "decks", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
   const [path, param] = hash.replace(/^#\/?/, "").split("/");
   if (path === "valoracion") return { route: "collection", param: "valor" };
+  // Las listas de expansiones y de mazos están en Colección. Sus fichas siguen teniendo pantalla propia.
+  if (path === "expansiones" && !param) return { route: "collection", param: null };
+  if (path === "mazos" && !param) return { route: "collection", param: "mazos" };
   return { route: ROUTES[path] ?? "portal", param: param ? decodeURIComponent(param) : null };
 }
 const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks") && l.param !== null) || l.param === "valor";
@@ -38,7 +40,9 @@ const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks") 
 window.history.scrollRestoration = "manual";
 const scrolls = new Map<string, number>();
 let hash = window.location.hash;
-let list = "#/expansiones";
+let list = "#/coleccion";
+// La prueba de un mazo vuelve a su ficha o a Simulación, según de dónde se venga.
+let playFromDeck = false;
 window.addEventListener("scroll", () => { if (window.location.hash === hash) scrolls.set(hash, window.scrollY); }, { passive: true });
 
 const OPENING_MS = 900;
@@ -95,7 +99,8 @@ function Main({ email, userId }: { email: string; userId: string }) {
       const from = parse(hash), prev = hash;
       hash = window.location.hash;
       const to = parse(hash);
-      if (isDetail(to) && !isDetail(from)) list = from.route === "collection" ? prev || "#/coleccion" : "#/expansiones";
+      if (isDetail(to) && !isDetail(from)) list = from.route === "collection" && prev ? prev : "#/coleccion";
+      if (to.route === "play" && from.route !== "play") playFromDeck = from.route === "decks";
       setLoc(to);
       const y = isDetail(from) && !isDetail(to) ? scrolls.get(hash) ?? 0 : 0;
       requestAnimationFrame(() => window.scrollTo(0, y));
@@ -125,10 +130,11 @@ function Main({ email, userId }: { email: string; userId: string }) {
       )}
       {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (
         <>
-          {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
-          {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
-          {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
-          {route === "play" && <PlayView key={param} id={param ?? ""} />}
+          {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas", "mazos"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
+          {route === "expansions" && param && <SetView key={param} code={param} back={list} />}
+          {route === "decks" && param && <DeckView key={param} id={param} />}
+          {route === "simulation" && <SimulationView />}
+          {route === "play" && <PlayView key={param} id={param ?? ""} fromDeck={playFromDeck} />}
           {route === "portal" && <PortalView />}
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}

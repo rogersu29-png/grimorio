@@ -17,9 +17,10 @@ import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
 import { Segmented } from "../components/ui/fields";
 import { Panel } from "../components/ui/panel";
 
-export function PlayView({ id }: { id: string }) {
+/** «fromDeck»: se ha llegado desde la ficha del mazo y ahí se vuelve. */
+export function PlayView({ id, fromDeck }: { id: string; fromDeck: boolean }) {
   const { decks, error, reload } = useDecks(), deck = decks?.find((d) => d.id === id);
-  if (deck) return <Play deck={deck} />;
+  if (deck) return <Play deck={deck} fromDeck={fromDeck} />;
   if (error) return <Notice>{error}<Button variant="outline" onClick={() => void reload()}>Reintentar</Button></Notice>;
   if (!decks) return <RowsSkeleton />;
   return <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No encuentro ese mazo" text="Puede que lo hayas borrado."><Button asChild><a href="#/mazos">Ver mazos</a></Button></Empty>;
@@ -28,13 +29,17 @@ export function PlayView({ id }: { id: string }) {
 /** La prueba sigue ahí al ir a otra pantalla. Se pierde al cerrar la app o si cambia el mazo. */
 const games = new Map<string, { list: string; game: Game }>();
 
-function Play({ deck }: { deck: Deck }) {
+const listOf = (deck: Deck) => deck.cards.filter((r) => r.board !== "side").map((r) => `${r.board}:${r.card.id}:${r.quantity}`).sort().join();
+/** En qué turno se dejó la prueba de un mazo. 0: no hay ninguna a medias. */
+export const turnOf = (deck: Deck) => { const g = games.get(deck.id); return g && g.list === listOf(deck) ? g.game.turn : 0; };
+
+function Play({ deck, fromDeck }: { deck: Deck; fromDeck: boolean }) {
   const { prefs, setPrefs } = useStore(), commander = deck.format === "commander";
   const setup = useMemo<Setup>(() => ({ players: commander ? prefs.playersCommander : prefs.players, first: prefs.playFirst }), [commander, prefs.playersCommander, prefs.players, prefs.playFirst]);
   // Una entrada por copia: el número de cada carta de la prueba es su sitio en esta lista.
   const copies = useMemo(() => deck.cards.filter((r) => r.board === "main").flatMap((r) => Array.from({ length: r.quantity }, () => r)), [deck.cards]);
   const chiefs = useMemo(() => deck.cards.filter((r) => r.board === "commander"), [deck.cards]), all = useMemo(() => [...copies, ...chiefs], [copies, chiefs]);
-  const list = deck.cards.filter((r) => r.board !== "side").map((r) => `${r.board}:${r.card.id}:${r.quantity}`).sort().join();
+  const list = listOf(deck);
   const [, repaint] = useState(0), [tab, setTab] = useState<"play" | "odds">("play"), [config, setConfig] = useState(false);
   const put = useCallback((game: Game) => { games.set(deck.id, { list, game }); repaint((n) => n + 1); }, [deck.id, list]);
   if (games.get(deck.id)?.list !== list) games.set(deck.id, { list, game: deal(copies.length, chiefs.length) });
@@ -44,7 +49,7 @@ function Play({ deck }: { deck: Deck }) {
     if (game.turn > 0 || game.mulligans > 0) again();
   };
 
-  const back = <a href={`#/mazos/${deck.id}`} className="-ml-2 inline-flex h-11 min-w-0 max-w-full items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted"><ChevronLeft size={20} strokeWidth={1.75} className="shrink-0" /><span className="truncate">{deck.name}</span></a>;
+  const back = <a href={fromDeck ? `#/mazos/${deck.id}` : "#/simulacion"} className="-ml-2 inline-flex h-11 min-w-0 max-w-full items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted"><ChevronLeft size={20} strokeWidth={1.75} className="shrink-0" /><span className="truncate">{fromDeck ? deck.name : `Simulación: ${deck.name}`}</span></a>;
   if (!copies.length) return <div className="flex flex-col gap-4">{back}<Empty icon={<SquareStack size={32} strokeWidth={1.5} />} title="Este mazo está vacío" text="Añade cartas y podrás probar manos."><Button asChild><a href={`#/mazos/${deck.id}`}>Ir al mazo</a></Button></Empty></div>;
 
   const game_ = `${plural(copies.length, "carta", "cartas")}${chiefs.length ? ` y ${chiefs.length === 1 ? "tu comandante" : "tus comandantes"}` : ""}, ${setup.players === 2 ? "dos jugadores" : "tres jugadores o más"}, ${setup.first ? "empiezas tú" : "empieza otro"}.`;

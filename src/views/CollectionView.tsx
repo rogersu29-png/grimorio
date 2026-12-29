@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Layers } from "lucide-react";
 import { TopActions } from "../components/TopActions";
+import { DecksView } from "./DecksView";
 import { ExpansionsView } from "./ExpansionsView";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
@@ -18,7 +19,7 @@ import { Empty } from "../components/ui/display";
 import { Segmented, SelectField } from "../components/ui/fields";
 import { SORTS, SortField, compareCards, type Dir, type SortOption } from "../components/SortField";
 
-export type CollectionTab = "expansiones" | "cartas" | "repetidas";
+export type CollectionTab = "expansiones" | "cartas" | "repetidas" | "mazos";
 const EMPTY = { q: "", set: "", colors: [] as string[], rarities: [] as string[], finish: "", lang: "", sort: "recent", dir: "down" as Dir };
 const MY_SORTS: SortOption[] = [
   { code: "recent", label: "Fecha en que la añadiste", up: "Más antiguas", down: "Más recientes", start: "down" },
@@ -27,35 +28,24 @@ const MY_SORTS: SortOption[] = [
   { code: "move", label: "Subida o bajada", up: "Más han bajado", down: "Más han subido", start: "down" }, SORTS.mana
 ];
 // Se conservan al entrar en una expansión y volver.
-const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
+const memory = { cards: { ...EMPTY } };
 
-const Title = () => <div className="flex items-center justify-between"><h1>Colección</h1><TopActions /></div>;
+const TABS: { id: CollectionTab; label: string }[] = [{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }, { id: "mazos", label: "Mazos" }];
+const HREF: Record<CollectionTab, string> = { expansiones: "#/coleccion", cartas: "#/coleccion/cartas", repetidas: "#/coleccion/repetidas", mazos: "#/mazos" };
 
 export function CollectionView({ tab }: { tab: CollectionTab }) {
-  const { items, sets } = useStore();
-  const latest = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    return sets.filter((s) => groupOf(s) === "main" && s.total > 40 && s.released_at && s.released_at <= today).slice(0, 5);
-  }, [sets]);
-
-  if (items.length === 0) {
-    return (
-      <div className="flex flex-col gap-6">
-        <Title />
-        <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Abre una expansión y pulsa + en cada carta que tengas. También puedes buscarlas por su nombre.">
-          <Button asChild><a href="#/expansiones">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/mercado">Buscar una carta</a></Button>
-        </Empty>
-        <section><h2 className="mb-2">Últimas expansiones</h2><div className="-mx-2 grid grid-cols-1 md:grid-cols-2 md:gap-x-4">{latest.map((s) => <SetRow key={s.code} set={s} />)}</div></section>
-      </div>
-    );
-  }
+  const { items } = useStore(), none = items.length === 0;
   return (
     <div className="flex flex-col gap-6">
-      <Title />
-      <Summary />
-      <Segmented label="Qué ver" value={tab} onValue={(t) => { window.location.hash = t === "expansiones" ? "#/coleccion" : `#/coleccion/${t}`; }}
-        options={[{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }]} />
-      {tab === "expansiones" ? <ExpansionsView inside /> : <MyCards dup={tab === "repetidas"} />}
+      <div className="flex items-center justify-between"><h1>Colección</h1><TopActions /></div>
+      <Segmented label="Qué ver" className="collection-tabs lg:max-w-xl [&>button]:flex-auto max-[350px]:[&>button]:text-xs" value={tab} onValue={(t) => { window.location.hash = HREF[t]; }} options={TABS} />
+      {tab === "mazos" ? <DecksView /> : <>
+        {!none && <Summary />}
+        {none && tab === "expansiones" && <p className="max-w-prose text-muted-foreground">Abre una expansión y pulsa + en cada carta que tengas.</p>}
+        {tab === "expansiones" ? <ExpansionsView /> : !none ? <MyCards dup={tab === "repetidas"} />
+          : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Añádelas desde una expansión, buscándolas por su nombre o con el escáner.">
+            <Button asChild><a href="#/coleccion">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/mercado">Buscar una carta</a></Button></Empty>}
+      </>}
     </div>
   );
 }
