@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { Layers } from "lucide-react";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
-import { copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, totalVariation, variation } from "../lib/cards";
+import { inPeriod, moveOf, priceIndex } from "../lib/value";
+import { copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, totalVariation, variation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
-import { Metrics } from "../components/Metrics";
-import { Change } from "../components/Change";
+import { HistoryChart } from "../components/HistoryChart";
+import { ValueRing } from "../components/ValueRing";
 import { CopiesToggle, SingleList } from "../components/Copies";
 import { CardList } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
@@ -20,20 +21,11 @@ const EMPTY = { q: "", set: "", colors: [] as string[], rarities: [] as string[]
 const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
 
 export function CollectionView({ tab }: { tab: CollectionTab }) {
-  const { items, sets, progress, byCard, prefs, refs } = useStore();
-  const moved = useMemo(() => totalVariation(items, refs), [items, refs]);
-  const value = [...progress.values()].reduce((n, p) => n + p.value, 0);
+  const { items, sets } = useStore();
   const latest = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
     return sets.filter((s) => groupOf(s) === "main" && s.total > 40 && s.released_at && s.released_at <= today).slice(0, 5);
   }, [sets]);
-
-  // La última expansión a la que se añadió una carta.
-  const last = useMemo(() => {
-    const code = items.reduce<Item | null>((a, i) => (!a || i.created_at > a.created_at ? i : a), null)?.card.set_code;
-    const set = sets.find((s) => s.code === code), p = code ? progress.get(code) : undefined;
-    return set && p ? { set, owned: prefs.baseOnly ? p.ownedBase : p.owned, total: prefs.baseOnly ? set.total_base : set.total } : null;
-  }, [items, sets, progress, prefs.baseOnly]);
 
   if (items.length === 0) {
     return (
@@ -49,15 +41,41 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
   return (
     <div className="flex flex-col gap-6">
       <h1>Colección</h1>
-      <Metrics items={[
-        { label: "Cartas", value: num(copiesOf(items)), note: `${num(byCard.size)} distintas` },
-        { label: "Valor estimado", value: eur(value), note: moved ? <Change v={moved} /> : "Ver evolución", href: "#/coleccion/valor" },
-        ...(last ? [{ label: "Progreso", value: percent(last.owned, last.total), note: last.set.name, href: setHref(last.set.code) }] : [])
-      ]} />
+      <Summary />
       <Segmented label="Qué ver" value={tab} onValue={(t) => { window.location.hash = t === "expansiones" ? "#/coleccion" : `#/coleccion/${t}`; }}
         options={[{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }]} />
       {tab === "expansiones" ? <MySets /> : <MyCards dup={tab === "repetidas"} />}
     </div>
+  );
+}
+
+/** Cabecera: el círculo con el valor y su cambio en 30 días; al lado, cuántas cartas hay y el avance de la última expansión tocada. */
+function Summary() {
+  const { items, sets, progress, byCard, prefs, refs, valuation, historyOk } = useStore();
+  const total = items.reduce((n, i) => n + itemValue(i), 0);
+  const { points, full } = inPeriod(valuation, "30"), move = moveOf(points);
+  // Hasta tener dos días guardados, se compara con el precio que tenían ayer estas mismas cartas.
+  const daily = move ? null : totalVariation(items, refs);
+  const ring = move ?? (daily && { pct: daily.now / daily.prev - 1, diff: daily.now - daily.prev, flow: 0 });
+  // La última expansión a la que se añadió una carta.
+  const last = useMemo(() => {
+    const code = items.reduce<Item | null>((a, i) => (!a || i.created_at > a.created_at ? i : a), null)?.card.set_code;
+    const set = sets.find((s) => s.code === code), p = code ? progress.get(code) : undefined;
+    return set && p ? { set, owned: prefs.baseOnly ? p.ownedBase : p.owned, total: prefs.baseOnly ? set.total_base : set.total } : null;
+  }, [items, sets, progress, prefs.baseOnly]);
+
+  const fact = "flex min-w-0 flex-col gap-1 py-4";
+  return (
+    <section className="summary glass flex items-center gap-4 rounded-xl py-3 pr-4 pl-3 lg:gap-10 lg:px-8 lg:py-6">
+      <a href="#/coleccion/valor" className="rounded-full transition-[scale,background-color] hover:bg-foreground/3 active:scale-[.98]" aria-label={`Valor de tu colección: ${eur(total)}. Ver el detalle`}>
+        <ValueRing index={priceIndex(points)} total={total} move={ring} note={move ? (full ? "en 30 días" : `desde el ${shortDate(points[0].day)}`) : daily ? `desde el ${shortDate(daily.since)}` : historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico"} />
+      </a>
+      {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} title="Valor de la colección" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
+      <div className="flex min-w-0 flex-1 flex-col divide-y divide-border lg:max-w-52">
+        <div className={fact}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{num(byCard.size)} distintas</span></div>
+        {last && <a href={setHref(last.set.code)} className={`${fact} transition-colors hover:text-foreground active:opacity-80`}><span className="text-xs text-muted-foreground">Progreso</span><strong className="text-xl leading-7 font-semibold">{percent(last.owned, last.total)}</strong><span className="truncate text-xs text-muted-foreground">{last.set.name}</span></a>}
+      </div>
+    </section>
   );
 }
 

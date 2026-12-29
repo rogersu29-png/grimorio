@@ -105,7 +105,7 @@ function Main({ email }: { email: string }) {
     };
   }, []);
 
-  const status = !online ? "Sin conexión" : sync?.last_run_at ? `Precios: ${shortDate(sync.last_run_at)}` : "Conectado";
+  const status = !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
   return (
     <AppShell active={route} status={status}>

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, LogOut } from "lucide-react";
 import { supabase } from "../lib/api";
 import { useStore } from "../lib/store";
-import { num } from "../lib/cards";
+import { num, pricesLate, shortDate } from "../lib/cards";
 import { PALETTES } from "../lib/uiPrefs";
 import { Button } from "../components/ui/button";
 import { SelectField, SwitchField } from "../components/ui/fields";
@@ -57,14 +57,16 @@ export function SettingsView({ email }: { email: string }) {
       </Section>
       <Section title="Precios y catálogo">
         <p className="text-sm text-muted-foreground">
-          {num(ready)} de {num(sets.length)} expansiones descargadas. Se actualiza solo una vez al día{sync?.last_run_at ? `; la última descarga fue el ${new Date(sync.last_run_at).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })}` : null}.
+          {sync?.prices_day ? <>Los precios son los de Cardmarket del {shortDate(sync.prices_day)}{pricesLate(sync.prices_day) && <strong className="font-medium text-destructive"> (atrasados)</strong>}. </> : null}
+          Se leen una vez al día y se guarda cada cambio. {num(ready)} de {num(sets.length)} expansiones descargadas.
+          {(sync?.db_mb ?? 0) > 400 && <strong className="font-medium text-destructive"> El histórico ocupa {num(sync!.db_mb!)} de los 500 MB disponibles.</strong>}
           {sync?.last_error && <> Último aviso: {sync.last_error}</>}
         </p>
       </Section>
       <Section title="Cuenta">
         <div className="flex flex-wrap items-center justify-between gap-4"><span className="min-w-0 truncate text-sm">{email}</span><Button variant="outline" onClick={() => void logout()}><LogOut size={18} strokeWidth={1.75} />Cerrar sesión</Button></div>
       </Section>
-      <p className="border-t pt-6 text-xs text-muted-foreground">Datos e imágenes de Scryfall. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su carta. Grimorio es una app personal, no oficial.</p>
+      <p className="border-t pt-6 text-xs text-muted-foreground">Precios de Cardmarket. Datos e imágenes de Scryfall; histórico anterior al 28 dic 2026, de MTGJSON. Ilustraciones © Wizards of the Coast; el autor de cada una figura en su carta. Grimorio es una app personal, no oficial.</p>
     </div>
   );
 }

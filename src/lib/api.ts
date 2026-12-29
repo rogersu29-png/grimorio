@@ -48,6 +48,9 @@ export interface Card {
   eur_foil: number | null;
   eur_etched: number | null;
   eur_min: number | null;
+  /** Desde qué día Cardmarket no da precio. El que se ve es el último que dio. */
+  eur_missing: string | null;
+  foil_missing: string | null;
 }
 
 export interface Item {
@@ -65,19 +68,24 @@ export interface Item {
 }
 
 export interface SyncState {
-  sets_synced_at: string | null;
+  /** Día de la última lectura de precios. */
+  prices_day: string | null;
+  /** Tamaño de la base de datos, en MB. El plan gratuito admite 500. */
+  db_mb: number | null;
   last_run_at: string | null;
   last_error: string | null;
 }
 
-export interface Snapshot { day: string; total_eur: number; copies: number; unique_cards: number }
-export interface PricePoint { day: string; eur: number | null; eur_foil: number | null; eur_etched: number | null }
-/** Precio que tenía una carta en la observación anterior a la última. */
+/** Valor de la colección un día. «moved» es lo que cambió por añadir o quitar cartas; el primer día no tiene. */
+export interface DayValue { day: string; total_eur: number; copies: number; unpriced: number; price_change: number | null; moved: number | null; price_day: string | null }
+/** Precio de una impresión en una lectura. Lo más antiguo de las cartas que nadie ha tenido va por semanas. */
+export interface PricePoint { day: string; eur: number | null; foil: number | null; weekly: boolean; source: number }
+/** Precio que tenía una carta en una lectura anterior. */
 export interface PriceRef { card_id: string; day: string; prev_day: string; prev_eur: number | null; prev_eur_foil: number | null; prev_eur_etched: number | null }
 export interface Oracle { oracle_text: string | null; legalities: Record<string, string> }
 
 const CARD_COLS =
-  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min";
+  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
 const ITEM_COLS = `id,card_id,quantity,finish,language,condition,purchase_price,location,notes,created_at,card:cards(${CARD_COLS})`;
 
 const PAGE = 1000;
@@ -141,7 +149,8 @@ export async function changeItem(id: string, delta: number) {
   if (error) throw error;
 }
 
-export const fetchPriceRefs = () => all<PriceRef>((a, b) => supabase.rpc("price_changes", {}, { get: true }).range(a, b));
+/** Precio de mis cartas hace «days» días. */
+export const fetchPriceRefs = (days = 1) => all<PriceRef>((a, b) => supabase.rpc("price_changes", { p_days: days }, { get: true }).range(a, b));
 
 export async function deleteItem(id: string) {
   const { error } = await supabase.from("collection_items").delete().eq("id", id);
@@ -155,13 +164,12 @@ export async function searchCards(q: string): Promise<Card[]> {
 }
 
 export async function fetchSync(): Promise<SyncState> {
-  const { data, error } = await supabase.from("sync_state").select("sets_synced_at,last_run_at,last_error").single();
+  const { data, error } = await supabase.from("sync_state").select("prices_day,db_mb,last_run_at,last_error").single();
   if (error) throw error;
   return data as SyncState;
 }
 
-export const fetchSnapshots = () =>
-  all<Snapshot>((a, b) => supabase.from("valuation_snapshots").select("day,total_eur,copies,unique_cards").order("day").range(a, b));
+export const fetchValuation = () => all<DayValue>((a, b) => supabase.rpc("my_valuation", {}, { get: true }).range(a, b));
 
 export async function fetchOracle(id: string): Promise<Oracle | null> {
   const { data, error } = await supabase.from("oracles").select("oracle_text,legalities").eq("oracle_id", id).maybeSingle();
@@ -169,5 +177,4 @@ export async function fetchOracle(id: string): Promise<Oracle | null> {
   return data as Oracle | null;
 }
 
-export const fetchPriceHistory = (cardId: string) =>
-  all<PricePoint>((a, b) => supabase.from("price_history").select("day,eur,eur_foil,eur_etched").eq("card_id", cardId).order("day").range(a, b));
+export const fetchPriceHistory = (cardId: string) => all<PricePoint>((a, b) => supabase.rpc("card_history", { p_card: cardId }, { get: true }).range(a, b));

@@ -11,6 +11,9 @@ export const percent = (n: number, total: number) => (total ? `${n >= total ? 10
 export const shortDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "sin fecha";
 
+/** Con más de dos días sin lectura, los precios se señalan como atrasados. */
+export const pricesLate = (day: string | null | undefined) => !!day && Date.now() - Date.parse(day) > 3 * 864e5;
+
 export const label = (list: { code: string; label: string }[], code: string) => list.find((o) => o.code === code)?.label ?? code;
 export const finishLabel = (c: string) => label(CARD_FINISHES, c);
 export const langLabel = (c: string) => label(CARD_LANGUAGES, c);

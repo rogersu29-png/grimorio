@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { RadioGroup, Tabs } from "radix-ui";
 import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
 import { cardKey, useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, shortDate, variation } from "../lib/cards";
+import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, variation } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
 import { Button } from "./ui/button";
 import { ManaPips, Rarity } from "./ui/display";
@@ -14,7 +14,7 @@ import { Panel } from "./ui/panel";
 import { CardImage, followPointer } from "./CardList";
 import { Change } from "./Change";
 import { CopiesToggle, CopyLine, SingleCopy, eachCopy } from "./Copies";
-import { LineChart } from "./LineChart";
+import { PriceHistory } from "./PriceHistory";
 
 const TabItem = ({ value, children }: { value: string; children: React.ReactNode }) => (
   <Tabs.Trigger value={value} className="h-11 flex-1 border-b-2 border-transparent px-2 text-sm font-medium text-muted-foreground transition-colors -outline-offset-2 hover:text-foreground active:bg-muted data-[state=active]:border-primary data-[state=active]:text-foreground">{children}</Tabs.Trigger>
@@ -31,18 +31,16 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
   const [language, setLanguage] = useState(d.language);
   const [condition, setCondition] = useState("NM");
   const [oracle, setOracle] = useState<Oracle | null>(null);
-  const [history, setHistory] = useState<PricePoint[]>([]);
+  const [history, setHistory] = useState<PricePoint[] | null>(null);
 
   useEffect(() => {
     let live = true;
     if (card.oracle_id) fetchOracle(card.oracle_id).then((o) => live && setOracle(o)).catch(() => undefined);
-    fetchPriceHistory(card.id).then((h) => live && setHistory(h)).catch(() => undefined);
+    fetchPriceHistory(card.id).then((h) => live && setHistory(h)).catch(() => live && setHistory([]));
     return () => { live = false; };
   }, [card]);
 
   const set = setMap.get(card.set_code);
-  const chartKey: "eur" | "eur_foil" = card.finishes.includes("nonfoil") ? "eur" : "eur_foil";
-  const points = history.flatMap((h) => (h[chartKey] === null ? [] : [{ day: h.day, value: h[chartKey] as number }]));
   const market = card.cardmarket_id
     ? `https://www.cardmarket.com/es/Magic/Products?idProduct=${card.cardmarket_id}`
     : `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(card.name)}`;
@@ -102,12 +100,7 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
               </>}
               {inDecks.length > 0 && <p className="in-decks border-t pt-4 text-sm text-muted-foreground">En tus mazos: {inDecks.map((k, i) => <span key={k.id}>{i > 0 && ", "}<a className="text-foreground underline underline-offset-4 hover:no-underline" href={`#/mazos/${k.id}`}>{k.name}</a> ({k.n})</span>)}</p>}
             </Tabs.Content>
-            <Tabs.Content value="precio" className="flex flex-col gap-4 py-2">
-              {variation(card, finish, ref) ? <p className="text-sm text-muted-foreground"><Change v={variation(card, finish, ref)} money className="text-sm" /> desde el {shortDate(ref!.prev_day)}, {finishLabel(finish).toLowerCase()}.</p>
-                : mine.length > 0 && <p className="text-sm text-muted-foreground">El porcentaje aparecerá cuando haya un precio anterior con el que comparar.</p>}
-              <LineChart points={points} title="Evolución del precio" />
-              <Button asChild variant="outline"><a href={market} target="_blank" rel="noreferrer">Ver en Cardmarket<ExternalLink size={16} strokeWidth={1.75} /></a></Button>
-            </Tabs.Content>
+            <Tabs.Content value="precio" className="py-4"><PriceHistory card={card} finish={finish} history={history} market={market} /></Tabs.Content>
             <Tabs.Content value="texto" className="flex flex-col gap-4 py-2 text-sm">
               {oracle?.oracle_text && <p className="max-w-prose text-base whitespace-pre-line">{oracle.oracle_text}</p>}
               {legal.length > 0 && <p className="text-muted-foreground">Se puede jugar en {legal.map((f) => (oracle!.legalities[f] === "legal" ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} (${LEGALITY_LABELS[oracle!.legalities[f]].toLowerCase()})`)).join(", ")}.</p>}

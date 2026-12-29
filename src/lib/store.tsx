@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchPriceRefs, fetchSets, fetchSync, type Card, type Finish, type Item, type MtgSet, type PriceRef, type SyncState } from "./api";
-import { defaults, progressBySet, type SetProgress } from "./cards";
+import { changeQuantity, errorText, fetchCardItems, fetchItems, fetchPriceRefs, fetchSets, fetchSync, fetchValuation, type Card, type DayValue, type Finish, type Item, type MtgSet, type PriceRef, type SyncState } from "./api";
+import { defaults, itemValue, progressBySet, type SetProgress } from "./cards";
+import { madridToday, type Point } from "./value";
 import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
 import { toast } from "sonner";
 
@@ -14,6 +15,9 @@ interface Store {
   progress: Map<string, SetProgress>;
   /** Precio anterior de cada carta de la colección. */
   refs: Map<string, PriceRef>;
+  /** Valor de la colección cada día. El último es el de hoy, al momento. */
+  valuation: Point[];
+  historyOk: boolean;
   sync: SyncState | null;
   prefs: UiPrefs;
   setPrefs: (p: Partial<UiPrefs>) => void;
@@ -38,6 +42,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [sets, setSets] = useState<MtgSet[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [refs, setRefs] = useState<Map<string, PriceRef>>(new Map());
+  const [days, setDays] = useState<DayValue[]>([]);
+  const [historyOk, setHistoryOk] = useState(true);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [prefs, setPrefsState] = useState<UiPrefs>(loadUiPrefs);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -50,8 +56,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const reload = useCallback(async () => {
     try {
-      // Si fallan los precios anteriores, la app sigue: solo se quedan sin porcentaje.
-      const [s, i, y, p] = await Promise.all([fetchSets(), fetchItems(), fetchSync(), fetchPriceRefs().catch(() => null)]);
+      // Si falla el histórico, la app sigue: solo se queda sin porcentajes ni gráfica.
+      const [s, i, y, p, v] = await Promise.all([fetchSets(), fetchItems(), fetchSync(), fetchPriceRefs().catch(() => null), fetchValuation().catch(() => null)]);
+      if (v) setDays(v);
+      setHistoryOk(v !== null);
       if (p) setRefs(new Map(p.map((r) => [r.card_id, r])));
       setSets(s);
       setItems(i);
@@ -115,11 +123,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [byCard, change, prefs.language]);
   const progress = useMemo(() => progressBySet(items), [items]);
+  const valuation = useMemo<Point[]>(() => {
+    const today = madridToday(), total = items.reduce((n, i) => n + itemValue(i), 0);
+    const past = days.map((d) => ({ day: d.day, value: Number(d.total_eur), flow: Number(d.moved ?? 0) }));
+    const last = past[past.length - 1];
+    if (items.length === 0 && !last) return [];
+    // Lo que se añade o se quita con la app abierta cuenta como movimiento de hoy.
+    if (last?.day === today) return [...past.slice(0, -1), { ...last, value: total, flow: past.length > 1 ? last.flow + total - last.value : 0 }];
+    return [...past, { day: today, value: total, flow: last ? total - last.value : 0 }];
+  }, [days, items]);
   const setMap = useMemo(() => new Map(sets.map((s) => [s.code, s])), [sets]);
 
   const value = useMemo<Store>(
-    () => ({ loading, error, sets, setMap, items, byCard, progress, refs, sync, prefs, setPrefs, reload, refreshCard, change, quickChange }),
-    [loading, error, sets, setMap, items, byCard, progress, refs, sync, prefs, setPrefs, reload, refreshCard, change, quickChange]
+    () => ({ loading, error, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, change, quickChange }),
+    [loading, error, sets, setMap, items, byCard, progress, refs, valuation, historyOk, sync, prefs, setPrefs, reload, refreshCard, change, quickChange]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
