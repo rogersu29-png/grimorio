@@ -1,0 +1,49 @@
+name: Preparar el escáner
+on:
+  schedule:
+    - cron: "40 5 * * 6"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [escaner/**, .github/workflows/escaner.yml]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: escaner
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy opencv-python-headless onnxruntime
+      - name: Traer lo que ya hay
+        run: |
+          mkdir -p datos
+          if git fetch -q --depth 1 origin escaner-datos; then git archive FETCH_HEAD | tar -x -C datos
+          elif git fetch -q --depth 1 origin datos-temporales; then git archive FETCH_HEAD cartas.bin cartas-es.bin | tar -x -C datos || true; fi
+          ls -la datos
+      - name: Añadir las cartas nuevas
+        run: |
+          find datos -type f ! -name LEEME.txt | sort | xargs -r sha256sum > antes.txt
+          python escaner/preparar.py datos
+          find datos -type f ! -name LEEME.txt | sort | xargs -r sha256sum > despues.txt
+      - name: Guardar y publicar si ha cambiado algo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if cmp -s antes.txt despues.txt; then echo "Nada nuevo"; exit 0; fi
+          cd datos
+          git init -q -b escaner-datos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Datos del escáner"
+          git push -f "$REPO" escaner-datos
+          cd .. && gh workflow run publicar.yml --ref main
