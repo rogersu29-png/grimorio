@@ -26,10 +26,23 @@ const D: Record<string, string> = {
   draco: "M52 94c2-14-4-22-16-26l-26 6 14-16L6 44l22 2C26 28 34 14 52 6c-4 12-2 20 6 26l14-10-2 12 22 6-18 6c2 20-4 34-22 48zM62 38a2.6 2.6 0 1 0 .1 0z",
   descarga: "M58 2 20 56h22L30 98l50-60H54z",
   colada: "M8 90c4-20 14-26 18-44 3-14 12-18 14-38 8 10 12 18 10 30 6-2 9-8 9-16 11 14 9 28 15 40 6 10 14 14 18 28z",
+  island: "M6 78q11-9 22 0t22 0 22 0 22 0v10q-11 9-22 0t-22 0-22 0-22 0zM30 72c4-18 10-28 18-36-10-4-20 0-26 8 2-12 12-20 26-18-6-8-16-10-24-6 8-10 24-10 32 2 6-10 20-12 28-4-10-2-18 2-22 8 12-2 22 6 24 18-8-8-18-12-28-8 6 10 6 24 0 36z",
+  martillo: "M22 14h56v26H22zM44 42h12v50H44zM14 20h6v14h-6zM80 20h6v14h-6z",
+  pez: "M18 60c8-18 30-24 46-14l18-14-4 24 6 22-20-12c-16 10-38 8-46-6zM36 52a4 4 0 1 0 .1 0zM30 44C26 28 34 14 50 14v5c-10 0-15 8-13 22zM54 8a8 8 0 1 0 .1 0z",
+  gaviota: "M50 50C40 32 24 26 4 30c18 4 28 14 34 30l-8 22 20-12 20 12-8-22c6-16 16-26 34-30-20-4-36 2-46 20z",
+  escriba: "M40 8a13 13 0 1 0 .1 0zM22 92c-2-32 4-52 18-56 14 4 20 24 18 56zM62 62 86 14c6 16-4 38-18 50l-4 16-5-2z",
+  tortuga: "M12 66c2-22 18-34 36-34s32 12 34 28c6-2 12 0 14 6-4 6-10 8-16 6l4 14H72l-4-12H34l-4 12H18l4-14zM38 44l10-5 10 5 3 12-13 7-13-7z",
+  manta: "M50 12c8 6 10 14 12 20 12 2 24 12 34 28-14-3-24-1-32 5-4 6-8 8-11 8l4 19-7 4-7-4 4-19c-3 0-7-2-11-8-8-6-18-8-32-5C14 44 26 34 38 32c2-6 4-14 12-20zM43 34a3 3 0 1 0 .1 0zM57 34a3 3 0 1 0 .1 0z",
+  leviatan: "M4 82q12-9 23 0t23 0 23 0 23 0v9H4zM12 76c0-22 22-22 22 0h-7c0-11-8-11-8 0zM38 76c0-30 26-30 26 0h-8c0-17-10-17-10 0zM68 76V44c0-18 9-28 25-26l3 11-15 6v41zM84 26a3 3 0 1 0 .1 0z",
+  anular: "M10 28h50v9H10zM10 46h34v9H10zM10 64h42v9H10zM84 10l8 8-62 74-12 2 2-12z",
+  ola: "M6 82c4-38 26-60 56-60 18 0 30 12 30 27-6-8-16-10-24-6-10 4-12 18-2 24 10 4 22 2 28-6v26H6z",
+  estudio: "M50 44C40 36 24 34 8 36v46c16-2 32 0 42 8 10-8 26-10 42-8V36c-16-2-32 0-42 8zM47 50h6v32h-6zM56 6a15 15 0 1 0 14 22A13 13 0 0 1 56 6z",
+  alas: "M50 32 4 14l10 26-6 4 14 16-4 5 26 14 6 15 6-15 26-14-4-5 14-16-6-4 10-26zM47 40h6v34h-6z",
+  ficha: "M47 92V56C33 56 23 46 21 32c14-2 25 6 29 18 3-14 13-24 29-24 0 18-11 28-26 30v36z",
 };
 const HILLS = "M0 74q18-14 36-6t30-4 34 2v34H0z";
 export const CardArt = memo(function CardArt({ art, color }: { art: string; color: string }) {
-  const [dark, mid, light] = SKY[color] ?? SKY.C, id = `cielo-${color}`, mark = art === "forest" || art === "mountain";
+  const [dark, mid, light] = SKY[color] ?? SKY.C, id = `cielo-${color}`, mark = art === "forest" || art === "mountain" || art === "island";
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="m-art">
       <defs><radialGradient id={id} cx="50%" cy="34%" r="75%"><stop offset="0" stopColor={light} stopOpacity=".85" /><stop offset=".28" stopColor={mid} /><stop offset="1" stopColor={dark} /></radialGradient></defs>

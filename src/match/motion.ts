@@ -5,6 +5,8 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, calm() ? Math.min(ms, 250) : ms));
 export const cardEl = (id: number) => document.querySelector<HTMLElement>(`[data-card="${id}"]`);
 export const seatEl = (s: Side) => document.querySelector<HTMLElement>(`[data-seat="${s}"] .m-banner`);
+/** Lo que está en marcha, por su número. */
+export const itemEl = (n: number) => document.querySelector<HTMLElement>(`[data-item="${n}"]`);
 export const pileEl = (name: string) => document.querySelector<HTMLElement>(`[data-pile="${name}"]`);
 const fx = () => document.querySelector<HTMLElement>("[data-fx]");
 export interface Point { x: number; y: number }
@@ -19,7 +21,9 @@ export async function glide(old: Rects, from: (id: number, e: HTMLElement) => DO
   let i = 0;
   const all = [...document.querySelectorAll<HTMLElement>("[data-card]")].map((e) => {
     const id = Number(e.dataset.card), a = old.get(id) ?? from(id, e), b = e.getBoundingClientRect();
-    if (!a || !b.width) return;
+    if (!b.width) return;
+    // Una ficha no viene de ningún sitio: aparece.
+    if (!a?.width) return old.has(id) ? undefined : run(e, [{ transform: "scale(.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2,.75,.2,1)" });
     const dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.top + a.height / 2 - b.top - b.height / 2, s = a.width / b.width;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(s - 1) < 0.02) return;
     const far = Math.hypot(dx, dy) > 60;
@@ -75,3 +79,11 @@ export async function bolt(a: Point, b: Point, color: string) {
 }
 /** Se deshace. Se queda invisible hasta que la mesa se vuelve a pintar sin ella. */
 export const vanish = (e: Element | null) => (e ? run(e, [{ opacity: 1, filter: "none", transform: "none" }, { opacity: 0.8, filter: "grayscale(1) brightness(.6)", transform: "scale(.97)", offset: 0.45 }, { opacity: 0, filter: "grayscale(1) brightness(.3) blur(5px)", transform: "scale(.86) translateY(12px)" }], { duration: 480, fill: "forwards", easing: "ease-in" }) : Promise.resolve());
+/** Un destello en la carta que hace algo. */
+export const pulse = (e: Element | null) => (e ? run(e, [{ filter: "none", transform: "none" }, { filter: "brightness(1.7)", transform: "scale(1.08)", offset: 0.4 }, { filter: "none", transform: "none" }], { duration: 300, easing: "ease-out" }) : Promise.resolve());
+/** Va encogiendo hasta otro sitio y se queda allí invisible hasta que la mesa se vuelve a pintar. */
+export async function fly(e: HTMLElement | null, to: Element | null) {
+  if (!e || !to) return void (await vanish(e));
+  const a = middle(e), b = middle(to);
+  await run(e, [{ transform: "none", opacity: 1 }, { transform: `translate(${b.x - a.x}px,${b.y - a.y}px) scale(.3)`, opacity: 0.2 }], { duration: 300, fill: "forwards", easing: "cubic-bezier(.4,0,.7,.4)" });
+}
