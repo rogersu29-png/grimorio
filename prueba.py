@@ -34,10 +34,11 @@ E, E8 = ses(m32), ses(m8)
 try: P = ses(pose16)
 except Exception as e: di("pose fp16 no carga:", str(e)[:300]); P = None
 MEAN, STD = np.array([.485, .456, .406], np.float32), np.array([.229, .224, .225], np.float32)
+TH, TW = E.get_inputs()[0].shape[2:]; TH, TW = (TH, TW) if isinstance(TH, int) else (448, 320); di("tamaño de entrada", TH, TW)
 def emb(bgrs, s=None):
     s = s or E; i = s.get_inputs()[0]; v = []
     for b in bgrs:
-        x = ((cv2.cvtColor(cv2.resize(b, (320, 448), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]; v.append(s.run(None, {i.name: x})[0][0])
+        x = ((cv2.cvtColor(cv2.resize(b, (TW, TH), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]; v.append(s.run(None, {i.name: x})[0][0])
     v = np.asarray(v, np.float32); return v / np.linalg.norm(v, axis=1, keepdims=True)
 def esquinas(img):
     H, W = img.shape[:2]; x = (cv2.cvtColor(cv2.resize(img, (640, 640), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255).transpose(2, 0, 1)[None]; feed = {}
@@ -46,9 +47,22 @@ def esquinas(img):
     j = int(sc.argmax()); q = kp[j].copy(); q *= [W, H] if np.abs(q).max() <= 2 else [W / 640, H / 640]; return q, float(sc[j]), kp, sc
 
 # ---------- Catálogo ----------
-t = time.time(); b = next(x for x in json.loads(get("https://api.scryfall.com/bulk-data"))["data"] if x["type"] == "default_cards"); get(b["download_uri"], "cartas.json"); di("catálogo", b["updated_at"], round(time.time() - t), "s")
+for repo, l, w in ((ID, fi, ("metrics.json", "config.yaml", "README.md")), (POSE, fp, ("README.md",)), (GAL, fg, ("README.md", "eval_real.py", "selftest.py", "build_gallery.py"))):
+    for x in w:
+        try: di("=====", repo, x); di(get(f"{HF}/{repo}/resolve/main/{pick(l, x)}").decode("utf8", "ignore")[:7000])
+        except Exception as e: di(e)
+t = time.time(); b = next(x for x in json.loads(get("https://api.scryfall.com/bulk-data"))["data"] if x["type"] == "default_cards"); di(b); u = next(v for k, v in b.items() if "download" in k and isinstance(v, str)); get(u, "cartas.json")
+if open("cartas.json", "rb").read(2) == b"\x1f\x8b":
+    import gzip; open("c2", "wb").write(gzip.open("cartas.json").read()); os.replace("c2", "cartas.json"); di("catálogo", b["updated_at"], round(time.time() - t), "s")
 CAT = {}
-for c in json.load(open("cartas.json")):
+def todas():
+    with open("cartas.json", encoding="utf8") as f:
+        if f.read(1) == "[": f.seek(0); yield from json.load(f)
+        else:
+            f.seek(0)
+            for line in f:
+                if line.strip(): yield json.loads(line)
+for c in todas():
     f = (c.get("card_faces") or [{}])[0]; u = c.get("image_uris") or f.get("image_uris")
     if not u or "paper" not in c["games"]: continue
     CAT[c["id"]] = dict(o=c.get("oracle_id") or f.get("oracle_id"), a=c.get("illustration_id") or f.get("illustration_id"), n=c["name"], s=c["set"], c=c["collector_number"], d=c["released_at"], l=c["lang"], st=c["image_status"], png=u["png"], normal=u["normal"], fr=c.get("frame"), ly=c["layout"], b=c.get("border_color"), fa=c.get("full_art"), r=c["rarity"][0].upper())
