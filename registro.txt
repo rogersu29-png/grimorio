@@ -1,0 +1,31 @@
+default_cards 2026-12-28T22:06:42.962+00:00 56280501
+all_cards 2026-12-28T22:23:31.318+00:00 218785878
+en papel 110992 con edición española 54824 Counter({'lowres': 36897, 'placeholder': 10432, 'highres_scan': 7494, 'missing': 1})
+índice que ya había (110992, 256)
+calculadas 600 de 44391 18 s
+calculadas 6600 de 44391 205 s
+calculadas 12600 de 44391 392 s
+calculadas 18600 de 44391 578 s
+calculadas 24600 de 44391 764 s
+calculadas 30600 de 44391 949 s
+calculadas 36600 de 44391 1135 s
+calculadas 42600 de 44391 1322 s
+españolas en el índice 44391
+energía que conserva {96: 0.613, 128: 0.731, 160: 0.827}
+españolas con buena imagen 7494 del resto 36897
+muestra Counter({'es moderna': 300, 'es antigua': 150, 'en moderna': 150, 'en antigua': 100})
+0 de 700
+50 de 700
+100 de 700
+150 de 700
+200 de 700
+250 de 700
+300 de 700
+350 de 700
+400 de 700
+450 de 700
+500 de 700
+550 de 700
+600 de 700
+650 de 700
+FIN
