@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { Check, Minus, Plus } from "lucide-react";
+import { Check, ImageOff, Minus, Plus } from "lucide-react";
 import type { Card, Finish } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
@@ -15,6 +15,8 @@ export function CardImage({ card, lang, size = "normal", face = "front", classNa
   const [failed, setFailed] = useState<string | null>(null);
   const url = imageUrl(card, size, lang, face);
   const shape = cn("block aspect-[63/88] w-full rounded-[4.75%/3.4%] bg-muted", className);
+  // En una miniatura no cabe el texto: se queda el hueco.
+  if ((!url || failed === url) && size === "small") return <span className={cn(shape, "grid place-content-center text-muted-foreground")}><ImageOff size={16} strokeWidth={1.75} aria-label="Imagen no disponible" /></span>;
   if (!url || failed === url) return <span className={cn(shape, "grid place-content-center gap-2 p-4 text-center text-sm text-muted-foreground")}><strong className="font-medium text-foreground">{displayName(card, lang)}</strong>Imagen no disponible</span>;
   return <img src={url} alt="" loading="lazy" decoding="async" className={cn(shape, "object-cover")} onError={() => setFailed(url)} />;
 }

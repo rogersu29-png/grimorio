@@ -123,7 +123,7 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
 }) {
   const { byCard, change, prefs, refs, setMap } = useStore(), { decks } = useDecks();
   const mine = byCard.get(card.id) ?? [], copies = copiesOf(mine);
-  const [language, setLanguage] = useState(defaults(card, prefs.language).language), [condition, setCondition] = useState("NM"), [custom, setCustom] = useState(false), [toDeck, setToDeck] = useState(false), [more, setMore] = useState(false);
+  const [language, setLanguage] = useState(defaults(card, prefs.language).language), [condition, setCondition] = useState("NM"), [custom, setCustom] = useState(false), [toDeck, setToDeck] = useState(false), [more, setMore] = useState(false), [noArt, setNoArt] = useState(false);
   const [history, setHistory] = useState<PricePoint[] | null>(null), wanted = part === "precio";
   useEffect(() => {
     if (!wanted) return;
@@ -142,7 +142,7 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
       <div {...swipe} className="-mx-4 -mt-2 md:sticky md:top-0 md:mx-0 md:mt-0 md:self-start">
         {/* En el móvil, la ilustración; en el PC hay sitio para la carta entera. */}
         <button type="button" className="art block w-full -outline-offset-2 md:hidden" aria-label={`Ver la carta entera: ${name}`} onClick={whole}>
-          {art ? <img key={art} src={art} alt="" decoding="async" className="aspect-[16/9] w-full bg-muted object-cover object-[50%_30%]" /> : <span className="grid aspect-[16/9] place-content-center bg-muted text-sm text-muted-foreground">Imagen no disponible</span>}
+          {art && !noArt ? <img src={art} alt="" decoding="async" className="aspect-[16/9] w-full bg-muted object-cover object-[50%_30%]" onError={() => setNoArt(true)} /> : <span className="grid aspect-[16/9] place-content-center bg-muted text-sm text-muted-foreground">Imagen no disponible</span>}
         </button>
         <button type="button" className="foil glow hidden w-full rounded-[4.75%/3.4%] md:block" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={`Ver la carta entera: ${name}`} onClick={whole}><CardImage card={card} lang={prefs.language} size="large" /></button>
         <p className="flex min-h-9 items-center justify-between gap-4 px-4 text-xs text-muted-foreground md:px-0"><span className="min-w-0 truncate">{card.artist && `Ilustración de ${card.artist}`}</span><button type="button" className="min-h-9 shrink-0 rounded-sm underline underline-offset-4 hover:text-foreground hover:no-underline" onClick={whole}>{card.has_back ? "Ver las dos caras" : "Ver carta entera"}</button></p>
