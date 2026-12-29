@@ -84,7 +84,7 @@ porset = {(c["s"], c["c"]): i for i, c in CAT.items() if i in have}
 for s in N["es"]:
     try:
         r = json.loads(get(f"https://api.scryfall.com/cards/search?q=lang%3Aes+set%3A{s}&unique=prints")); time.sleep(.2)
-        l = [c for c in r["data"] if c.get("image_uris") and c["image_status"] == "highres_scan" and (c["set"], c["collector_number"]) in porset]
+        l = [c for c in r["data"] if c.get("image_uris") and c["image_status"] in ("highres_scan", "lowres") and (c["set"], c["collector_number"]) in porset]
         Q += [("español", porset[c["set"], c["collector_number"]], c["image_uris"]["png"]) for c in random.sample(l, min(len(l), N["por_set_es"]))]
     except Exception as e: di("es", s, e)
 di("muestra", collections.Counter(q[0] for q in Q))
@@ -132,17 +132,17 @@ for n, ((grupo, i, _), ruta) in enumerate(zip(Q, rutas)):
         a = time.time(); v8 = emb([c], E8)[0]; T["identificar int8"].append(time.time() - a); r["int8"] = busca(v8, G8); r["fp16"] = busca(emb([c], E16)[0], G8); q0 = jit
         if P is not None:
             try:
-                for modo in ("ajustar", "estirar"):
+                for modo in ("estirar",):
                     a = time.time(); q1, sc = esquinas(f, modo); T["esquinas"].append(time.time() - a); lado = np.linalg.norm(q[1] - q[0]); dos = [q1, np.roll(q1, 2, 0)]
                     r["err_" + modo] = round(float(min(np.linalg.norm(z - q, axis=1).mean() for z in dos) / lado), 4); b2 = [busca(emb([enderezar(f, z, 320, 448)], E16)[0], G8) for z in dos]; k2 = int(b2[1][1] > b2[0][1]); r["pose_" + modo] = b2[k2]; r["sc_" + modo] = round(sc, 2)
-                    if modo == "ajustar": q0 = dos[k2]; r["derecha"] = bool(np.linalg.norm(q0 - q, axis=1).mean() / lado < .25)
+                    q0 = dos[k2]; r["derecha"] = bool(np.linalg.norm(q0 - q, axis=1).mean() / lado < .25)
             except Exception:
                 if n < 2: di(traceback.format_exc()[-900:])
         for e in (.02, .04, .07): r[f"error{int(e * 100)}"] = busca(emb([enderezar(f, (q + np.random.normal(0, e * .7 * np.linalg.norm(q[1] - q[0]), (4, 2))).astype(np.float32), 320, 448)], E16)[0], G8)
         r["ocr"] = linea(enderezar(f, q0)); r["ocr_corte"] = linea(enderezar(f, jit)); R.append(r)
     if n % 50 == 0: di(n, "de", len(Q))
 limpio = [dict(id=q[1], g=q[0], t=linea(cv2.resize(cv2.imread(p), (CW, CH), interpolation=cv2.INTER_CUBIC))) for p, q in zip(rutas, Q)]
-usadas = {x for r in R for k in ("corte", "int8", "fp16", "pose_ajustar", "pose_estirar", "error2", "error4", "error7") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
+usadas = {x for r in R for k in ("corte", "int8", "fp16", "pose_estirar", "error2", "error4", "error7") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
 json.dump(dict(filas=R, limpio=limpio, cat={i: {k: CAT[i][k] for k in ("o", "a", "n", "s", "c", "d", "fr", "ly", "b", "fa", "r")} for i in usadas}, tiempos={k: [round(float(np.median(v)) * 1000, 1), len(v)] for k, v in T.items()}, indice=len(ids), artes=len(arte)), open(f"{OUT}/datos.json", "w"), ensure_ascii=False)
 for f in (m16, pose16): shutil.copy(f, OUT)
 if N.get("completar"): np.clip(np.round(G * 127 / np.abs(G).max(1, keepdims=True)), -127, 127).astype(np.int8).tofile(f"{OUT}/indice_i8.bin"); json.dump(ids, open(f"{OUT}/indice_ids.json", "w"))

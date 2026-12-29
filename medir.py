@@ -22,7 +22,7 @@ NIVEL = {  # inclinación, giro, desenfoque, movimiento, reflejo, luz desigual, 
     "mala": dict(persp=.16, giro=25, blur=2.3, mov=7, brillo=.85, luz=.5, funda=.14, ruido=13)}
 
 def foto(card, nivel, vuelta=0):
-    p = NIVEL[nivel]; W, H = 1100, 1440; h = random.uniform(.68, .82) * H; w = h * CW / CH
+    p = NIVEL[nivel]; W, H = 1000, 1778; w = random.uniform(.68, .84) * W; h = w * CH / CW
     c = card.astype(np.float32)
     if p["funda"]: c = c * (1 - p["funda"]) + 235 * p["funda"]
     if p["brillo"]:  # reflejo ancho y punto de luz
