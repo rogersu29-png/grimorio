@@ -42,7 +42,7 @@ export type Action =
 export type Tool =
   | { do: "life"; side: Side; amount: number } | { do: "draw"; side: Side; amount: number } | { do: "damage"; id: number; amount: number }
   | { do: "change"; id: number; power: number; toughness: number; stays: boolean } | { do: "set"; id: number; power: number; toughness: number }
-  | { do: "tap"; id: number } | { do: "move"; id: number; to: "hand" | "grave" | "exile" | "top" | "bottom" | "table"; side?: Side }
+  | { do: "tap"; id: number } | { do: "shuffle"; side: Side } | { do: "move"; id: number; to: "hand" | "grave" | "exile" | "top" | "bottom" | "table"; side?: Side }
   | { do: "token"; side: Side; name: string; power: number; toughness: number; keywords: Keyword[] };
 
 export const HAND = 7, LIFE = 20;
@@ -279,6 +279,7 @@ function tool(m: Match, op: Tool) {
     case "damage": p!.damage = Math.max(0, p!.damage + op.amount); return say(`${op.amount} de daño a ${name}`);
     case "change": { const l = op.stays ? p!.extra : p!.bonus; l[0] += op.power; l[1] += op.toughness; return say(`${name}: ${op.power >= 0 ? "+" : ""}${op.power}/${op.toughness >= 0 ? "+" : ""}${op.toughness}`); }
     case "set": p!.base = [op.power, op.toughness]; return say(`${name} es ${op.power}/${op.toughness}`);
+    case "shuffle": m.players[op.side].library = mix(m, m.players[op.side].library); return say(op.side === 0 ? "Barajas tu biblioteca" : "Barajas la biblioteca del rival");
     case "tap": p!.tapped = !p!.tapped; return say(`${name}: ${p!.tapped ? "girada" : "enderezada"}`);
     case "move": {
       const real = lift(m, op.id), home = m.players[m.owner[op.id]];
@@ -288,7 +289,7 @@ function tool(m: Match, op: Tool) {
     }
     case "token": {
       const id = m.defs.length;
-      m.defs = [...m.defs, { key: `ficha-${id}`, name: op.name, kind: "creature", cost: { generic: 0, pips: [], x: 0, odd: false }, text: "", power: op.power, toughness: op.toughness, variable: false, keywords: op.keywords, mana: [], amount: 1, tappedIn: false, effects: [], support: "auto" }];
+      m.defs = [...m.defs, { key: `ficha-${id}`, name: op.name, kind: "creature", cost: { generic: 0, pips: [], x: 0, odd: false }, text: "", power: op.power, toughness: op.toughness, variable: false, keywords: op.keywords, mana: [], amount: 1, tappedIn: false, effects: [], support: "auto", asks: false }];
       m.owner = [...m.owner, op.side]; m.tokens = [...m.tokens, id];
       enter(m, id, op.side);
       return say(`Ficha: ${op.name} ${op.power}/${op.toughness}`);
@@ -313,7 +314,10 @@ export function play(prev: Match, s: Side, a: Action): Match {
       if (m.players[other(s)].kept) beginTurn(m); else m.waiting = other(s);
       return m;
     case "draw": drawFor(m, s, 1); m.step = "main"; break;
-    case "land": drop(me.hand, a.id); me.landPlayed = true; enter(m, a.id, s); m.log.push({ t: "play", side: s, id: a.id }); break;
+    case "land":
+      drop(me.hand, a.id); me.landPlayed = true; enter(m, a.id, s); m.log.push({ t: "play", side: s, id: a.id });
+      if (def(m, a.id).asks) { m.pending = { id: a.id, back: m.step }; m.step = "resolve"; }
+      break;
     case "cast": {
       const d = def(m, a.id), spell = d.kind === "instant" || d.kind === "sorcery";
       for (const id of payment(prev, s, a.id, a.pay)!) find(m, id)!.tapped = true;
@@ -321,7 +325,7 @@ export function play(prev: Match, s: Side, a: Action): Match {
       m.log.push({ t: "play", side: s, id: a.id, ...(a.aim && { target: a.aim }) });
       if (!spell) enter(m, a.id, s); else if (d.support === "auto") { carryOut(m, s, a.id, a.aim); me.grave.push(a.id); }
       // Una carta que la app no entiende nunca se da por resuelta: se para hasta que la persona dice que ya está.
-      if (d.support !== "auto") { m.pending = { id: a.id, back: m.step }; m.step = "resolve"; }
+      if (d.asks) { m.pending = { id: a.id, back: m.step }; m.step = "resolve"; }
       m.passes = 0;
       break;
     }

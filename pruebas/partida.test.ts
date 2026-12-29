@@ -113,7 +113,7 @@ ok("cuatro atacan a la vez", lives(fight(board([body("1/1"), body("1/1"), body("
 }
 // ---------- cartas a mano ----------
 {
-  const odd = card("Pacto", "{G}", "Sorcery", "Do something strange."), odder = body("2/2", "Whenever this creature attacks, scry 1.");
+  const odd = card("Pacto", "{G}", "Sorcery", "Do something strange."), odder = body("2/2", "When this creature enters, scry 1."), calm = body("2/2", "Whenever this creature attacks, scry 1.");
   let m = board([F, F, body("1/1")], [body("3/3")], [odd, odder]);
   const foe = m.table.find((p) => p.side === 1)!.id;
   m = play(m, 0, { t: "cast", id: 3 });
@@ -128,6 +128,11 @@ ok("cuatro atacan a la vez", lives(fight(board([body("1/1"), body("1/1"), body("
   ok("resuelta: al cementerio y sigue", [m.step, m.players[0].grave.includes(3)], ["main", true]);
   m = play(m, 0, { t: "cast", id: 4 });
   ok("la criatura con ayuda entra y avisa", [m.step, !!find(m, 4)], ["resolve", true]);
+  ok("si no hay nada que hacer al llegar, no se para", [calm.support, calm.asks, play(board([F], [], [calm]), 0, { t: "cast", id: 1 }).step], ["partial", false, "main"]);
+  const shock = card("Paso", "", "Land — Forest", "As this land enters, you may pay 2 life."), t = play(board([], [], [shock]), 0, { t: "land", id: 0 });
+  ok("una tierra que pide algo al llegar para", [t.step, t.pending?.id], ["resolve", 0]);
+  const before = m.players[0].library.length, mixed = play(m, 0, { t: "tool", op: { do: "shuffle", side: 0 } });
+  ok("barajar no pierde cartas", [mixed.players[0].library.length, new Set(mixed.players[0].library).size], [before, before]);
   ok("la partida anterior no cambia", board([F], []).players[0].life, 20);
 }
 

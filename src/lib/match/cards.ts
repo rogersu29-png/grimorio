@@ -21,6 +21,7 @@ export interface CardDef {
   power: number; toughness: number; /** Fuerza o resistencia que no es un número: la pone la persona. */ variable: boolean;
   keywords: Keyword[]; /** Colores que da al girarla. */ mana: string[]; /** Cuánto maná da de una vez. */ amount: number;
   tappedIn: boolean; effects: Effect[]; support: Support;
+  /** Al jugarla hay algo que hacer a mano en ese momento. Si no, la ayuda se pide cuando toque. */ asks: boolean;
 }
 /** Lo que se guarda de cada carta. */
 export interface CardData { key: string; name: string; mana_cost: string | null; type_line: string | null; oracle_text: string | null; power?: string | null; toughness?: string | null }
@@ -71,7 +72,7 @@ export function readCard(d: CardData): CardDef {
   const type = d.type_line ?? "", types = type.split(" — ")[0], subtypes = type.split(" — ")[1] ?? "", twoFaces = type.includes(" // ") || d.name.includes(" // ");
   const kind: Kind = /\bLand\b/.test(types) ? "land" : /\bCreature\b/.test(types) ? "creature" : /\bInstant\b/.test(types) ? "instant" : /\bSorcery\b/.test(types) ? "sorcery" : "other";
   const cost = readCost(d.mana_cost), keywords = new Set<Keyword>(), mana = new Set<string>(), effects: Effect[] = [];
-  let amount = 1, tappedIn = false, unknown = twoFaces || cost.odd || cost.x > 0;
+  let amount = 1, tappedIn = false, unknown = twoFaces || cost.odd || cost.x > 0, asks = unknown;
   if (kind === "land") for (const s of subtypes.split(" ")) if (BASIC[s]) mana.add(BASIC[s]);
   const text = (d.oracle_text ?? "").replace(/\([^)]*\)/g, "");
   for (const raw of twoFaces ? [] : text.split("\n")) {
@@ -87,15 +88,18 @@ export function readCard(d: CardData): CardDef {
     // De momento, un solo objetivo por carta: con dos habría que elegirlos por separado.
     if (effect && !(("target" in effect) && effects.some((e) => "target" in e))) { effects.push(effect); continue; }
     unknown = true;
+    if (/\benters\b|\bas (this|you)\b|when you cast|choose/i.test(line)) asks = true;
   }
   const p = Number(d.power), t = Number(d.toughness), variable = kind === "creature" && !(d.power && d.toughness && Number.isInteger(p) && Number.isInteger(t));
-  if (variable) unknown = true;
+  if (variable) unknown = asks = true;
   if ((kind === "instant" || kind === "sorcery") && !effects.length) unknown = true;
   if (kind === "other" && !mana.size) unknown = true;
+  // Un hechizo que no se entiende siempre para la partida.
+  if (unknown && (kind === "instant" || kind === "sorcery")) asks = true;
   const body = kind === "creature" || kind === "land" || kind === "other";
   return {
     key: d.key, name: d.name, kind, cost, text: d.oracle_text ?? "", power: variable ? 0 : p || 0, toughness: variable ? 0 : t || 0, variable,
     keywords: [...keywords], mana: [...mana], amount, tappedIn, effects: unknown && !body ? [] : effects,
-    support: !unknown ? "auto" : body && !/\b(Planeswalker|Battle)\b/.test(types) && !twoFaces ? "partial" : "manual",
+    support: !unknown ? "auto" : body && !/\b(Planeswalker|Battle)\b/.test(types) && !twoFaces ? "partial" : "manual", asks,
   };
 }

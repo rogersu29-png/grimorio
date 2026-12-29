@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from "react";
 import { flushSync } from "react-dom";
-import { Flag, History, Settings2, Undo2, X } from "lucide-react";
+import { Flag, Hand, History, LogOut, Settings2, Undo2, X } from "lucide-react";
 import { readCard, type CardDef } from "../lib/match/cards.ts";
-import { aimed, aims, canAim, canAttack, canBlock, creatures, def, find, HAND, isCreature, payment, play, powerOf, refuse, start, toughnessOf, view, type Action, type Aim, type Event, type Match, type Permanent, type Side } from "../lib/match/engine.ts";
+import { aimed, aims, canAim, canAttack, canBlock, creatures, def, find, HAND, isCreature, payment, play, powerOf, refuse, start, toughnessOf, view, type Action, type Aim, type Event, type Match, type Permanent, type Side, type Tool } from "../lib/match/engine.ts";
 import { HOUSE, type HouseId } from "../lib/match/house.ts";
 import { think } from "../lib/match/rival.ts";
 import { CardArt } from "./art.tsx";
 import { bolt, cardEl, glide, impact, lunge, middle, pileEl, pop, seatEl, snapshot, vanish, wait, type Point } from "./motion.ts";
+import { Hands } from "./Hands.tsx";
+import { Pics, usePic, type Pic } from "./pics.ts";
 import { cardText, explain, KINDS, say, shortKeys, tell, type Lesson } from "./words.ts";
 import beginnerFace from "./img/rival-principiante.webp";
 import expertFace from "./img/rival-experto.webp";
@@ -18,35 +20,46 @@ import parchment from "./img/mesa-pergamino.webp";
 
 // ---------- ajustes ----------
 const MATS = [{ id: "bordado", name: "Bordado", img: "" }, { id: "pizarra", name: "Pizarra", img: slate }, { id: "madera", name: "Madera", img: wood }, { id: "pano", name: "Paño", img: felt }, { id: "pergamino", name: "Pergamino", img: parchment }] as const;
-export interface Options { deck: HouseId; first: "me" | "foe" | "random"; /** Partida guiada: consejos y explicación de cada combate. */ guide: boolean; /** Robar sin tocar la biblioteca. */ autoDraw: boolean; mat: (typeof MATS)[number]["id"] }
+/** Un mazo de la persona, ya leído: qué sabe hacer la app con cada carta y cómo se ve. */
+export interface OwnDeck { id: string; name: string; art: string | null; cards: CardDef[]; pics: Record<string, Pic>; /** Por qué no se puede jugar todavía. */ stop: string | null; note: string | null }
+export interface Options { /** Un mazo de la casa o el número de uno propio. */ deck: string; first: "me" | "foe" | "random"; /** Partida guiada: consejos y explicación de cada combate. */ guide: boolean; /** Robar sin tocar la biblioteca. */ autoDraw: boolean; mat: (typeof MATS)[number]["id"] }
 const KEY = "grimorio_partida", BASE: Options = { deck: "bosque", first: "random", guide: true, autoDraw: false, mat: "bordado" };
-const load = (): Options => { try { const o = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Options>; return { ...BASE, ...o, deck: o.deck && o.deck in HOUSE ? o.deck : BASE.deck }; } catch { return BASE; } };
+const load = (): Options => { try { const o = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Options>; return { ...BASE, ...o }; } catch { return BASE; } };
 const keep = (o: Options) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* Sin sitio: solo se pierde el recuerdo. */ } };
-/** Para las pruebas: con #semilla=N sale siempre la misma partida. */
-const fixed = Number(new URLSearchParams(location.hash.slice(1)).get("semilla")) || 0;
+/** Para las pruebas: con semilla=N en la dirección sale siempre la misma partida. */
+const fixed = Number(new URLSearchParams(location.hash.slice(1)).get("semilla") ?? new URLSearchParams(location.search).get("semilla")) || 0;
 const die = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 
-export function Game() {
-  const [options, setOptions] = useState(load), [round, setRound] = useState<{ n: number; match: Match } | null>(null);
+const NONE: Record<string, Pic> = {};
+export function Game({ own, wanted, exit, news }: { own?: OwnDeck[]; /** Mazo elegido al abrir. */ wanted?: string; exit?: () => void; /** Aviso sobre los mazos propios. */ news?: string }) {
+  const [saved, setOptions] = useState(() => ({ ...load(), ...(wanted && { deck: wanted }) })), [round, setRound] = useState<{ n: number; match: Match } | null>(null);
+  // Si el mazo recordado ya no está, se vuelve a uno de la casa.
+  const mine = own?.find((d) => d.id === saved.deck && !d.stop), options: Options = mine || saved.deck in HOUSE ? saved : { ...saved, deck: BASE.deck };
   const change = useCallback((p: Partial<Options>) => setOptions((o) => { const next = { ...o, ...p }; keep(next); return next; }), []);
   const begin = () => {
-    const foe = (Object.keys(HOUSE) as HouseId[]).filter((k) => k !== options.deck), cards = (k: HouseId) => HOUSE[k].cards.map((c) => ({ ...readCard(c), key: c.art }));
+    const foe = (Object.keys(HOUSE) as HouseId[]).filter((k) => k !== options.deck), house = (k: HouseId) => HOUSE[k].cards.map((c) => ({ ...readCard(c), key: c.art }));
     const first: Side = options.first === "me" ? 0 : options.first === "foe" ? 1 : die(2) ? 1 : 0;
-    setRound((r) => ({ n: (r?.n ?? 0) + 1, match: start(cards(options.deck), cards(foe[die(foe.length)]), first, fixed || die(2 ** 31)) }));
+    setRound((r) => ({ n: (r?.n ?? 0) + 1, match: start(mine ? mine.cards : house(options.deck as HouseId), house(foe[die(foe.length)]), first, fixed || die(2 ** 31)) }));
   };
-  return <div className="m-root" data-mat={options.mat} style={{ "--mat": options.mat === "bordado" ? "none" : `url("${MATS.find((x) => x.id === options.mat)!.img}")` } as CSSProperties}>
+  return <Pics.Provider value={mine?.pics ?? NONE}><div className="m-root" data-mat={options.mat} style={{ "--mat": options.mat === "bordado" ? "none" : `url("${MATS.find((x) => x.id === options.mat)!.img}")` } as CSSProperties}>
     <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}><defs><linearGradient id="m-brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f3dc98" /><stop offset=".5" stopColor="#c79c3b" /><stop offset="1" stopColor="#7d5a17" /></linearGradient></defs></svg>
-    {round ? <Table key={round.n} initial={round.match} options={options} change={change} again={begin} leave={() => setRound(null)} /> : <Lobby options={options} change={change} begin={begin} />}
-  </div>;
+    {round ? <Table key={round.n} initial={round.match} options={options} change={change} again={begin} leave={() => setRound(null)} /> : <Lobby options={options} change={change} begin={begin} own={own} news={news} exit={exit} />}
+  </div></Pics.Provider>;
 }
 
-function Lobby({ options, change, begin }: { options: Options; change: (p: Partial<Options>) => void; begin: () => void }) {
+/** Cuántas cartas lleva la app sola y cuántas no, en palabras. */
+function Cover({ cards }: { cards: CardDef[] }) {
+  const n = (k: CardDef["support"]) => cards.filter((c) => c.support === k).length, [a, p, h] = [n("auto"), n("partial"), n("manual")], w = (x: number) => ({ width: `${(100 * x) / cards.length}%` });
+  return <span className="m-cover"><i><i className="a" style={w(a)} /><i className="p" style={w(p)} /><i className="h" style={w(h)} /></i><small>{a} las juega la app{p > 0 && `, ${p} con tu ayuda`}{h > 0 && `, ${h} las resuelves tú`}</small></span>;
+}
+function Lobby({ options, change, begin, own, news, exit }: { options: Options; change: (p: Partial<Options>) => void; begin: () => void; own?: OwnDeck[]; news?: string; exit?: () => void }) {
   return <main className="m-lobby"><div className="m-page m-skin">
     <Corners />
-    <h1>Partida</h1>
-    <section><h2>Tu mazo</h2><div className="m-decks">{Object.values(HOUSE).map((d) => {
+    <div className="m-title"><h1>Partida</h1>{exit && <button type="button" className="m-leather" onClick={exit}><LogOut size={18} strokeWidth={1.75} />Salir</button>}</div>
+    {own && <section><h2>Tus mazos</h2>{own.length > 0 ? <div className="m-decks">{own.map((d) => <button key={d.id} type="button" className="m-deck" disabled={!!d.stop} aria-pressed={options.deck === d.id} onClick={() => change({ deck: d.id })}><span className="m-deck-art">{d.art ? <img src={d.art} alt="" /> : <CardArt art="impulso" color="G" />}</span><span><b>{d.name}</b>{d.stop ? <small>{d.stop}</small> : <Cover cards={d.cards} />}{d.note && !d.stop && <small>{d.note}</small>}</span></button>)}</div> : <p>{news ?? "Todavía no tienes mazos guardados. Puedes probar con los de Grimorio."}</p>}</section>}
+    <section><h2>{own ? "Mazos de Grimorio" : "Tu mazo"}</h2><div className="m-decks">{Object.values(HOUSE).map((d) => {
       const star = d.cards.find((c) => c.art === (d.id === "bosque" ? "coloso" : "draco"))!;
-      return <button key={d.id} type="button" className="m-deck" aria-pressed={options.deck === d.id} onClick={() => change({ deck: d.id as HouseId })}><span className="m-deck-art"><CardArt art={star.art} color={d.id === "bosque" ? "G" : "R"} /></span><span><b>{d.name}</b><small>{d.about}</small></span></button>;
+      return <button key={d.id} type="button" className="m-deck" aria-pressed={options.deck === d.id} onClick={() => change({ deck: d.id })}><span className="m-deck-art"><CardArt art={star.art} color={d.id === "bosque" ? "G" : "R"} /></span><span><b>{d.name}</b><small>{d.about}</small></span></button>;
     })}</div></section>
     <section><h2>Rival</h2><div className="m-foes">
       {[{ n: "Principiante", t: "Juega lo que puede y ataca si lo ve seguro.", i: beginnerFace, on: true }, { n: "Experto", t: "Llegará después.", i: expertFace, on: false }, { n: "Extremo", t: "Llegará después.", i: extremeFace, on: false }].map((f) => <button key={f.n} type="button" className="m-foe-card" aria-pressed={f.on} disabled={!f.on}><img src={f.i} alt="" /><span><b>{f.n}</b><small>{f.t}</small></span></button>)}
@@ -66,7 +79,7 @@ const Mats = ({ value, onValue }: { value: Options["mat"]; onValue: (v: Options[
 const Switch = ({ on, set, title, text }: { on: boolean; set: (v: boolean) => void; title: string; text: string }) => <button type="button" role="switch" aria-checked={on} className="m-switch" onClick={() => set(!on)}><span><b>{title}</b><small>{text}</small></span><i aria-hidden="true" /></button>;
 
 // ---------- piezas ----------
-const colorOf = (d: CardDef) => d.cost.pips[0]?.[0] ?? d.mana[0] ?? "G";
+const colorOf = (d: CardDef) => d.cost.pips[0]?.[0] ?? d.mana[0] ?? "C";
 const Corners = () => <>{[0, 90, 180, 270].map((r) => <svg key={r} className={`m-corner r${r}`} viewBox="0 0 54 54" aria-hidden="true"><path d="M2 2h50q-3 9-13 10-9 1-11 8 1 7-6 9-8 2-9 11-1 9-11 12z" fill="url(#m-brass)" stroke="#4a3309" /><path d="M7 7h33q-4 4-11 5-6 2-7 8-5 1-8 6-4 7-7 14z" fill="none" stroke="#5f430f" strokeWidth="1.2" /></svg>)}</>;
 const star = (x: number, y: number, k: number) => `M${x} ${y - k}Q${x + k * 0.14} ${y - k * 0.14} ${x + k} ${y}Q${x + k * 0.14} ${y + k * 0.14} ${x} ${y + k}Q${x - k * 0.14} ${y + k * 0.14} ${x - k} ${y}Q${x - k * 0.14} ${y - k * 0.14} ${x} ${y - k}z`;
 const SKIES: [number, number][][][] = [[[[60, 250], [130, 190], [110, 110], [196, 70]], [[716, 60], [770, 128], [846, 110], [872, 214], [800, 276]]], [[[54, 60], [120, 120], [96, 210], [150, 268], [206, 250]], [[702, 270], [756, 200], [842, 238], [866, 130], [786, 70]]]];
@@ -76,11 +89,13 @@ const Spark = ({ flip = false }) => <svg className="m-spark" viewBox="0 0 150 54
 const Cost = ({ d }: { d: CardDef }) => d.kind === "land" ? null : <span className="m-cost">{d.cost.generic > 0 && <i className="C">{d.cost.generic}</i>}{d.cost.pips.map((p, i) => <i key={i} className={p[0]} />)}</span>;
 /** Una carta pequeña, en la mano o en la mesa. */
 function Face({ d, m, p }: { d: CardDef; m?: Match; p?: Permanent }) {
-  const hurt = !!p && p.damage > 0, up = !!p && (p.bonus[0] > 0 || p.bonus[1] > 0);
+  const hurt = !!p && p.damage > 0, up = !!p && p.bonus[0] + p.extra[0] + p.bonus[1] + p.extra[1] > 0, pic = usePic(d.key), [bad, setBad] = useState(false);
+  const size = d.kind === "creature" && <span className={`m-pt${hurt ? " hurt" : up ? " up" : ""}`}>{p && m ? (d.variable && !p.base ? "?/?" : `${powerOf(m, p)}/${toughnessOf(m, p) - p.damage}`) : d.variable ? "*/*" : `${d.power}/${d.toughness}`}</span>;
+  if (pic?.url && !bad) return <span className={`m-face pic ${colorOf(d)} ${d.kind}`}><img src={pic.url} alt="" draggable={false} decoding="async" onError={() => setBad(true)} />{p && size}{p && d.support !== "auto" && <i className="m-help" title="Tiene algo que haces tú" />}</span>;
   return <span className={`m-face ${colorOf(d)} ${d.kind}`}>
     <span className="m-name"><span>{d.name}</span>{!p && <Cost d={d} />}</span>
     <CardArt art={d.key} color={colorOf(d)} />
-    {d.kind === "creature" ? <><span className="m-keys">{shortKeys(d)}</span><span className={`m-pt${hurt ? " hurt" : up ? " up" : ""}`}>{p && m ? `${powerOf(m, p)}/${toughnessOf(m, p) - p.damage}` : `${d.power}/${d.toughness}`}</span></> : d.kind !== "land" && <span className="m-keys">{KINDS[d.kind]}</span>}
+    {d.kind === "creature" ? <><span className="m-keys">{shortKeys(d)}</span>{size}</> : d.kind !== "land" && <span className="m-keys">{KINDS[d.kind]}</span>}
   </span>;
 }
 const Banner = ({ life, side }: { life: number; side: Side }) => <span className={`m-banner s${side}`} aria-label={`${side === 0 ? "Tus vidas" : "Vidas del rival"}: ${life}`}>
@@ -96,7 +111,7 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
   const [lives, setLives] = useState<[number, number]>([20, 20]), [show, setShow] = useState<number | null>(null), [banner, setBanner] = useState("");
   const [chosen, setChosen] = useState<number[]>([]), [pairs, setPairs] = useState<[number, number][]>([]), [picked, setPicked] = useState<number | null>(null);
   const [aiming, setAiming] = useState<number | null>(null), [focus, setFocus] = useState<number | null>(null), [sheet, setSheet] = useState(false), [drag, setDrag] = useState<number | null>(null);
-  const [note, setNote] = useState<Lesson | null>(null), [hint, setHint] = useState(""), [panel, setPanel] = useState<"log" | "settings" | "grave0" | "grave1" | null>(null), [undo, setUndo] = useState<Match | null>(null);
+  const [note, setNote] = useState<Lesson | null>(null), [hint, setHint] = useState(""), [panel, setPanel] = useState<"log" | "settings" | "grave0" | "grave1" | "library" | "hand" | null>(null), [undo, setUndo] = useState<Match | null>(null), [tools, setTools] = useState(false), [held2, setHeld2] = useState<number | null>(null);
   const dice = useRef({ seed: fixed || die(2 ** 31) }), arrow = useRef<SVGPathElement>(null), guide = useRef(options.guide);
   guide.current = options.guide;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -117,7 +132,7 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
     const next = play(prev, s, a), events = next.log.slice(prev.log.length);
     working.current = true;
     flushSync(() => { setBusy(true); setAiming(null); setChosen([]); setPicked(null); setSheet(false); if (a.t !== "land" && a.t !== "cast") setUndo(null); if (a.t !== "block") setPairs([]); });
-    await perform(prev, events, s, { setShow, bump: (side, n) => setLives((l) => (side === 0 ? [l[0] + n, l[1]] : [l[0], l[1] + n])), setFocus });
+    await perform(prev, events, s, { setShow, bump: (side, n) => setLives((l) => (side === 0 ? [l[0] + n, l[1]] : [l[0], l[1] + n])), setFocus }).catch((e: unknown) => console.error("Movimiento", e)); // Un movimiento que falle no puede parar la partida.
     if (!alive.current) return true;
     const rects = snapshot();
     now.current = next;
@@ -135,7 +150,7 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
 
   // El rival y los pasos en los que no hay nada que decidir van solos.
   useEffect(() => {
-    if (busy || note || panel || m.step === "over") return;
+    if (busy || note || panel || (tools && m.waiting === 0) || m.step === "over" || m.step === "resolve") return;
     let a: [Side, Action] | null = null, ms = 450;
     if (m.waiting === 1) { a = [1, think(view(m, 1), 1, dice.current)]; ms = m.step === "keep" ? 50 : m.step === "main" ? 650 : 420; }
     else if (m.step === "draw" && options.autoDraw) a = [0, { t: "draw" }];
@@ -144,12 +159,14 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
     if (!a) return;
     const [s, action] = a, t = setTimeout(() => void act(s, action), ms);
     return () => clearTimeout(t);
-  }, [m, busy, note, panel, options.autoDraw, blockers, canPlay, act]);
+  }, [m, busy, note, panel, tools, options.autoDraw, blockers, canPlay, act]);
 
   const cast = (id: number, aim?: Aim) => { const d = def(m, id); if (d.kind === "land") return void act(0, { t: "land", id }); const probe = refuse(m, 0, { t: "cast", id, aim }); if (aimed(d) && !aim && probe === "Elige un objetivo.") { setSheet(false); setAiming(id); return; } void act(0, { t: "cast", id, aim }); };
+  const byHand = m.waiting === 0 && m.step !== "over" && (tools || m.step === "resolve"), use = (op: Tool) => void act(0, { t: "tool", op });
   const tapCard = (id: number) => {
     const p = find(m, id);
     setFocus(id);
+    if (byHand) return setHeld2(id);
     if (!p) return;
     if (aiming !== null) { if (canAim(m, 0, def(m, aiming), { creature: id })) cast(aiming, { creature: id }); else setAiming(null); return; }
     if (mine && attackers.has(id)) return setChosen((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
@@ -176,7 +193,7 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
     const h = held.current;
     if (!h) return;
     const dx = e.clientX - h.x, dy = e.clientY - h.y;
-    if (!h.moved) { if (Math.hypot(dx, dy) < 9 || !mine || marking || m.step === "keep") return; h.moved = true; clearTimeout(h.timer); setAiming(null); setFocus(h.id); setDrag(h.id); }
+    if (!h.moved) { if (Math.hypot(dx, dy) < 9 || !mine || marking || byHand || m.step === "keep") return; h.moved = true; clearTimeout(h.timer); setAiming(null); setFocus(h.id); setDrag(h.id); }
     if (h.aims && canPlay.has(h.id)) { h.e.style.transform = "translateY(-26px)"; line(middle(h.e), { x: e.clientX, y: e.clientY }); }
     else h.e.style.transform = `translate(${dx}px,${dy}px) scale(1.06)`;
   };
@@ -186,7 +203,8 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
     if (!h) return;
     clearTimeout(h.timer); line(null);
     if (!h.moved) {
-      if (marking) setChosen((l) => (l.includes(h.id) ? l.filter((x) => x !== h.id) : l.length < needed ? [...l, h.id] : [...l.slice(1), h.id]));
+      if (byHand) setHeld2(h.id);
+      else if (marking) setChosen((l) => (l.includes(h.id) ? l.filter((x) => x !== h.id) : l.length < needed ? [...l, h.id] : [...l.slice(1), h.id]));
       else { setFocus(h.id); setSheet(true); }
       return;
     }
@@ -211,14 +229,14 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
     : m.step === "block" ? { text: pairs.length ? "Confirmar bloqueo" : "No bloquear", do: () => void act(0, { t: "block", pairs }) }
     : m.step === "tricks" ? { text: "Seguir", do: () => void act(0, { t: "pass" }) }
     : m.step === "discard" ? { text: `Descartar ${chosen.length} de ${needed}`, do: chosen.length === needed ? () => void act(0, { t: "discard", ids: chosen }) : undefined }
-    : m.step === "main" ? (chosen.length ? { text: `Atacar con ${chosen.length}`, do: () => void act(0, { t: "attack", ids: chosen }) } : { text: "Terminar turno", do: () => void act(0, { t: "end" }) }) : { text: m.step === "keep" ? "Elige tu mano" : "Un momento" };
+    : m.step === "main" ? (chosen.length ? { text: `Atacar con ${chosen.length}`, do: () => void act(0, { t: "attack", ids: chosen }) } : { text: "Terminar turno", do: () => void act(0, { t: "end" }) }) : { text: m.step === "keep" ? "Elige tu mano" : m.step === "resolve" ? "Resuelve la carta" : "Un momento" };
   const side2 = mine && m.step === "main" && attackers.size > 0 && aiming === null ? (chosen.length ? { text: "Quitar ataque", do: () => setChosen([]) } : { text: attackers.size === 1 ? "Atacar" : "Atacar todas", do: () => setChosen([...attackers]) }) : null;
   const phrase = say(m, { selected: chosen.length, aiming: aiming !== null || (drag !== null && !!targets), playable: canPlay.size > 0, attackers: attackers.size > 0, blockers: blockers.size > 0, picked: picked !== null });
   const big = focus !== null && m.defs[focus] ? focus : null, links = m.waiting === 0 && m.step === "block" ? pairs : m.fights.flatMap((f) => f.blockers.map((b) => [b, f.attacker] as [number, number]));
   const fighting = new Set([...m.fights.map((f) => f.attacker), ...chosen.filter((c) => attackers.has(c))]);
 
   const slot = (p: Permanent, n: number) => { const d = def(m, p.id), ready = mine && (attackers.has(p.id) || blockers.has(p.id)) && !fighting.has(p.id); return (
-    <button key={p.id} type="button" data-card={p.id} data-perm data-zone="table" className={["m-slot", d.kind === "creature" ? "big" : "low", p.tapped && "tapped", p.sick && isCreature(m, p) && !d.keywords.includes("haste") && "sick", fighting.has(p.id) && "fighting", ready && "ready", picked === p.id && "picked", isTarget({ creature: p.id }) && "target", pairs.some(([b]) => b === p.id) && "paired"].filter(Boolean).join(" ")}
+    <button key={p.id} type="button" data-card={p.id} data-perm data-zone="table" className={["m-slot", d.kind === "creature" ? "big" : "low", p.tapped && "tapped", p.sick && isCreature(m, p) && !d.keywords.includes("haste") && "sick", fighting.has(p.id) && "fighting", ready && "ready", picked === p.id && "picked", byHand && held2 === p.id && "picked", isTarget({ creature: p.id }) && "target", pairs.some(([b]) => b === p.id) && "paired"].filter(Boolean).join(" ")}
       style={{ "--n": n } as CSSProperties} onClick={() => tapCard(p.id)} onPointerEnter={(e) => e.pointerType === "mouse" && setFocus(p.id)} onContextMenu={(e) => { e.preventDefault(); setFocus(p.id); setSheet(true); }}
       aria-label={`${d.name}${d.kind === "creature" ? `, ${powerOf(m, p)}/${toughnessOf(m, p) - p.damage}` : ""}${p.tapped ? ", girada" : ""}${fighting.has(p.id) ? ", ataca" : ""}`}><Face d={d} m={m} p={p} /></button>); };
   const half = (s: Side) => { const own = m.table.filter((p) => p.side === s), big_ = own.filter((p) => isCreature(m, p)), low = own.filter((p) => !isCreature(m, p)).sort((a, b) => def(m, a.id).name.localeCompare(def(m, b.id).name) || a.id - b.id), pl = m.players[s], rows = [<div key="c" className="m-row creatures">{big_.map((p) => slot(p, big_.length))}</div>, <div key="l" className="m-row lands">{low.map((p) => slot(p, low.length))}</div>]; return (
@@ -232,7 +250,7 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
       </div>
     </section>); };
 
-  return <main className={`m-table${busy ? " busy" : ""}${aiming !== null || targets ? " aiming" : ""}`}>
+  return <main className={`m-table${busy ? " busy" : ""}${byHand ? " hands" : ""}${aiming !== null || targets ? " aiming" : ""}`}>
     <div className="m-mesa" onClick={(e) => { if (e.target === e.currentTarget || (e.target as Element).matches(".m-half,.m-rows,.m-row")) setAiming(null); }}>
       <Corners />{half(1)}
       <div className="m-spine" role="status"><Spark /><span><b>{phrase.text}</b>{options.guide && phrase.tip && mine && <small>{phrase.tip}</small>}</span><Spark flip /></div>
@@ -241,6 +259,7 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
     <button type="button" data-seat={1} className={`m-rival m-skin${isTarget({ player: 1 }) ? " target" : ""}`} onClick={() => tapSeat(1)} aria-label={`Rival principiante, ${lives[1]} vidas, ${foe.hand.length} cartas en la mano`}>
       <Corners /><img src={beginnerFace} alt="" /><span className="m-who"><b>Principiante</b><small>{foe.hand.length} en la mano</small></span><Banner life={lives[1]} side={1} />
     </button>
+    {byHand && <Hands m={m} chosen={held2} clear={() => setHeld2(null)} tool={use} done={() => { setTools(false); setHeld2(null); void act(0, { t: "resolved" }); }} close={() => { setTools(false); setHeld2(null); }} open={setPanel} />}
     <Detail m={m} id={big} sheet={sheet} close={() => setSheet(false)} playable={big !== null && mine && me.hand.includes(big) && canPlay.has(big)} go={() => big !== null && cast(big)} why={big !== null && mine && me.hand.includes(big) && !canPlay.has(big) ? refuse(m, 0, def(m, big).kind === "land" ? { t: "land", id: big } : { t: "cast", id: big }) : null} />
     <section data-seat={0} className={`m-me m-skin${isTarget({ player: 0 }) ? " target" : ""}`} aria-label="Tú" onClick={() => tapSeat(0)}>
       <Corners />
@@ -248,30 +267,31 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
       <Banner life={lives[0]} side={0} />
     </section>
     <div className={`m-hand${m.step === "keep" || m.step === "discard" ? " all" : ""}`} data-pile="hand0" style={{ "--n": me.hand.length } as CSSProperties} aria-label="Tu mano">{me.hand.map((id, i) => { const d = def(m, id), t = i - (me.hand.length - 1) / 2; return (
-      <button key={id} type="button" data-card={id} data-zone="hand" className={["m-inhand", mine && canPlay.has(id) && "ready", (aiming === id || drag === id) && "held", focus === id && sheet && "up", chosen.includes(id) && marking && "marked"].filter(Boolean).join(" ")} style={{ "--t": t } as CSSProperties}
+      <button key={id} type="button" data-card={id} data-zone="hand" className={["m-inhand", mine && canPlay.has(id) && "ready", (aiming === id || drag === id) && "held", focus === id && sheet && "up", ((chosen.includes(id) && marking) || (byHand && held2 === id)) && "marked"].filter(Boolean).join(" ")} style={{ "--t": t } as CSSProperties}
         onPointerDown={down(id)} onPointerMove={moving} onPointerUp={up} onPointerCancel={drop} onPointerEnter={(e) => e.pointerType === "mouse" && !held.current && setFocus(id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFocus(id); if (canPlay.has(id)) cast(id); } }}
         aria-label={`${d.name}, ${KINDS[d.kind]}${canPlay.has(id) ? ", la puedes jugar" : ""}`}><Face d={d} /></button>); })}</div>
     <div className="m-actions">
       <button type="button" className="m-brass" disabled={!main.do} onClick={main.do}>{main.text}</button>
       <div>{side2 && <button type="button" className="m-leather wide" onClick={side2.do}>{side2.text}</button>}
         <button type="button" className="m-leather" aria-label="Deshacer" title="Deshacer" disabled={!undo || busy} onClick={() => { if (undo) { now.current = undo; setM(undo); setLives([undo.players[0].life, undo.players[1].life]); setUndo(null); setChosen([]); } }}><Undo2 size={20} strokeWidth={1.75} /></button>
-        <span className="m-top"><button type="button" className="m-leather" aria-label="Historial" title="Historial" onClick={() => setPanel("log")}><History size={20} strokeWidth={1.75} /></button>
+        <span className="m-top"><button type="button" className="m-leather" aria-label="Ajustar a mano" title="Ajustar a mano" aria-pressed={tools} disabled={m.waiting !== 0 || m.step === "keep" || m.step === "over" || m.step === "resolve"} onClick={() => { setTools(!tools); setHeld2(null); setAiming(null); }}><Hand size={20} strokeWidth={1.75} /></button><button type="button" className="m-leather" aria-label="Historial" title="Historial" onClick={() => setPanel("log")}><History size={20} strokeWidth={1.75} /></button>
         <button type="button" className="m-leather" aria-label="Ajustes de la partida" title="Ajustes" onClick={() => setPanel("settings")}><Settings2 size={20} strokeWidth={1.75} /></button></span></div>
     </div>
 
     <Links pairs={links} busy={busy} m={m} />
     <svg className="m-over" aria-hidden="true"><defs><marker id="m-tip" markerWidth="5" markerHeight="5" refX="3" refY="2.5" orient="auto"><path d="M0 0 5 2.5 0 5z" fill="#ffd97a" /></marker></defs><path ref={arrow} className="m-arrow" markerEnd="url(#m-tip)" /></svg>
     <div data-fx className="m-fx" aria-hidden="true" />
-    {show !== null && <div className="m-show" data-show><Face d={def(m, show)} /><p>{cardText(def(m, show))[0]}</p></div>}
+    {show !== null && <div className="m-show" data-show><Face d={def(m, show)} />{def(m, show).support === "auto" && <p>{cardText(def(m, show))[0]}</p>}</div>}
     {banner && <div className="m-turn" role="status">{banner}</div>}
     {hint && <div className="m-hint" role="alert">{hint}</div>}
     {m.step === "keep" && m.waiting === 0 && <div className="m-opening m-skin" role="dialog" aria-label="Tu mano inicial"><Corners /><h2>{me.mulligans ? `Elige ${needed} para poner debajo` : "Tu mano inicial"}</h2><p>{m.first === 0 ? "Empiezas tú y no robas en el primer turno." : "Empieza tu rival."} Tienes {me.hand.filter((c) => def(m, c).kind === "land").length} tierras.{options.guide && " Entre dos y cuatro suele ser una buena mano."}</p><div><button type="button" className="m-brass" disabled={chosen.length !== me.mulligans} onClick={() => void act(0, { t: "keep", sink: chosen })}>Me la quedo</button><button type="button" className="m-leather" disabled={me.mulligans > 5} onClick={() => void act(0, { t: "mulligan" })}>Cambiarla</button></div></div>}
     {note && <div className="m-veil" onClick={(e) => e.target === e.currentTarget && setNote(null)}><section className="m-lesson m-skin" role="dialog" aria-label={note.title}><Corners /><div className="m-lesson-cards">{note.cards.map((id) => <Face key={id} d={def(m, id)} />)}</div><div><h2>{note.title}</h2>{note.lines.map((l, i) => <p key={i}>{l}</p>)}<div className="m-buttons"><button type="button" className="m-brass" autoFocus onClick={() => setNote(null)}>Entendido</button><button type="button" className="m-plain" onClick={() => { change({ guide: false }); setNote(null); }}>No explicar más</button></div></div></section></div>}
     {panel && <div className="m-veil" onClick={(e) => e.target === e.currentTarget && setPanel(null)}><section className="m-panel m-skin" role="dialog" aria-label={panel === "log" ? "Historial" : panel === "settings" ? "Ajustes" : "Cementerio"}>
-      <header><h2>{panel === "log" ? "Historial" : panel === "settings" ? "Ajustes de la partida" : panel === "grave0" ? "Tu cementerio" : "Cementerio del rival"}</h2><button type="button" className="m-leather" aria-label="Cerrar" onClick={() => setPanel(null)}><X size={20} strokeWidth={1.75} /></button></header>
+      <header><h2>{panel === "log" ? "Historial" : panel === "settings" ? "Ajustes de la partida" : panel === "library" ? "Tu mazo" : panel === "hand" ? "Tu mano" : panel === "grave0" ? "Tu cementerio" : "Cementerio del rival"}</h2><button type="button" className="m-leather" aria-label="Cerrar" onClick={() => setPanel(null)}><X size={20} strokeWidth={1.75} /></button></header>
       {panel === "log" && <ol className="m-log">{m.log.map((e, i) => ({ i, e, t: tell(m, e) })).filter((x) => x.t).reverse().map((x) => <li key={x.i} className={x.e.t === "turn" ? "turn" : ""}>{x.t}</li>)}</ol>}
       {panel === "settings" && <div className="m-settings"><Switch on={options.guide} set={(guide_) => change({ guide: guide_ })} title="Partida guiada" text="Consejos y explicación de cada combate." /><Switch on={options.autoDraw} set={(autoDraw) => change({ autoDraw })} title="Robar solo" text="La carta de cada turno llega sin tocar la biblioteca." /><div><h3>Fondo de la mesa</h3><Mats value={options.mat} onValue={(mat) => change({ mat })} /></div><button type="button" className="m-leather wide" disabled={m.step === "over"} onClick={() => { setPanel(null); void act(0, { t: "concede" }); }}><Flag size={18} strokeWidth={1.75} />Rendirse</button></div>}
-      {(panel === "grave0" || panel === "grave1") && (() => { const g = m.players[panel === "grave0" ? 0 : 1].grave; return g.length ? <div className="m-grid">{[...g].reverse().map((id) => <button key={id} type="button" className="m-pick" onClick={() => { setFocus(id); setPanel(null); setSheet(true); }}><Face d={def(m, id)} /></button>)}</div> : <p>Aquí van las cartas que mueren, los hechizos usados y lo que se descarta. Todavía no hay ninguna.</p>; })()}
+      {panel === "library" && <p>Está por orden alfabético, no por el orden en que saldrán. Después de buscar, baraja.</p>}
+      {(panel === "grave0" || panel === "grave1" || panel === "library" || panel === "hand") && (() => { const g = panel === "hand" ? m.players[0].hand : panel === "library" ? [...m.players[0].library].sort((a, b) => def(m, b).name.localeCompare(def(m, a).name)) : m.players[panel === "grave0" ? 0 : 1].grave; return g.length ? <div className="m-grid">{[...g].reverse().map((id) => <button key={id} type="button" className="m-pick" onClick={() => { setPanel(null); if (byHand) return setHeld2(id); setFocus(id); setSheet(true); }}><Face d={def(m, id)} /></button>)}</div> : panel === "hand" || panel === "library" ? <p>No queda ninguna carta.</p> : <p>Aquí van las cartas que mueren, los hechizos usados y lo que se descarta. Todavía no hay ninguna.</p>; })()}
     </section></div>}
     {m.step === "over" && !busy && !note && <div className="m-veil"><section className="m-end m-skin" role="dialog" aria-label="Fin de la partida"><Corners /><img src={beginnerFace} alt="" /><div><h2>{m.winner === null ? "Empate" : m.winner === 0 ? "Has ganado" : "Ha ganado tu rival"}</h2><p>{(() => { const e = m.log.at(-1); return e?.t !== "end" ? "" : e.why === "concede" ? "Te has rendido." : e.why === "library" ? (m.winner === 0 ? "A tu rival no le quedaban cartas que robar." : "No te quedaban cartas que robar.") : `Quedáis ${m.players[0].life} a ${m.players[1].life} en el turno ${m.turn}.`; })()}</p><div className="m-buttons"><button type="button" className="m-brass" onClick={again}>Otra partida</button><button type="button" className="m-leather" onClick={leave}>Cambiar de mazo</button></div></div></section></div>}
   </main>;
@@ -279,13 +299,14 @@ function Table({ initial, options, change, again, leave }: { initial: Match; opt
 
 /** La carta en grande: fija en el PC, se abre desde abajo en el móvil. */
 function Detail({ m, id, sheet, close, playable, go, why }: { m: Match; id: number | null; sheet: boolean; close: () => void; playable: boolean; go: () => void; why: string | null }) {
-  const d = id === null ? null : def(m, id), p = id === null ? undefined : find(m, id);
+  const d = id === null ? null : def(m, id), p = id === null ? undefined : find(m, id), pic = usePic(d?.key ?? "");
+  const help = d && (d.support === "auto" ? null : d.support === "partial" ? "La app la mueve, ataca y bloquea. Lo demás del texto lo haces tú con los botones de «Ajustar a mano»." : "Esta la resuelves tú: al jugarla salen los botones.");
   return <aside className={`m-detail${sheet && d ? " open" : ""}`} aria-label="Carta en grande" onClick={(e) => e.target === e.currentTarget && close()}><div className={`m-bigcard ${d ? colorOf(d) : ""}`}>
     {d ? <>
       <div className="m-bigname"><b>{d.name}</b><Cost d={d} /></div>
-      <CardArt art={d.key} color={colorOf(d)} />
-      <div className="m-kind"><span>{KINDS[d.kind]}</span>{d.kind === "creature" && <b>{p ? `${powerOf(m, p)}/${toughnessOf(m, p)}` : `${d.power}/${d.toughness}`}</b>}</div>
-      <div className="m-text">{cardText(d).map((t) => <p key={t}>{t}</p>)}{p && p.damage > 0 && <p>Tiene {p.damage} de daño este turno.</p>}{p?.sick && isCreature(m, p) && p.side === 0 && !d.keywords.includes("haste") && <p>Acaba de llegar: podrá atacar en tu próximo turno.</p>}</div>
+      {pic?.url ? <div className="m-real"><img src={pic.url} alt="" /></div> : <CardArt art={d.key} color={colorOf(d)} />}
+      <div className="m-kind"><span>{pic?.type || KINDS[d.kind]}</span>{d.kind === "creature" && <b>{p ? `${powerOf(m, p)}/${toughnessOf(m, p)}` : `${d.power}/${d.toughness}`}</b>}</div>
+      <div className="m-text">{pic ? pic.text.split("\n").filter((t) => t && t !== "//").map((t, i) => <p key={i}>{t}</p>) : cardText(d).map((t) => <p key={t}>{t}</p>)}{help && <p className="m-why">{help}</p>}{p && p.damage > 0 && <p>Tiene {p.damage} de daño este turno.</p>}{p?.sick && isCreature(m, p) && p.side === 0 && !d.keywords.includes("haste") && <p>Acaba de llegar: podrá atacar en tu próximo turno.</p>}</div>
       {playable ? <button type="button" className="m-brass" onClick={go}>{aimed(d) ? "Elegir objetivo" : "Jugar"}</button> : why ? <p className="m-why">{why}</p> : null}
       <button type="button" className="m-leather m-close" onClick={close}>Cerrar</button>
     </> : <p className="m-empty">Toca una carta para verla en grande.</p>}
@@ -331,7 +352,7 @@ async function perform(m: Match, events: Event[], s: Side, ui: { setShow: (id: n
       }
     } else if (e.t === "hit") {
       const f = m.fights.find((x) => x.attacker === e.from || x.blockers.includes(e.from));
-      if (!f) { land(e); await wait(420); continue; }
+      if (!f) { land(e); const n = events[i + 1]; if (n?.t === "life" && n.amount < 0) i++; await wait(420); continue; }
       const group = [e];
       for (let j = i + 1; j < events.length; j++) {
         const n = events[j];
@@ -342,7 +363,7 @@ async function perform(m: Match, events: Event[], s: Side, ui: { setShow: (id: n
       const lead = group.find((h) => h.from === f.attacker) ?? group[0];
       await lunge(cardEl(lead.from), at(lead.to), () => group.forEach(land), pace);
       await wait(90 * pace);
-    } else if (e.t === "life" && e.amount > 0) { pop(seatEl(e.side), `+${e.amount}`, "good"); ui.bump(e.side, e.amount); await wait(380); }
+    } else if (e.t === "life") { pop(seatEl(e.side), e.amount > 0 ? `+${e.amount}` : `−${-e.amount}`, e.amount > 0 ? "good" : "hurt"); ui.bump(e.side, e.amount); await wait(380); }
     else if (e.t === "die") {
       const all = [e.id];
       while (events[i + 1]?.t === "die") all.push((events[++i] as { id: number }).id);

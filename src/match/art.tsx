@@ -2,7 +2,7 @@
 import { memo } from "react";
 
 /** Cielo, suelo y luz de cada familia. */
-const SKY: Record<string, [string, string, string]> = { G: ["#0f2a1c", "#3f7a48", "#d9f0a8"], R: ["#2b0d0a", "#a3442a", "#ffcf7a"] };
+const SKY: Record<string, [string, string, string]> = { G: ["#0f2a1c", "#3f7a48", "#d9f0a8"], R: ["#2b0d0a", "#a3442a", "#ffcf7a"], W: ["#3a3323", "#b5a46d", "#fff7d6"], U: ["#0c1d33", "#2f6aa3", "#c4e6ff"], B: ["#17121d", "#5a4a70", "#d9c6f0"], C: ["#1c1f26", "#646b78", "#e6e9ef"] };
 const D: Record<string, string> = {
   forest: "M50 8 30 40h9L24 62h12L18 84h27v10h10V84h27L64 62h12L61 40h9z",
   mountain: "M4 88 34 36l11 17L62 20l34 68zM62 20 53 38l7-2 5 6 6-4z",
@@ -29,7 +29,7 @@ const D: Record<string, string> = {
 };
 const HILLS = "M0 74q18-14 36-6t30-4 34 2v34H0z";
 export const CardArt = memo(function CardArt({ art, color }: { art: string; color: string }) {
-  const [dark, mid, light] = SKY[color] ?? SKY.G, id = `cielo-${color}`, mark = art === "forest" || art === "mountain";
+  const [dark, mid, light] = SKY[color] ?? SKY.C, id = `cielo-${color}`, mark = art === "forest" || art === "mountain";
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="m-art">
       <defs><radialGradient id={id} cx="50%" cy="34%" r="75%"><stop offset="0" stopColor={light} stopOpacity=".85" /><stop offset=".28" stopColor={mid} /><stop offset="1" stopColor={dark} /></radialGradient></defs>

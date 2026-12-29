@@ -14,7 +14,7 @@ def abrir(br, vp, semilla, opciones="{}", **k):
     g.goto(f"{URL}#semilla={semilla}"); g.get_by_role("button", name="Empezar partida").click(); return g
 boton = lambda g: g.locator(".m-actions>.m-brass")
 def libre(g, ms=15000):
-    g.wait_for_function("()=>document.querySelector('.m-end,.m-lesson,.m-opening')||(!document.querySelector('.m-table.busy')&&!document.querySelector('.m-actions>.m-brass').disabled)", timeout=ms)
+    g.wait_for_function("()=>document.querySelector('.m-end,.m-lesson,.m-opening')||(!document.querySelector('.m-table.busy')&&(!document.querySelector('.m-actions>.m-brass').disabled||/^Descartar/.test(document.querySelector('.m-actions>.m-brass').innerText)))", timeout=ms)
 def cabe(g, que):
     """Nada se sale de la pantalla ni tapa los botones."""
     fuera = g.evaluate("""()=>{const W=innerWidth,H=innerHeight,o=[];for(const e of document.querySelectorAll('.m-slot,.m-actions button,.m-pile,.m-rival,.m-me,.m-spine')){const r=e.getBoundingClientRect();if(r.left<-1||r.top<-1||r.right>W+1||r.bottom>H+1)o.push(e.className+' '+[r.left,r.top,r.right,r.bottom].map(Math.round))}
@@ -80,6 +80,11 @@ with sync_playwright() as p:
         turno(g)
     ok("explica el combate", g.locator(".m-lesson p").count() > 0); g.wait_for_timeout(300); g.screenshot(path=f"{SAL}/juego-explica.png")
     g.get_by_role("button", name="No explicar más").click(); libre(g); ok("se apaga y se recuerda", g.evaluate("JSON.parse(localStorage.getItem('grimorio_partida')).guide"), False); g.context.close()
+    # --- con los ajustes a mano abiertos, el rival sigue jugando
+    g = abrir(br, PC, 12, "{deck:'bosque',first:'me',guide:false,autoDraw:true}"); libre(g); g.locator(".m-opening .m-brass").click(); libre(g)
+    g.get_by_role("button", name="Ajustar a mano").click(); g.locator(".m-hands").wait_for(); boton(g).click(); g.wait_for_timeout(300)
+    g.wait_for_function("()=>document.querySelectorAll('.m-table:not(.busy) .m-hands').length>0", timeout=20000); g.get_by_role("button", name="Historial").click(); ok("el rival ha jugado", "Tu rival juega" in g.locator(".m-log").inner_text()); g.locator(".m-panel header button").click()
+    g.locator(".m-hands header button").click(); ok("se cierra", g.locator(".m-hands").count(), 0); ok("sin fallos", g.fallos, []); g.context.close()
     # --- partidas enteras
     finales = []
     for i, (vp, mazo) in enumerate([(PC, "bosque"), (MOVIL, "forja"), (MOVIL, "bosque"), (PC, "forja"), (dict(viewport=dict(width=1024, height=640)), "bosque"), (dict(viewport=dict(width=360, height=640), is_mobile=True, has_touch=True), "forja")]):
