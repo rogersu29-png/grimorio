@@ -127,14 +127,16 @@ export async function once(op: string, p: Record<string, unknown>): Promise<stri
 
 // La API devuelve como mucho 1.000 filas por petición.
 async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
+  const get = async (from: number) => {
     const { data, error } = await page(from, from + PAGE - 1);
     if (error) throw error;
-    const rows = data as T[];
-    out.push(...rows);
-    if (rows.length < PAGE) return out;
-  }
+    return data as T[];
+  };
+  const out = await get(0);
+  // Casi siempre basta con la primera. Si no, las siguientes van a la vez, de cuatro en cuatro.
+  for (let from = PAGE; out.length === from; from += 4 * PAGE)
+    for (const rows of await Promise.all([0, 1, 2, 3].map((k) => get(from + k * PAGE)))) out.push(...rows);
+  return out;
 }
 
 export const fetchSets = () =>

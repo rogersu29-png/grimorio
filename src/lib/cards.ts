@@ -16,7 +16,7 @@ export const dateTime = (iso: string) => new Date(iso).toLocaleString("es-ES", {
 /** Con más de dos días sin lectura, los precios se señalan como atrasados. */
 export const pricesLate = (day: string | null | undefined) => !!day && Date.now() - Date.parse(day) > 3 * 864e5;
 
-export const label = (list: { code: string; label: string }[], code: string) => list.find((o) => o.code === code)?.label ?? code;
+const label = (list: { code: string; label: string }[], code: string) => list.find((o) => o.code === code)?.label ?? code;
 export const finishLabel = (c: string) => label(CARD_FINISHES, c);
 export const langLabel = (c: string) => label(CARD_LANGUAGES, c);
 export const conditionLabel = (c: string) => label(CARD_CONDITIONS, c);
@@ -123,7 +123,6 @@ export function matchesPicks(card: Card, colors: string[], rarities: string[]): 
   return color && (rarities.length === 0 || rarities.includes(card.rarity));
 }
 
-export const RARITY_COLOR: Record<string, string> = { mythic: "var(--mythic)", rare: "var(--rare)", uncommon: "var(--uncommon)" };
+const RARITY_COLOR: Record<string, string> = { mythic: "var(--mythic)", rare: "var(--rare)", uncommon: "var(--uncommon)" };
 export const rarityColor = (r: string) => RARITY_COLOR[r] ?? "var(--common)";
-export const RARITY_ORDER = ["common", "uncommon", "rare", "mythic", "special", "bonus"];
 export const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();

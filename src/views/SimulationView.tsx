@@ -1,12 +1,12 @@
 import { ChevronRight, SquareStack } from "lucide-react";
 import { plural } from "../lib/cards";
 import { artUrl, deckColors, deckCover, formatLabel, review, useDecks } from "../lib/decks";
+import { turnOf } from "../lib/games";
 import { useStore } from "../lib/store";
 import { ManaCost } from "../components/Mana";
 import { TopActions } from "../components/TopActions";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
-import { turnOf } from "./PlayView";
 
 /** Elegir un mazo y probarlo. Los mazos se crean y se cambian en Colección. */
 export function SimulationView() {

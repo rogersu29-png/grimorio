@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Toaster } from "sonner";
 import { auth, storedUser, type User } from "./lib/session";
 import { StoreProvider, useStore } from "./lib/store";
@@ -9,18 +9,20 @@ import { Button } from "./components/ui/button";
 import { Notice, RowsSkeleton } from "./components/ui/display";
 import { LoginView } from "./views/LoginView";
 import { CollectionView, type CollectionTab } from "./views/CollectionView";
-import { ValueView } from "./views/ValueView";
 import { SetView } from "./views/SetView";
 import { PortalView } from "./views/PortalView";
 import { MarketView } from "./views/MarketView";
-import { ScanView } from "./views/ScanView";
 import { ScansProvider } from "./lib/scan/list";
 import { SimulationView } from "./views/SimulationView";
 import { DeckView } from "./views/DeckView";
-import { PlayView } from "./views/PlayView";
-import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { dateTime, shortDate } from "./lib/cards";
+import { later } from "./lib/later";
+
+const ValueView = later(() => import("./views/ValueView").then((m) => ({ default: m.ValueView })));
+const ScanView = later(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
+const PlayView = later(() => import("./views/PlayView").then((m) => ({ default: m.PlayView })));
+const ArchivistView = later(() => import("./views/ArchivistView").then((m) => ({ default: m.ArchivistView })));
 
 const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
 
@@ -129,7 +131,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
       {(!online || error || slow) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} No se pueden guardar cambios.` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""}` : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
         {online && <Button variant="outline" onClick={() => void reload()}>Reintentar</Button>}</Notice></div>}
       {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (
-        <>
+        <Suspense fallback={<RowsSkeleton />}>
           {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas", "mazos"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
           {route === "expansions" && param && <SetView key={param} code={param} back={list} />}
           {route === "decks" && param && <DeckView key={param} id={param} />}
@@ -140,7 +142,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "scan" && <ScanView part={param} />}
           {route === "settings" && <SettingsView email={email} />}
-        </>
+        </Suspense>
       )}
       <Toaster theme={prefs.theme === "claro" ? "light" : "dark"} position="bottom-center" mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
         toastOptions={{ style: { background: "var(--card)", borderColor: "var(--input)", color: "var(--foreground)", fontFamily: "var(--font-sans)" }, actionButtonStyle: { background: "var(--primary)", color: "var(--primary-foreground)", height: 32, padding: "0 12px" } }} />

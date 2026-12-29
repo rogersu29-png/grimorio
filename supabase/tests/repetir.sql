@@ -53,3 +53,5 @@ select prueba.ok('buscar: con dos letras, solo el nombre exacto', (select array_
 select prueba.ok('buscar: con tres, en cualquier parte y sin acentos', (select array_agg(name) = '{Owlbear}' from public.search_cards('buh')) and (select array_agg(name) = '{Owlbear}' from public.search_deck_cards('búh')));
 select prueba.ok('buscar: los comodines no cuentan como letras', (select count(*) = 0 from public.search_cards('%%%')) and (select count(*) = 0 from public.search_deck_cards('__')) and (select array_agg(name) = '{Ow}' from public.search_cards('o%w')));
 select prueba.ok('buscar: vacío no da nada', (select count(*) = 0 from public.search_cards('  ')));
+select prueba.ok('permisos: ninguna tabla se puede vaciar desde la app', (select count(*) = 0 from information_schema.role_table_grants where grantee in ('anon', 'authenticated') and table_schema = 'public' and privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER')));
+select prueba.ok('permisos: todas las tablas tienen protección por fila', (select count(*) = 0 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity));

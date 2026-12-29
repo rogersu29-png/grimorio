@@ -6,6 +6,7 @@ import { num, plural } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { isLand, review, shortName, useDecks, type Deck, type DeckRow } from "../lib/decks";
 import { between, canMulligan, deal, HAND, keep, mulligan, toBottom, type Game, type Setup } from "../lib/simulator";
+import { games, listOf } from "../lib/games";
 import { useStore } from "../lib/store";
 import { CardImage } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
@@ -25,13 +26,6 @@ export function PlayView({ id, fromDeck }: { id: string; fromDeck: boolean }) {
   if (!decks) return <RowsSkeleton />;
   return <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No encuentro ese mazo" text="Puede que lo hayas borrado."><Button asChild><a href="#/mazos">Ver mazos</a></Button></Empty>;
 }
-
-/** La prueba sigue ahí al ir a otra pantalla. Se pierde al cerrar la app o si cambia el mazo. */
-const games = new Map<string, { list: string; game: Game }>();
-
-const listOf = (deck: Deck) => deck.cards.filter((r) => r.board !== "side").map((r) => `${r.board}:${r.card.id}:${r.quantity}`).sort().join();
-/** En qué turno se dejó la prueba de un mazo. 0: no hay ninguna a medias. */
-export const turnOf = (deck: Deck) => { const g = games.get(deck.id); return g && g.list === listOf(deck) ? g.game.turn : 0; };
 
 function Play({ deck, fromDeck }: { deck: Deck; fromDeck: boolean }) {
   const { prefs, setPrefs } = useStore(), commander = deck.format === "commander";
