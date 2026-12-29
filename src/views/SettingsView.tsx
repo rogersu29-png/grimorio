@@ -8,6 +8,7 @@ import { PALETTES } from "../lib/uiPrefs";
 import { Button } from "../components/ui/button";
 import { SelectField, SwitchField } from "../components/ui/fields";
 import { VersionField, ViewField } from "../components/FilterBar";
+import { BackupSection } from "../components/BackupSection";
 
 interface InstallEvent extends Event { prompt: () => Promise<void> }
 let installEvent: InstallEvent | null = null;
@@ -65,6 +66,7 @@ export function SettingsView({ email }: { email: string }) {
           {sync?.last_error && <> Último aviso: {sync.last_error}</>}
         </p>
       </Section>
+      <Section title="Copia de seguridad"><BackupSection /></Section>
       <Section title="Cuenta">
         <div className="flex flex-wrap items-center justify-between gap-4"><span className="min-w-0 truncate text-sm">{email}</span><Button variant="outline" onClick={() => void logout()}><LogOut size={18} strokeWidth={1.75} />Cerrar sesión</Button></div>
       </Section>
