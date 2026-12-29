@@ -3,7 +3,7 @@ import type { Card, Finish, Item } from "./api";
 /** Cambios que se pueden hacer sin conexión: sumar y quitar copias, en la colección y en los mazos. */
 export type Op = "change_quantity" | "change_item" | "set_deck_card";
 /** Un cambio hecho aquí que el servidor todavía no ha confirmado. La clave no cambia nunca: enviarlo dos veces no lo aplica dos veces. */
-export interface Entry { key: string; n: number; at: string; op: Op; p: Record<string, string | number>; card: Card; /** Envíos sin respuesta. Con alguno, puede que ya esté guardado. */ tries: number; /** Se hizo sin conexión. */ off: boolean; /** Último envío sin respuesta. */ sent?: string }
+export interface Entry { key: string; n: number; at: string; op: Op; p: Record<string, string | number>; card: Card; /** Envíos sin respuesta. Con alguno, puede que ya esté guardado. */ tries: number; /** Se hizo sin conexión. */ off: boolean; /** Primer envío sin respuesta. Reintentar no lo cambia: el servidor cuenta los 30 días desde que lo aplicó. */ sent?: string }
 /** Un cambio que el servidor ha rechazado, con el motivo. */
 export interface Refused { key: string; at: string; card: Card; delta: number; why: string }
 

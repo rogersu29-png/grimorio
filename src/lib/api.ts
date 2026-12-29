@@ -123,8 +123,8 @@ export async function once(op: string, p: Record<string, unknown>, key: string =
     const { data, error, status } = await supabase.rpc("apply_once", { p_key: key, p_op: op, p: { ...p, user } }).abortSignal(stop.signal);
     clearTimeout(t);
     if (!error) return data as string | null;
-    // 401: la sesión se estaba renovando y el cambio no ha entrado.
-    if (status > 0 && status < 502 && status !== 401) throw Object.assign(new Error(error.message), { status, code: error.code });
+    // Solo se para si el servidor dice que no. Con la sesión renovándose (401), saturado (408, 429) o averiado (5xx), se repite.
+    if (isRefusal({ status })) throw Object.assign(new Error(error.message), { status, code: error.code });
     if (wait) await pause(wait);
   }
   throw new Unsure("El servidor no contesta. En cuanto vuelva, comprobaré si el cambio se guardó.");
