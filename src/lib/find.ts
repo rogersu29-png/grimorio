@@ -1,9 +1,12 @@
 import type { Card } from "./api";
 import { normalize } from "./cards";
 
-/** Con menos letras, el servidor da solo las cartas más jugadas que empiezan así. */
+/** Con menos letras, lo que va por dentro de una palabra no cuenta. */
 export const FEW_LETTERS = 3;
-export const isShort = (text: string) => normalize(text).length < FEW_LETTERS;
+/** Con una o dos letras, o tres sin signos, el servidor da solo las cartas más jugadas que empiezan así. */
+export const isShort = (text: string) => { const t = normalize(text); return t.length < FEW_LETTERS || /^[a-z0-9]{3}$/.test(t); };
+/** Si ninguna carta empieza por esas tres letras, el servidor manda todas las que las llevan dentro. */
+export const isPartial = (text: string, cards: Card[]) => isShort(text) && (normalize(text).length < FEW_LETTERS || cards.some((c) => { const f = fit(c, normalize(text)); return f >= 0 && f < 3; }));
 
 const seen = new WeakMap<Card, string[]>();
 const namesOf = (c: Card) => {

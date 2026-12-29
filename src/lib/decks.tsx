@@ -99,7 +99,7 @@ export function review(d: Deck, lang: string) {
     }
   }
   if (!commander && side > 15) problems.push(`El banquillo admite 15 cartas y llevas ${side}.`);
-  const note = size < goal ? `Faltan ${goal - size}` : commander && size > goal ? `Sobran ${size - goal}` : side ? `Y ${side} de banquillo` : "Mazo completo";
+  const note = size < goal ? `${goal - size === 1 ? "Falta" : "Faltan"} ${goal - size}` : commander && size > goal ? `${size - goal === 1 ? "Sobra" : "Sobran"} ${size - goal}` : side ? `Y ${side} de banquillo` : "Mazo completo";
   return { size, goal, bad, problems, unknown, note };
 }
 
