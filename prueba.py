@@ -44,11 +44,17 @@ def emb(bgrs, s=None):
     for b in bgrs:
         x = ((cv2.cvtColor(cv2.resize(b, (TW, TH), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]; v.append(s.run(None, {i.name: x.astype(np.float16) if "16" in i.type else x})[0][0].astype(np.float32))
     v = np.asarray(v, np.float32); return v / np.linalg.norm(v, axis=1, keepdims=True)
-def esquinas(img):
-    H, W = img.shape[:2]; x = (cv2.cvtColor(cv2.resize(img, (640, 640), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255).transpose(2, 0, 1)[None]; feed = {}
-    for i in P.get_inputs(): feed[i.name] = x.astype(np.float16 if "16" in i.type else np.float32) if len(i.shape) == 4 else np.array([[640, 640]], np.int64 if "int64" in i.type else np.float32)
-    o = dict(zip([x.name for x in P.get_outputs()], P.run(None, feed))); kp = np.asarray(o["keypoints"], np.float32).reshape(-1, 4, 2); sc = np.asarray(o["scores"], np.float32).reshape(-1)
-    j = int(sc.argmax()); q = kp[j].copy(); q *= [W, H] if np.abs(q).max() <= 2 else [W / 640, H / 640]; return q, float(sc[j]), kp, sc
+def ordena(q):
+    """Sentido de las agujas del reloj, empezando por el lado corto de arriba. Queda la duda de si está del revés."""
+    c = q.mean(0); q = q[np.argsort(np.arctan2(q[:, 1] - c[1], q[:, 0] - c[0]))]
+    if np.linalg.norm(q[1] - q[0]) + np.linalg.norm(q[3] - q[2]) > np.linalg.norm(q[2] - q[1]) + np.linalg.norm(q[0] - q[3]): q = np.roll(q, -1, 0)
+    return q if q[:2, 1].mean() <= q[2:, 1].mean() else np.roll(q, 2, 0)
+def esquinas(img, modo="ajustar"):
+    H, W = img.shape[:2]; L = max(H, W); ox, oy = ((L - W) // 2, (L - H) // 2) if modo == "ajustar" else (0, 0)
+    b = cv2.copyMakeBorder(img, oy, L - H - oy, ox, L - W - ox, cv2.BORDER_CONSTANT, value=(114, 114, 114)) if modo == "ajustar" else img
+    x = (cv2.cvtColor(cv2.resize(b, (640, 640), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255).transpose(2, 0, 1)[None]
+    o = dict(zip([y.name for y in P.get_outputs()], P.run(None, {P.get_inputs()[0].name: x}))); kp = np.asarray(o["keypoints"], np.float32).reshape(-1, 4, 2); sc = np.asarray(o["scores"], np.float32).reshape(-1); j = int(sc.argmax())
+    return ordena((kp[j] * [L, L] - [ox, oy] if modo == "ajustar" else kp[j] * [W, H]).astype(np.float32)), float(sc[j])
 
 # ---------- Catálogo ----------
 t = time.time(); b = next(x for x in json.loads(get("https://api.scryfall.com/bulk-data"))["data"] if x["type"] == "default_cards"); di(b); u = next(v for k, v in b.items() if "download" in k and isinstance(v, str)); get(u, "cartas.json")
@@ -126,15 +132,17 @@ for n, ((grupo, i, _), ruta) in enumerate(zip(Q, rutas)):
         a = time.time(); v8 = emb([c], E8)[0]; T["identificar int8"].append(time.time() - a); r["int8"] = busca(v8, G8); r["fp16"] = busca(emb([c], E16)[0], G8); q0 = jit
         if P is not None:
             try:
-                a = time.time(); q1, sc, kp, ss = esquinas(f); T["esquinas"].append(time.time() - a); r["err"] = round(float(np.linalg.norm(q1 - q, axis=1).mean() / np.linalg.norm(q[1] - q[0])), 4); r["sc"] = round(sc, 3)
-                if n < 2: di(nivel, "esquinas", q1.round().tolist(), "reales", q.round().tolist(), "crudo", kp.round(3).tolist(), ss.round(3).tolist())
-                r["pose"] = busca(emb([enderezar(f, q1, 320, 448)])[0], G); q0 = q1
+                for modo in ("ajustar", "estirar"):
+                    a = time.time(); q1, sc = esquinas(f, modo); T["esquinas"].append(time.time() - a); lado = np.linalg.norm(q[1] - q[0]); dos = [q1, np.roll(q1, 2, 0)]
+                    r["err_" + modo] = round(float(min(np.linalg.norm(z - q, axis=1).mean() for z in dos) / lado), 4); b2 = [busca(emb([enderezar(f, z, 320, 448)], E16)[0], G8) for z in dos]; k2 = int(b2[1][1] > b2[0][1]); r["pose_" + modo] = b2[k2]; r["sc_" + modo] = round(sc, 2)
+                    if modo == "ajustar": q0 = dos[k2]; r["derecha"] = bool(np.linalg.norm(q0 - q, axis=1).mean() / lado < .25)
             except Exception:
                 if n < 2: di(traceback.format_exc()[-900:])
+        for e in (.02, .04, .07): r[f"error{int(e * 100)}"] = busca(emb([enderezar(f, (q + np.random.normal(0, e * .7 * np.linalg.norm(q[1] - q[0]), (4, 2))).astype(np.float32), 320, 448)], E16)[0], G8)
         r["ocr"] = linea(enderezar(f, q0)); r["ocr_corte"] = linea(enderezar(f, jit)); R.append(r)
     if n % 50 == 0: di(n, "de", len(Q))
 limpio = [dict(id=q[1], g=q[0], t=linea(cv2.resize(cv2.imread(p), (CW, CH), interpolation=cv2.INTER_CUBIC))) for p, q in zip(rutas, Q)]
-usadas = {x for r in R for k in ("corte", "int8", "fp16", "pose") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
+usadas = {x for r in R for k in ("corte", "int8", "fp16", "pose_ajustar", "pose_estirar", "error2", "error4", "error7") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
 json.dump(dict(filas=R, limpio=limpio, cat={i: {k: CAT[i][k] for k in ("o", "a", "n", "s", "c", "d", "fr", "ly", "b", "fa", "r")} for i in usadas}, tiempos={k: [round(float(np.median(v)) * 1000, 1), len(v)] for k, v in T.items()}, indice=len(ids), artes=len(arte)), open(f"{OUT}/datos.json", "w"), ensure_ascii=False)
 for f in (m16, pose16): shutil.copy(f, OUT)
 if N.get("completar"): np.clip(np.round(G * 127 / np.abs(G).max(1, keepdims=True)), -127, 127).astype(np.int8).tofile(f"{OUT}/indice_i8.bin"); json.dump(ids, open(f"{OUT}/indice_ids.json", "w"))
