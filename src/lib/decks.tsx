@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { errorText, supabase, type Card, type Item } from "./api";
+import { errorText, isNetwork, once, supabase, type Card, type Item } from "./api";
+import { readSaved, save } from "./saved";
 import { displayName } from "./cards";
 import { FORMAT_LABELS } from "./mtg";
 import { useStore } from "./store";
@@ -211,25 +212,33 @@ async function fetchDecks(id?: string): Promise<Deck[]> {
 }
 
 export function DecksProvider({ children }: { children: React.ReactNode }) {
-  const { items, prefs } = useStore();
+  const { items, prefs, userId, stamp } = useStore();
   const [decks, setDecks] = useState<Deck[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
   /** Lo último leído de la base de datos: si un cambio falla y no se puede releer, se vuelve aquí. */
   const saved = useRef<Deck[] | null>(null);
+  /** Si lo que se ve viene del servidor. Mientras no, son los mazos guardados en el dispositivo. */
+  const read = useRef(false);
 
   const reload = useCallback(async () => {
     try {
       const d = await fetchDecks();
       saved.current = d;
+      read.current = true;
       if (pending.current === 0) setDecks(d);
       setError(null);
     } catch (e) {
+      read.current = false;
       setError(errorText(e));
     }
   }, []);
+  // Cuando el servidor vuelve a contestar, los mazos que no se pudieron leer se piden otra vez.
+  useEffect(() => { if (stamp && !read.current) void reload(); }, [stamp, reload]);
+  useEffect(() => { if (!decks || !read.current) return; const t = setTimeout(() => void save(userId, "mazos", decks), 1500); return () => clearTimeout(t); }, [userId, decks]);
   useEffect(() => {
+    void readSaved<Deck[]>(userId, "mazos").then((s) => { if (s && !read.current && !saved.current) { saved.current = s.data; setDecks(s.data); } });
     void reload();
     let last = Date.now();
     const onShow = () => {
@@ -239,16 +248,16 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
     };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
-  }, [reload]);
+  }, [reload, userId]);
 
   /** Los cambios van en cola. Al vaciarse se vuelve a leer el mazo, y así no se pisan pulsaciones seguidas. */
-  const enqueue = useCallback((id: string, job: () => PromiseLike<{ error: unknown }>) => {
+  const enqueue = useCallback((id: string, job: () => PromiseLike<{ error: unknown } | string | null>) => {
     pending.current++;
     const task = queue.current.then(async () => {
       let ok = true;
       try {
-        const { error: e } = await job();
-        if (e) throw e;
+        const r = await job();
+        if (r && typeof r === "object" && r.error) throw r.error;
       } catch (e) {
         ok = false;
         toast.error(errorText(e));
@@ -260,6 +269,8 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
         saved.current = put(saved.current);
         if (pending.current === 0) setDecks(put);
       } catch {
+        // No se ha podido releer: se vuelve a lo último seguro y se pide todo cuando conteste el servidor.
+        read.current = false;
         if (!ok && saved.current) setDecks(saved.current);
       }
       return ok;
@@ -271,18 +282,11 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
   const patchDeck = useCallback((id: string, f: (d: Deck) => Deck) => setDecks((old) => old && old.map((d) => (d.id === id ? f(d) : d))), []);
 
   const create = useCallback(async (name: string, format: string, cards?: ListCard[]) => {
-    if (cards?.length) {
-      const { data, error: e } = await supabase.rpc("create_deck", { p_name: name.trim(), p_format: format, p_cards: cards });
-      if (e) { toast.error(errorText(e)); return null; }
+    try {
+      const id = await once("create_deck", { name: name.trim(), format, cards: cards ?? [] });
       await reload();
-      return data as string;
-    }
-    const { data, error: e } = await supabase.from("decks").insert({ name: name.trim(), format }).select("id,name,description,format,built_at,created_at").single();
-    if (e) { toast.error(errorText(e)); return null; }
-    const fresh: Deck = { ...(data as Omit<Deck, "cards">), cards: [] };
-    saved.current = [fresh, ...(saved.current ?? [])];
-    setDecks((old) => [fresh, ...(old ?? [])]);
-    return (data as Deck).id;
+      return id;
+    } catch (e) { toast.error(errorText(e)); if (isNetwork(e)) read.current = false; return null; }
   }, [reload]);
 
   const update = useCallback((id: string, patch: Partial<Pick<Deck, "name" | "description" | "format" | "built_at">>) => {
@@ -291,10 +295,11 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
   }, [enqueue, patchDeck]);
 
   const duplicate = useCallback(async (id: string) => {
-    const { data, error: e } = await supabase.rpc("copy_deck", { p_deck: id });
-    if (e) { toast.error(errorText(e)); return null; }
-    await reload();
-    return data as string;
+    try {
+      const copy = await once("copy_deck", { deck: id });
+      await reload();
+      return copy;
+    } catch (e) { toast.error(errorText(e)); if (isNetwork(e)) read.current = false; return null; }
   }, [reload]);
 
   const remove = useCallback(async (id: string) => {
@@ -314,7 +319,7 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
       }
       return { ...d, cards: d.cards.flatMap((r) => (r !== row ? [r] : r.quantity + delta <= 0 ? [] : [{ ...r, quantity: r.quantity + delta }])) };
     });
-    void enqueue(id, () => supabase.rpc("set_deck_card", { p_deck: id, p_card: card.id, p_board: board, p_delta: delta }));
+    void enqueue(id, () => once("set_deck_card", { deck: id, card: card.id, board, delta }));
   }, [enqueue, patchDeck]);
 
   const editCard = useCallback((id: string, row: string, patch: { board?: Board; card?: string; pinned?: boolean }) =>

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { Toaster } from "sonner";
-import { supabase } from "./lib/api";
+import { auth, storedUser, type User } from "./lib/session";
 import { StoreProvider, useStore } from "./lib/store";
 import { DecksProvider } from "./lib/decks";
 import { FollowsProvider, useFollows } from "./lib/follows";
@@ -21,7 +20,7 @@ import { DeckView } from "./views/DeckView";
 import { PlayView } from "./views/PlayView";
 import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
-import { shortDate } from "./lib/cards";
+import { dateTime, shortDate } from "./lib/cards";
 
 const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
 
@@ -45,7 +44,7 @@ let list = "#/coleccion";
 let playFromDeck = false;
 window.addEventListener("scroll", () => { if (window.location.hash === hash) scrolls.set(hash, window.scrollY); }, { passive: true });
 
-const OPENING_MS = 900;
+const OPENING_MS = 900, SLOW_MS = 4000;
 
 /** Retira la portada de apertura cuando hay algo que enseñar. Deja terminar el dibujo (0,9 s como mucho); un toque la salta. */
 function useOpened(ready: boolean) {
@@ -65,34 +64,38 @@ function useOpened(ready: boolean) {
 }
 
 export function App() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // Se entra con la sesión de este dispositivo sin esperar a renovarla: sin conexión también se abre.
+  const [user, setUser] = useState<User | null>(storedUser);
   const [recovering, setRecovering] = useState(false);
 
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+    const { data } = auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
-      setSession(s);
+      // Si no se ha podido renovar por falta de red, la sesión sigue guardada. Solo se sale cuando deja de estarlo.
+      const now = storedUser();
+      setUser((old) => (old?.id === now?.id && old?.email === now?.email ? old : now));
     });
     return () => data.subscription.unsubscribe();
   }, []);
 
-  useOpened(session === null || recovering);
+  useOpened(!user || recovering);
 
-  if (session === undefined) return null;
-  if (!session || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
+  if (!user || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
   return (
-    <StoreProvider key={session.user.id}>
-      <DecksProvider><FollowsProvider><ScansProvider userId={session.user.id}><Main email={session.user.email ?? ""} userId={session.user.id} /></ScansProvider></FollowsProvider></DecksProvider>
+    <StoreProvider key={user.id} userId={user.id}>
+      <DecksProvider><FollowsProvider><ScansProvider userId={user.id}><Main email={user.email} userId={user.id} /></ScansProvider></FollowsProvider></DecksProvider>
     </StoreProvider>
   );
 }
 
 function Main({ email, userId }: { email: string; userId: string }) {
-  const { loading, error, sets, sync, reload, prefs } = useStore(), { news } = useFollows();
+  const { loading, error, freshness, sets, sync, reload, prefs } = useStore(), { news } = useFollows();
   const [{ route, param }, setLoc] = useState(() => parse(hash));
   const [online, setOnline] = useState(navigator.onLine);
-  useOpened(!loading);
+  // Si el servidor tarda, se quita la portada y se dice qué se está viendo.
+  const [slow, setSlow] = useState(false), waiting = freshness.state === "waiting";
+  useEffect(() => { if (!waiting) { setSlow(false); return; } const t = setTimeout(() => setSlow(true), SLOW_MS); return () => clearTimeout(t); }, [waiting]);
+  useOpened(!loading || slow);
 
   useEffect(() => {
     const onHash = () => {
@@ -118,16 +121,13 @@ function Main({ email, userId }: { email: string; userId: string }) {
     };
   }, []);
 
+  const at = freshness.at && new Date(freshness.at), seen = !at ? "" : `Ves lo guardado ${at.toDateString() === new Date().toDateString() ? `hoy a las ${at.toLocaleTimeString("es-ES", { hour: "numeric", minute: "2-digit" })}` : `el ${dateTime(at.toISOString())}`}.`;
   const status = !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
   return (
     <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
-      {(!online || error) && (
-        <div className="mb-4 flex flex-col gap-2">
-          {!online && <Notice>Sin conexión: puedes ver lo que ya habías abierto, pero no guardar cambios.</Notice>}
-          {error && <Notice>{error}<Button variant="outline" onClick={() => void reload()}>Reintentar</Button></Notice>}
-        </div>
-      )}
+      {(!online || error || slow) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} No se pueden guardar cambios.` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""}` : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
+        {online && <Button variant="outline" onClick={() => void reload()}>Reintentar</Button>}</Notice></div>}
       {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (
         <>
           {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas", "mazos"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}

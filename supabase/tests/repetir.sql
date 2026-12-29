@@ -1,0 +1,55 @@
+-- Repetir un cambio con la misma clave no lo aplica dos veces. Va después de portal.sql.
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-000000000041'), ('00000000-0000-0000-0000-000000000042');
+insert into public.sets (code, name, set_type) values ('rep', 'Repetir', 'expansion');
+insert into public.cards (id, set_code, collector_number, sort_key, name, rarity, finishes) select ('90000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, 'rep', i::text, i::text, 'Repetir ' || i, 'common', '{nonfoil,foil}' from generate_series(1, 2) i;
+create function prueba.suma(k uuid, d int default 1) returns text language sql as $$ select public.apply_once(k, 'change_quantity', jsonb_build_object('card', '90000000-0000-0000-0000-000000000001', 'delta', d, 'finish', 'nonfoil', 'language', 'es', 'condition', 'NM')) $$;
+create function prueba.copias() returns bigint language sql as $$ select coalesce(sum(quantity), 0) from public.collection_items $$;
+grant execute on function prueba.suma(uuid, int), prueba.copias() to authenticated;
+select set_config('request.uid', '00000000-0000-0000-0000-000000000041', false); set role authenticated;
+select prueba.ok('repetir: la primera vez suma', prueba.suma('a0000000-0000-4000-8000-000000000001') = '1');
+select prueba.ok('repetir: la segunda, con la misma clave, contesta lo mismo', prueba.suma('a0000000-0000-4000-8000-000000000001') = '1');
+select prueba.ok('repetir: y no ha sumado otra', prueba.copias() = 1);
+select prueba.ok('repetir: con otra clave sí suma', prueba.suma('b0000000-0000-4000-8000-000000000001') = '2');
+select prueba.ok('repetir: restar tampoco se repite', prueba.suma('c0000000-0000-4000-8000-000000000001', -1) = '1' and prueba.suma('c0000000-0000-4000-8000-000000000001', -1) = '1');
+select prueba.ok('repetir: queda una', prueba.copias() = 1);
+-- Una copia suelta
+select prueba.ok('repetir: copia suelta', public.apply_once('d0000000-0000-4000-8000-000000000001', 'change_item', jsonb_build_object('item', (select id from public.collection_items), 'delta', 3)) = '4' and public.apply_once('d0000000-0000-4000-8000-000000000001', 'change_item', jsonb_build_object('item', (select id from public.collection_items), 'delta', 3)) = '4');
+select public.apply_once('e0000000-0000-4000-8000-000000000001', 'edit_copies', jsonb_build_object('item', (select id from public.collection_items), 'patch', '{"location":"Caja"}'::jsonb, 'count', 1));
+create temp table suelta as select id from public.collection_items where location is null;
+select public.apply_once('e0000000-0000-4000-8000-000000000001', 'edit_copies', jsonb_build_object('item', (select id from suelta), 'patch', '{"location":"Caja"}'::jsonb, 'count', 1));
+select prueba.ok('repetir: separar una copia no separa dos', (select quantity = 1 from public.collection_items where location = 'Caja') and (select quantity = 3 from public.collection_items where location is null));
+-- Mazos
+select prueba.ok('repetir: crear un mazo no crea dos', public.apply_once('f0000000-0000-4000-8000-000000000001', 'create_deck', '{"name":"Uno","format":"modern"}') = public.apply_once('f0000000-0000-4000-8000-000000000001', 'create_deck', '{"name":"Uno","format":"modern"}'));
+select prueba.ok('repetir: hay un mazo', (select count(*) = 1 from public.decks));
+create temp table mz as select id from public.decks;
+select public.apply_once('f1000000-0000-4000-8000-000000000001', 'set_deck_card', jsonb_build_object('deck', (select id from mz), 'card', '90000000-0000-0000-0000-000000000002', 'board', 'main', 'delta', 2)) from generate_series(1, 1);
+select public.apply_once('f1000000-0000-4000-8000-000000000001', 'set_deck_card', jsonb_build_object('deck', (select id from mz), 'card', '90000000-0000-0000-0000-000000000002', 'board', 'main', 'delta', 2)) from generate_series(1, 1);
+select prueba.ok('repetir: la carta del mazo entra una vez', (select quantity = 2 from public.deck_cards));
+select public.apply_once('f2000000-0000-4000-8000-000000000001', 'copy_deck', jsonb_build_object('deck', (select id from mz)));
+select public.apply_once('f2000000-0000-4000-8000-000000000001', 'copy_deck', jsonb_build_object('deck', (select id from mz)));
+select prueba.ok('repetir: duplicar un mazo no hace dos copias', (select count(*) = 2 from public.decks));
+-- Si falla, la clave no se gasta
+select prueba.ok('repetir: un cambio que falla avisa', prueba.falla($q$select public.apply_once('f3000000-0000-4000-8000-000000000001', 'change_quantity', '{"card":"99999999-0000-0000-0000-000000000009","delta":1,"finish":"nonfoil","language":"es","condition":"NM"}')$q$, 'foreign key'));
+select prueba.ok('repetir: y se puede volver a intentar', prueba.suma('f3000000-0000-4000-8000-000000000001') = '5');
+select prueba.ok('repetir: un cambio desconocido no hace nada', prueba.falla($q$select public.apply_once('f4000000-0000-4000-8000-000000000001', 'borrar_todo', '{}')$q$, 'Cambio desconocido'));
+-- Mismo hueco, otra clave: la nueva manda y la tabla no crece
+select prueba.ok('repetir: dos claves en el mismo hueco son dos cambios', prueba.suma('a0000000-0000-4000-8000-0000000000ff') = '6');
+select prueba.ok('repetir: y ocupan una sola fila', (select count(*) = 1 from public.change_keys where slot = 160 * 4));
+reset role; select set_config('request.uid', '00000000-0000-0000-0000-000000000042', false); set role authenticated;
+select prueba.ok('repetir: la misma clave en otra cuenta es otro cambio', prueba.suma('b0000000-0000-4000-8000-000000000001') = '1');
+select prueba.ok('repetir: cada cuenta solo ve sus claves', (select count(*) = 1 from public.change_keys));
+reset role; set role anon;
+select prueba.ok('repetir: sin sesión no se puede', prueba.falla($q$select public.apply_once(gen_random_uuid(), 'change_quantity', '{}')$q$, 'permission denied'));
+reset role;
+
+-- Buscar con pocas letras: solo las que se llaman justo así
+insert into public.oracles (oracle_id, name) values ('91000000-0000-0000-0000-000000000001', 'Ow'), ('91000000-0000-0000-0000-000000000002', 'Owlbear');
+insert into public.cards (id, oracle_id, set_code, collector_number, sort_key, name, name_es, rarity, finishes) values
+ ('90000000-0000-0000-0000-000000000011', '91000000-0000-0000-0000-000000000001', 'rep', '11', '11', 'Ow', null, 'common', '{nonfoil}'),
+ ('90000000-0000-0000-0000-000000000012', '91000000-0000-0000-0000-000000000002', 'rep', '12', '12', 'Owlbear', 'Oso búho', 'common', '{nonfoil}');
+update public.cards set search = trim(lower(extensions.unaccent(name || ' ' || coalesce(name_es, '')))) where set_code = 'rep';
+select prueba.ok('buscar: con dos letras, solo el nombre exacto', (select array_agg(name) = '{Ow}' from public.search_cards('OW')) and (select array_agg(name) = '{Ow}' from public.search_deck_cards('ow')));
+select prueba.ok('buscar: con tres, en cualquier parte y sin acentos', (select array_agg(name) = '{Owlbear}' from public.search_cards('buh')) and (select array_agg(name) = '{Owlbear}' from public.search_deck_cards('búh')));
+select prueba.ok('buscar: los comodines no cuentan como letras', (select count(*) = 0 from public.search_cards('%%%')) and (select count(*) = 0 from public.search_deck_cards('__')) and (select array_agg(name) = '{Ow}' from public.search_cards('o%w')));
+select prueba.ok('buscar: vacío no da nada', (select count(*) = 0 from public.search_cards('  ')));

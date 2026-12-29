@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, LogOut } from "lucide-react";
-import { supabase } from "../lib/api";
+import { forget } from "../lib/saved";
+import { auth } from "../lib/session";
 import { useStore } from "../lib/store";
 import { num, pricesLate, shortDate } from "../lib/cards";
 import { forgetTalks } from "../lib/archivist/talk";
@@ -28,9 +29,9 @@ export function SettingsView({ email }: { email: string }) {
   }, []);
   const ready = sets.filter((s) => s.cards_synced_at).length;
   const logout = async () => {
-    await caches?.delete("datos").catch(() => undefined);
+    await forget();
     forgetTalks();
-    await supabase.auth.signOut({ scope: "local" });
+    await auth.signOut({ scope: "local" });
   };
   return (
     <div className="flex max-w-xl flex-col gap-6">

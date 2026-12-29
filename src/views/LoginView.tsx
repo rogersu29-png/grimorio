@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { errorText, supabase } from "../lib/api";
+import { errorText } from "../lib/api";
+import { auth } from "../lib/session";
 import { Emblem, Wordmark } from "../components/Marca";
 import { Button } from "../components/ui/button";
 import { Notice } from "../components/ui/display";
@@ -34,21 +35,21 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
     setInfo(null);
     try {
       if (recovering) {
-        const { error } = await supabase.auth.updateUser({ password });
+        const { error } = await auth.updateUser({ password });
         if (error) throw error;
         onRecovered();
       } else if (mode === "in") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await auth.signInWithPassword({ email, password });
         if (error) throw error;
       } else if (mode === "up") {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: back } });
+        const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: back } });
         if (error) throw error;
         if (!data.session) {
           setInfo("Te hemos enviado un correo. Abre el enlace para confirmar la cuenta y después entra aquí.");
           setMode("in");
         }
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: back });
+        const { error } = await auth.resetPasswordForEmail(email, { redirectTo: back });
         if (error) throw error;
         setInfo("Si hay una cuenta con ese correo, recibirás un enlace para cambiar la contraseña.");
       }

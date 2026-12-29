@@ -39,13 +39,14 @@ export async function fetchTournaments(): Promise<Tournament[]> {
   return data as Tournament[];
 }
 
-const cache = new Map<unknown, unknown>();
+const cache = new Map<unknown, unknown>(), asked = new Map<unknown, number>();
 /** Enseña al momento lo último que se cargó y lo renueva al entrar y al volver a la app. */
 export function useLoaded<T>(load: () => Promise<T>) {
-  const { sync } = useStore(), [data, setData] = useState<T | null>(() => (cache.get(load) as T | undefined) ?? null), [error, setError] = useState<string | null>(null);
+  const { stamp } = useStore(), [data, setData] = useState<T | null>(() => (cache.get(load) as T | undefined) ?? null), [error, setError] = useState<string | null>(null);
   const run = useCallback(async () => {
-    try { const d = await load(); cache.set(load, d); setData(d); setError(null); } catch (e) { setError(errorText(e)); }
+    try { const d = await load(); cache.set(load, d); asked.set(load, Date.now()); setData(d); setError(null); } catch (e) { setError(errorText(e)); }
   }, [load]);
-  useEffect(() => void run(), [run, sync]);
+  // Al abrir, la colección termina de leerse un momento después: no hace falta pedirlo otra vez.
+  useEffect(() => { if (Date.now() - (asked.get(load) ?? 0) > 10_000) void run(); }, [run, load, stamp]);
   return { data, error, run };
 }

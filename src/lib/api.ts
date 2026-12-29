@@ -1,10 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "./session";
 
-// Clave pública: es segura en el navegador porque las reglas de la base de datos limitan cada cuenta a sus datos.
-export const supabase = createClient(
-  "https://tqtzesrqrrsszcpwszkg.supabase.co",
-  "sb_publishable_tygLIQ-U10W2qDlzVxYQmg_R4eDTrhV"
-);
+export { supabase };
 
 export type Finish = "nonfoil" | "foil" | "etched";
 
@@ -96,12 +92,37 @@ const ITEM_COLS = `id,card_id,quantity,finish,language,condition,purchase_price,
 
 const PAGE = 1000;
 
+const rawText = (e: unknown) => (e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e));
+/** La petición no ha llegado o no ha vuelto la respuesta. No es que el servidor haya dicho que no. */
+export const isNetwork = (e: unknown) => /failed to fetch|networkerror|load failed|abort|signal timed out|upstream|sin conexión|no contesta/i.test(rawText(e));
 export function errorText(e: unknown): string {
-  const raw = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
-  if (/failed to fetch|networkerror|load failed/i.test(raw)) return "Sin conexión. Inténtalo de nuevo cuando tengas internet.";
+  const raw = rawText(e);
+  if (e instanceof Unsure) return raw;
+  if (isNetwork(e)) return navigator.onLine ? "El servidor no contesta. Prueba otra vez en un momento." : "Sin conexión. Inténtalo de nuevo cuando tengas internet.";
+  if (/statement timeout|57014/i.test(raw)) return "Ha tardado demasiado y se ha parado. Prueba otra vez.";
+  if (/permission denied|row-level security/i.test(raw)) return "Tu cuenta no puede hacer eso. Cierra sesión y vuelve a entrar.";
   if (/duplicate key/i.test(raw)) return "Ya tienes otra línea con ese mismo acabado, idioma y estado.";
-  if (/jwt expired|invalid jwt/i.test(raw)) return "Tu sesión ha caducado. Vuelve a entrar.";
+  if (/jwt expired|invalid jwt/i.test(raw)) return "No se ha podido renovar tu sesión. Vuelvo a intentarlo enseguida.";
   return raw;
+}
+
+/** Se ha enviado un cambio y no se sabe si llegó a guardarse. */
+export class Unsure extends Error {}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Un cambio que no se puede aplicar dos veces. Si no llega la respuesta, se repite con la misma clave y la base de datos sabe que es el mismo. */
+export async function once(op: string, p: Record<string, unknown>): Promise<string | null> {
+  if (!navigator.onLine) throw new Error("Sin conexión");
+  const key = crypto.randomUUID();
+  for (const wait of [800, 2500, 0]) {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
+    const { data, error, status } = await supabase.rpc("apply_once", { p_key: key, p_op: op, p }).abortSignal(stop.signal);
+    clearTimeout(t);
+    if (!error) return data as string | null;
+    // 401: la sesión se estaba renovando y el cambio no ha entrado.
+    if (status > 0 && status < 502 && status !== 401) throw error;
+    if (wait) await pause(wait);
+  }
+  throw new Unsure("El servidor no contesta. En cuanto vuelva, comprobaré si el cambio se guardó.");
 }
 
 // La API devuelve como mucho 1.000 filas por petición.
@@ -136,23 +157,18 @@ export async function fetchCardItems(cardId: string): Promise<Item[]> {
 }
 
 export async function changeQuantity(cardId: string, delta: number, finish: Finish, language: string, condition: string) {
-  const { error } = await supabase.rpc("change_quantity", {
-    p_card: cardId, p_delta: delta, p_finish: finish, p_language: language, p_condition: condition
-  });
-  if (error) throw error;
+  await once("change_quantity", { card: cardId, delta, finish, language, condition });
 }
 
 export type ItemPatch = Partial<Pick<Item, "finish" | "language" | "condition" | "purchase_price" | "location" | "notes">>;
 
 /** Cambia una línea entera o, con «count», solo algunas de sus copias. Si ya hay otra igual, se juntan. */
 export async function editCopies(id: string, patch: ItemPatch, count?: number) {
-  const { error } = await supabase.rpc("edit_copies", { p_item: id, p_patch: patch, p_count: count ?? null });
-  if (error) throw error;
+  await once("edit_copies", { item: id, patch, count: count ?? null });
 }
 
 export async function changeItem(id: string, delta: number) {
-  const { error } = await supabase.rpc("change_item", { p_item: id, p_delta: delta });
-  if (error) throw error;
+  await once("change_item", { item: id, delta });
 }
 
 /** Precio de mis cartas hace «days» días. */

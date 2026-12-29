@@ -4,10 +4,11 @@ import "@fontsource-variable/cormorant/wght.css";
 import "@fontsource-variable/geist/wght.css";
 import "./index.css";
 import { App } from "./App";
+import { Crash } from "./components/Crash";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Crash><App /></Crash>
   </StrictMode>
 );
 

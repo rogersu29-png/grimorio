@@ -126,7 +126,7 @@ function Finder({ onOpen }: { onOpen: Open }) {
       {error && <Notice>{error}</Notice>}
       {busy && !cards && <RowsSkeleton />}
       {!busy && !cards && !error && <Empty icon={<Search size={32} strokeWidth={1.5} />} title="Busca cualquier carta" text="Escribe su nombre en español o en inglés. Verás todas sus versiones y lo que vale cada una." />}
-      {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No hay ninguna carta con ese nombre" text="Revisa cómo está escrito o prueba con menos letras." />}
+      {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title={f.q.trim().length < 3 ? "Sigue escribiendo" : "No hay ninguna carta con ese nombre"} text={f.q.trim().length < 3 ? "Con dos letras solo salen las cartas que se llaman justo así." : "Revisa cómo está escrito o prueba con menos letras."} />}
       {all.length > 0 && (
         <div className="results flex flex-col gap-4" aria-busy={busy}>
           {finishes.length > 1 && <Segmented label="Acabado" className="md:max-w-sm" value={finish} onValue={(v) => upd({ finish: v })} options={finishes.map((id) => ({ id, label: finishLabel(id) }))} />}

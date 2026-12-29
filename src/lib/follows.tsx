@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { addFollow, editFollow, errorText, fetchFollows, removeFollow, seeFollows, type Card, type Finish, type Follow } from "./api";
 import { displayName, missingSince, priceFor } from "./cards";
+import { readSaved, save } from "./saved";
 import { useStore } from "./store";
 
 type Alert = Pick<Follow, "direction" | "target">;
@@ -32,16 +33,19 @@ export function reached({ card, finish, direction, target }: Pick<Follow, "card"
 }
 
 export function FollowsProvider({ children }: { children: React.ReactNode }) {
-  const { sync, prefs, refreshRefs } = useStore();
+  const { stamp, userId, prefs, refreshRefs } = useStore(), read = useRef(false);
   const [follows, setFollows] = useState<Follow[] | null>(null), [error, setError] = useState<string | null>(null);
 
   // El almacén se recarga al volver a la app; el seguimiento va con él.
   useEffect(() => {
-    if (!sync) return;
+    if (!stamp) return;
     let live = true;
-    fetchFollows().then((l) => { if (live) { setFollows(l); setError(null); } }).catch((e) => live && setError(errorText(e)));
+    fetchFollows().then((l) => { if (live) { read.current = true; setFollows(l); setError(null); } }).catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
-  }, [sync]);
+  }, [stamp]);
+  // Mientras no contesta el servidor, lo que se seguía la última vez.
+  useEffect(() => { void readSaved<Follow[]>(userId, "seguimiento").then((s) => { if (s && !read.current) setFollows((l) => l ?? s.data); }); }, [userId]);
+  useEffect(() => { if (!follows || !read.current) return; const t = setTimeout(() => void save(userId, "seguimiento", follows), 1500); return () => clearTimeout(t); }, [userId, follows]);
 
   const find = useCallback((card: Card, finish: Finish) => follows?.find((f) => f.card_id === card.id && f.finish === finish), [follows]);
   const put = (f: Follow) => setFollows((l) => (l ?? []).map((x) => (x.id === f.id ? f : x)));

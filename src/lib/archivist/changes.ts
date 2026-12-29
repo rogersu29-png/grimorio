@@ -1,3 +1,4 @@
+import { storedUser } from "../session";
 import { supabase } from "../api";
 import type { Board } from "../decks";
 
@@ -40,7 +41,7 @@ export async function fetchPermissions(): Promise<Permissions> {
   return (data as Permissions | null) ?? ALL_ON;
 }
 export async function savePermissions(p: Permissions) {
-  const { data } = await supabase.auth.getSession();
-  const { error } = await supabase.from("archivist_settings").upsert({ ...p, user_id: data.session?.user.id, updated_at: new Date().toISOString() });
+  const user = storedUser();
+  const { error } = await supabase.from("archivist_settings").upsert({ ...p, user_id: user?.id, updated_at: new Date().toISOString() });
   if (error) throw error;
 }

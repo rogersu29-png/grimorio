@@ -36,9 +36,10 @@ export default defineConfig({
             options: { cacheName: "imagenes", expiration: { maxEntries: 4000, maxAgeSeconds: 60 * 86400, purgeOnQuotaError: true }, cacheableResponse: { statuses: [0, 200] } }
           },
           {
-            urlPattern: ({ url, request }) => url.pathname.startsWith("/rest/v1/") && request.method === "GET",
+            // Solo lo que es común a todos. Colección, mazos y seguimiento los guarda la propia app: aquí, una respuesta vieja podría pisar un cambio.
+            urlPattern: ({ url, request }) => request.method === "GET" && /^\/rest\/v1\/(sets|cards|oracles|card_quotes|market_movers|news|events|sync_state|price_readings|rpc\/(card_history|search_cards|search_deck_cards))$/.test(url.pathname),
             handler: "NetworkFirst",
-            options: { cacheName: "datos", expiration: { maxEntries: 400 } }
+            options: { cacheName: "datos", networkTimeoutSeconds: 5, expiration: { maxEntries: 400 } }
           }
         ]
       }

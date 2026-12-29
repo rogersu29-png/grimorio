@@ -30,20 +30,13 @@ export function CopiesToggle() {
 }
 
 function useRun(cardId: string) {
-  const { refreshCard } = useStore();
+  const { apply } = useStore();
   const [busy, setBusy] = useState(false);
-  const run = async (job: () => Promise<void>) => {
+  const run = async (job: () => Promise<unknown>) => {
     setBusy(true);
-    try {
-      await job();
-      await refreshCard(cardId);
-      return true;
-    } catch (e) {
-      toast.error(errorText(e));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const ok = await apply(cardId, job);
+    setBusy(false);
+    return ok;
   };
   return { busy, run };
 }
