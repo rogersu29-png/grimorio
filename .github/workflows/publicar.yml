@@ -8,8 +8,50 @@ permissions:
 concurrency:
   group: publicar
   cancel-in-progress: true
+# Si una prueba falla, no se publica y la app sigue en la versión anterior.
 jobs:
+  datos:
+    name: Base de datos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 20
+    env: { PGHOST: localhost, PGPORT: 5432, PGUSER: postgres }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: bash supabase/tests/probar.sh
+      - run: node --experimental-strip-types supabase/functions/sync-news/parse.test.ts
+  pantalla:
+    name: Pantalla (${{ matrix.pruebas }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        pruebas: ["menu mercado", "simulador", "conexion copias"]
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 20
+    env: { PGHOST: localhost, PGPORT: 5432, PGUSER: postgres }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: pip install --quiet --break-system-packages playwright==1.63.0 pillow
+      - run: bash pruebas/pasar.sh ${{ matrix.pruebas }}
   publicar:
+    needs: [datos, pantalla]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
