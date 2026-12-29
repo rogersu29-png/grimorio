@@ -1,5 +1,7 @@
 // Lee una vez al día la guía de precios que publica Cardmarket y guarda la tendencia de todo el mercado, la oferta más barata y la media de 30 días.
 // Solo la puede ejecutar la tarea programada de la base de datos (cabecera x-sync-secret).
+import { sane } from "./sane.ts";
+
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const GUIDE = "https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json";
@@ -70,7 +72,10 @@ Deno.serve(async (req) => {
 
   if (todo.prices) {
     done.archivo_bytes = await archive(`cardmarket/${day}`, "salto_producto,tendencia_cent,tendencia_foil_cent", rows);
-    await send(rows, (from, to, column) => rpc("ingest_prices", { p_day: day, p_from: from, p_to: to, p_ids: column(0), p_trend: column(1), p_foil: column(2) }, 3));
+    // El archivo guarda lo que dice Cardmarket; a las cartas va lo mismo sin las tendencias imposibles.
+    const clean = rows.map((x) => [x[0], sane(x[1], x[3], x[5]), sane(x[2], x[4], x[6])]);
+    done.corregidos = clean.filter((x, i) => x[1] !== rows[i][1] || x[2] !== rows[i][2]).length;
+    await send(clean, (from, to, column) => rpc("ingest_prices", { p_day: day, p_from: from, p_to: to, p_ids: column(0), p_trend: column(1), p_foil: column(2) }, 3));
     done.cambios = await rpc("finish_prices", { p_day: day, p_file_at: file.toISOString() }, 3);
   }
   // Va después: si esto falla, los precios del día ya están guardados y a la hora siguiente solo se repite esta parte.

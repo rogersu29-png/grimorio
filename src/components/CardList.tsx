@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import type { Card, Finish } from "../lib/api";
 import { useStore } from "../lib/store";
+import { useMore } from "../lib/more";
 import { cn } from "../lib/cn";
 import type { ViewMode } from "../lib/uiPrefs";
 import { displayName, eur, imageUrl, num, priceFor, rarityColor, totalVariation, variation, type Variation, missingSince } from "../lib/cards";
@@ -96,7 +97,8 @@ export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark, f
   view?: ViewMode;
 }) {
   const { prefs, byCard, refs } = useStore();
-  const [limit, setLimit] = useState(180);
+  const [limit, setLimit] = useState(60);
+  const more = cards.length > limit, end = useMore(more, () => setLimit((n) => n + 120));
   const grid = (view ?? prefs.view) === "grid";
   const kind = (c: Card): Finish => finish ?? (c.eur !== null ? "nonfoil" : "foil");
   // Con «priceOf» el precio es el de todas mis copias; si no, el de una copia normal o, si no existe, foil.
@@ -111,7 +113,7 @@ export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark, f
   return (
     <>
       {grid ? <div className={CARD_GRID}>{list}</div> : <ul>{list}</ul>}
-      {cards.length > limit && <Button variant="outline" className="mx-auto mt-6 flex" onClick={() => setLimit(limit + 300)}>Mostrar más ({num(cards.length - limit)} restantes)</Button>}
+      {more && <div ref={end}><Button variant="outline" className="mx-auto mt-6 flex" onClick={() => setLimit(limit + 120)}>Mostrar más ({num(cards.length - limit)} restantes)</Button></div>}
     </>
   );
 }

@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { LibraryBig } from "lucide-react";
 import type { MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
+import { useMore } from "../lib/more";
+import { setMatches } from "../lib/setNames";
 import { groupOf, normalize, num, plural, SET_GROUPS, type SetGroup } from "../lib/cards";
 import { FilterBar, VersionField } from "../components/FilterBar";
 import { SetRow } from "../components/SetRow";
@@ -10,7 +12,7 @@ import { Empty } from "../components/ui/display";
 import { Chips, SelectField, SwitchField } from "../components/ui/fields";
 
 // Se conservan al entrar en una expansión y volver.
-const START = { q: "", group: "main" as SetGroup | "all", sort: "date", started: false, mine: "recent" };
+const START = { q: "", group: "main" as SetGroup | "all", sort: "date", started: false, mine: "recent", rows: 60 };
 const memory = { ...START };
 /** Cuántas de las empezadas salen arriba. El resto, al pedirlas. */
 const TOP = 4;
@@ -21,7 +23,8 @@ const MY_SORTS = [{ code: "recent", label: "Última que has tocado" }, { code: "
 export function ExpansionsView() {
   const { sets, items, progress, prefs } = useStore();
   const [f, setF] = useState({ ...memory });
-  const upd = (p: Partial<typeof memory>) => { Object.assign(memory, p); setF({ ...memory }); };
+  // Al cambiar lo que se pide, la lista vuelve a empezar corta.
+  const upd = (p: Partial<typeof memory>) => { Object.assign(memory, { rows: START.rows }, p); setF({ ...memory }); };
   const by = useMemo(() => {
     const last = new Map<string, string>();
     for (const i of items) if (i.created_at > (last.get(i.card.set_code) ?? "")) last.set(i.card.set_code, i.created_at);
@@ -30,26 +33,28 @@ export function ExpansionsView() {
       recent: (a, b) => (last.get(b.code) ?? "").localeCompare(last.get(a.code) ?? ""),
       value: (a, b) => (progress.get(b.code)?.value ?? 0) - (progress.get(a.code)?.value ?? 0),
       progress: (a, b) => pct(b) - pct(a),
-      name: (a, b) => a.name.localeCompare(b.name)
+      name: (a, b) => a.name.localeCompare(b.name, "es")
     } as Record<string, (a: MtgSet, b: MtgSet) => number>;
   }, [items, progress, prefs.baseOnly]);
 
   const sort = f.started ? f.mine : f.sort;
   const shown = useMemo(() => {
     const q = normalize(f.q);
-    const list = sets.filter((s) => (q ? normalize(s.name).includes(q) || s.code === q : f.started || f.group === "all" || groupOf(s) === f.group) && (!f.started || progress.has(s.code)));
+    const list = sets.filter((s) => (q ? setMatches(s, q) : f.started || f.group === "all" || groupOf(s) === f.group) && (!f.started || progress.has(s.code)));
     return sort === "date" ? list : list.sort(by[sort]);
   }, [sets, progress, f, sort, by]);
   const mine = useMemo(() => sets.filter((s) => progress.has(s.code)).sort(by.recent), [sets, progress, by]);
   const years = useMemo(() => {
-    if (sort !== "date") return [["", shown] as const];
+    const some = shown.slice(0, f.rows);
+    if (sort !== "date") return [["", some] as const];
     const m = new Map<string, typeof shown>();
-    for (const s of shown) {
-      const y = s.released_at?.slice(0, 4) ?? "Sin fecha";
-      m.set(y, [...(m.get(y) ?? []), s]);
+    for (const s of some) {
+      const y = s.released_at?.slice(0, 4) ?? "Sin fecha", l = m.get(y);
+      if (l) l.push(s); else m.set(y, [s]);
     }
     return [...m.entries()];
-  }, [shown, sort]);
+  }, [shown, sort, f.rows]);
+  const more = shown.length > f.rows, end = useMore(more, () => upd({ rows: memory.rows + 120 }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,6 +79,7 @@ export function ExpansionsView() {
           <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 xl:grid-cols-3 2xl:grid-cols-4">{list.map((s) => <SetRow key={s.code} set={s} art={f.started} />)}</div>
         </section>
       ))}
+      {more && <div ref={end} aria-hidden="true" />}
     </div>
   );
 }

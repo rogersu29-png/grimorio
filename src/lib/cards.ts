@@ -1,9 +1,13 @@
 import type { Card, Finish, Item, MtgSet, PriceRef } from "./api";
+import { tokenName } from "./cardTypes";
 import { CARD_CONDITIONS, CARD_FINISHES, CARD_LANGUAGES } from "./mtg";
 
 const eurFmt = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const numFmt = new Intl.NumberFormat("es-ES", { useGrouping: true });
 export const eur = (v: number | null | undefined) => (v === null || v === undefined ? "—" : eurFmt.format(v));
+const eurWhole = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+/** Para sitios estrechos: desde 10.000 €, sin céntimos. */
+export const eurShort = (v: number) => (v >= 10_000 ? eurWhole : eurFmt).format(v);
 export const num = (v: number) => numFmt.format(v);
 export const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 /** Nunca dice 100 % si falta alguna. */
@@ -55,8 +59,10 @@ export function totalVariation(items: Item[], refs: Map<string, PriceRef>): Vari
 }
 
 export function displayName(card: Card, lang: string): string {
-  return lang === "es" && card.name_es ? card.name_es : card.name;
+  return lang === "es" ? card.name_es ?? tokenName(card) ?? card.name : card.name;
 }
+/** Todos los nombres por los que se puede buscar. */
+export const cardText = (card: Card) => `${card.name} ${card.name_es ?? tokenName(card) ?? ""}`;
 
 export function imageUrl(card: Card, size: "small" | "normal" | "large", lang = "en", face: "front" | "back" = "front"): string | null {
   if (!card.has_image) return null;

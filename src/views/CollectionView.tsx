@@ -6,7 +6,7 @@ import { ExpansionsView } from "./ExpansionsView";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
 import { inPeriod, moveOf, priceIndex } from "../lib/value";
-import { copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, totalVariation, variation } from "../lib/cards";
+import { cardText, copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, totalVariation, variation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { HistoryChart } from "../components/HistoryChart";
 import { ValueRing } from "../components/ValueRing";
@@ -113,7 +113,7 @@ function MyCards({ dup }: { dup: boolean }) {
       if (f.finish && i.finish !== f.finish) continue;
       if (f.lang && i.language !== f.lang) continue;
       if (!matchesPicks(c, f.colors, f.rarities)) continue;
-      if (text && !normalize(`${c.name} ${c.name_es ?? ""}`).includes(text)) continue;
+      if (text && !normalize(cardText(c)).includes(text)) continue;
       const r = m.get(c.id) ?? { card: c, copies: 0, value: 0, last: "", move: 0, lines: [] };
       const v = variation(c, i.finish, refs.get(c.id));
       if (v) r.move += (v.now - v.prev) * i.quantity;

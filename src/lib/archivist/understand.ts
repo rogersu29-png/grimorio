@@ -62,9 +62,11 @@ export function deckIn(t: string, decks: Known["decks"]): string | undefined {
   const part = decks.filter((d) => key(d.name).split(" ").some((w) => w.length > 3 && k.includes(` ${w} `)));
   return part.length === 1 ? part[0].id : undefined;
 }
+/** «The Hobbit» y «El Hobbit» se dicen también sin artículo. */
+const noArticle = (n: string) => key(n).replace(/^(?:the|el|la|los|las) /, "");
 /** La expansión de la que se habla. Con varias parecidas manda la principal, y luego el nombre más largo. */
 export function setIn(t: string, sets: Known["sets"]): string | undefined {
-  const k = ` ${key(t)} `, bare = (n: string) => key(n).replace(/^the /, "");
+  const k = ` ${key(t)} `, bare = noArticle;
   const hit = sets.filter((s) => bare(s.name).length > 2 && k.includes(` ${bare(s.name)} `)).sort((a, b) => bare(b.name).length - bare(a.name).length || Number(b.main) - Number(a.main))[0];
   if (hit) return hit.code;
   return sets.find((s) => new RegExp(`\\((${s.code})\\)|\\b(?:set|codigo|expansion) ${s.code}\\b`).test(t) || k.trim() === s.code)?.code;
@@ -230,7 +232,7 @@ export function understand(raw: string, k: Known): Ask {
   if (/^(?:cuantas|cuantos)(?: cartas| copias)?(?: distintas| diferentes| en total)*(?: tengo| hay)?(?: en total| distintas| en mi coleccion)*$/.test(t) || (mine && !card && /^cuant[oa]s\b/.test(t))) return ask("count");
   if (card) {
     if (deck && deckWhole(card, k, deck)) return ask("deck", { deck });
-    if (set && key(card).replace(/^the /, "") === key(k.sets.find((s) => s.code === set)!.name).replace(/^the /, "")) return ask("set", { set });
+    if (set && k.sets.some((s) => s.code === set && noArticle(s.name) === noArticle(card))) return ask("set", { set });
     return ask("card", { card: one(card) });
   }
   // «¿Y de The Hobbit?», «¿y Attercop?»: lo mismo de antes con otro nombre.
@@ -247,7 +249,7 @@ export function understand(raw: string, k: Known): Ask {
   // Solo un nombre
   const bare = t.replace(ARTICLE, "");
   if (deck && deckWhole(t, k, deck)) return ask("deck", { deck });
-  if (set && key(bare).replace(/^the /, "") === key(k.sets.find((s) => s.code === set)!.name).replace(/^the /, "")) return ask("set", { set });
+  if (set && k.sets.some((s) => s.code === set && noArticle(s.name) === noArticle(bare))) return ask("set", { set });
   if (t.split(" ").length <= 7 && !/^(?:que|quien|cual|cuales|como|cuando|donde|por|porque|cuant[oa]s?|si|no|es|son|hay|he|ha|me|dime|quiero)\b/.test(t)) return ask("card", { card: one(t) });
   return ask("unknown");
 }

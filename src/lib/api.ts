@@ -6,7 +6,12 @@ export type Finish = "nonfoil" | "foil" | "etched";
 
 export interface MtgSet {
   code: string;
+  /** En el idioma elegido en Ajustes. */
   name: string;
+  /** El nombre en inglés, cuando «name» está en español. */
+  name_en?: string;
+  /** La expansión de la que cuelgan estas fichas, promos o mazos. */
+  parent_set_code?: string | null;
   set_type: string;
   released_at: string | null;
   icon_svg_uri: string | null;
@@ -131,15 +136,17 @@ export async function once(op: string, p: Record<string, unknown>, key: string =
 }
 
 // La API devuelve como mucho 1.000 filas por petición.
-async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+/** Con «expect» (cuántas filas se esperan) se piden a la vez todas las páginas que hacen falta, sin esperar a la primera. */
+async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>, expect = 0): Promise<T[]> {
   const get = async (from: number) => {
     const { data, error } = await page(from, from + PAGE - 1);
     if (error) throw error;
     return data as T[];
   };
-  const out = await get(0);
-  // Casi siempre basta con la primera. Si no, las siguientes van a la vez, de cuatro en cuatro.
-  for (let from = PAGE; out.length === from; from += 4 * PAGE)
+  const first = Math.min(6, Math.max(1, Math.ceil(expect / PAGE))), out: T[] = [];
+  for (const rows of await Promise.all(Array.from({ length: first }, (_, k) => get(k * PAGE)))) out.push(...rows);
+  // Casi siempre basta con eso. Si no, las siguientes van a la vez, de cuatro en cuatro.
+  for (let from = first * PAGE; out.length === from; from += 4 * PAGE)
     for (const rows of await Promise.all([0, 1, 2, 3].map((k) => get(from + k * PAGE)))) out.push(...rows);
   return out;
 }
@@ -147,12 +154,26 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: un
 export const fetchSets = () =>
   all<MtgSet>((a, b) =>
     supabase.from("sets")
-      .select("code,name,set_type,released_at,icon_svg_uri,total,total_base,value_min,value_min_base,cards_synced_at,cover_id,cover_artist")
+      .select("code,name,parent_set_code,set_type,released_at,icon_svg_uri,total,total_base,value_min,value_min_base,cards_synced_at,cover_id,cover_artist")
       .eq("digital", false).order("released_at", { ascending: false, nullsFirst: false }).order("code").range(a, b));
 
-export const fetchSetCards = (code: string) =>
+export const fetchSetCards = (code: string, expect = 0) =>
   all<Card>((a, b) =>
-    supabase.from("cards").select(CARD_COLS).eq("set_code", code).eq("retired", false).order("sort_key").order("id").range(a, b));
+    supabase.from("cards").select(CARD_COLS).eq("set_code", code).eq("retired", false).order("sort_key").order("id").range(a, b), expect);
+
+// Las últimas expansiones abiertas, para volver a ellas al momento. Los precios cambian una vez al día: con un rato de margen basta.
+const seenSets = new Map<string, { at: number; cards: Card[] }>();
+const KEEP = 6, FRESH_MS = 10 * 60_000;
+export const seenSet = (code: string): Card[] | null => seenSets.get(code)?.cards ?? null;
+export async function openSet(code: string, expect: number): Promise<Card[]> {
+  const had = seenSets.get(code);
+  if (had && Date.now() - had.at < FRESH_MS) return had.cards;
+  const cards = await fetchSetCards(code, expect);
+  seenSets.delete(code);
+  seenSets.set(code, { at: Date.now(), cards });
+  if (seenSets.size > KEEP) seenSets.delete(seenSets.keys().next().value!);
+  return cards;
+}
 
 export const fetchItems = () =>
   all<Item>((a, b) => supabase.from("collection_items").select(ITEM_COLS).order("id").range(a, b));

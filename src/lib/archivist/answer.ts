@@ -3,6 +3,7 @@ import { fetchOracle, fetchPriceHistory, fetchPriceRefs, fetchRules, fetchSetCar
 import { copiesOf, defaults, displayName, eur, finishLabel, itemValue, langLabel, num, percent, plural, priceFor, shortDate } from "../cards";
 import { DECK_FORMATS, allocate, cardKey, deckColors, fetchPrintings, formatLabel, isBasic, review, searchDeckCards, shortName, type Board, type Deck, type DeckRow, type DeckStatus } from "../decks";
 import { FORMAT_LABELS } from "../mtg";
+import { typeLine } from "../cardTypes";
 import { MIN_PRICE, byPrice, collectionMoves, linesOf, movers, tallySet, type Line } from "../ranking";
 import type { UiPrefs } from "../uiPrefs";
 import { changeSince, daysBetween, type Move, type Point } from "../value";
@@ -148,7 +149,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
 
     case "set": {
       const set = ask.set ? w.setMap.get(ask.set) : undefined;
-      if (!set) return none(ask.name ? `No encuentro un mazo ni una expansión que se llame «${ask.name}». Las expansiones están con su nombre en inglés.` : "Dime de qué expansión hablas. Están con su nombre en inglés.", { links: [{ label: "Ver expansiones", href: "#/expansiones" }] });
+      if (!set) return none(ask.name ? `No encuentro un mazo ni una expansión que se llame «${ask.name}». Las expansiones valen por su nombre en español, en inglés o por su código.` : "Dime de qué expansión hablas: su nombre en español, en inglés o su código.", { links: [{ label: "Ver expansiones", href: "#/expansiones" }] });
       const all = (await fetchSetCards(set.code)).filter((c) => !w.prefs.baseOnly || c.is_base), t = tallySet(all, (id) => copiesOf(w.byCard.get(id))), lack = all.filter((c) => !w.byCard.has(c.id));
       const mine = copiesOf(items.filter((i) => i.card.set_code === set.code));
       if (!all.length) return none(`Aún no tengo las cartas de ${set.name}.`);
@@ -275,10 +276,10 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       const card = await need(ask, ask.card, w, (x) => ({ ...ask, card: x }));
       if (isAnswer(card)) return card;
       const o = await fetchOracle(cardKey(card)), about = { ...ask, card: { n: 1, name: card.name, exact: true } }, legal = Object.entries(o?.legalities ?? {}).filter(([f]) => f in FORMAT_LABELS);
-      const rows = [{ card, note: `${card.type_line ?? ""}` }];
+      const rows = [{ card, note: typeLine(card.type_line, w.prefs.language) }];
       if (ask.intent === "cardText") {
         const es = w.prefs.language === "es" && !!o?.text_es, text = es ? o!.text_es : o?.oracle_text;
-        return { kind: "data", about, text: text ? named(card, w) : `${named(card, w)} no tiene texto de reglas.`, body: text ?? undefined, rows: [{ card, note: (es && o?.type_es) || card.type_line || "" }], basis: es ? `Texto impreso en ${w.setMap.get(o!.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original en inglés.` : "Texto vigente en inglés, según Scryfall." };
+        return { kind: "data", about, text: text ? named(card, w) : `${named(card, w)} no tiene texto de reglas.`, body: text ?? undefined, rows: [{ card, note: (es && o?.type_es) || typeLine(card.type_line, w.prefs.language) }], basis: es ? `Texto impreso en ${w.setMap.get(o!.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original en inglés.` : "Texto vigente en inglés, según Scryfall." };
       }
       const basis = `Legalidad de Scryfall, ${shortDate(w.setMap.get(card.set_code)?.cards_synced_at)}.`, v = ask.format ? o?.legalities[ask.format] : undefined;
       if (!legal.length || (ask.format && !v)) return none(`No tengo datos de legalidad de ${named(card, w)}, así que no puedo asegurarlo.`, { about });

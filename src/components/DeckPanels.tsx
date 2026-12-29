@@ -7,6 +7,7 @@ import { copiesOf, displayName, eur, num, plural } from "../lib/cards";
 import { parseList } from "../lib/decklist";
 import { findHere, isPartial, isShort } from "../lib/find";
 import { useStore } from "../lib/store";
+import { typeLine } from "../lib/cardTypes";
 import { CardImage } from "./CardList";
 import { Button } from "./ui/button";
 import { Notice, Rarity, RowsSkeleton } from "./ui/display";
@@ -203,7 +204,7 @@ export function DeckCardPanel({ deck, row, warning, onClose, onDetail }: { deck:
           <div className="flex min-w-0 flex-col gap-3 text-sm">
             <Rarity rarity={row.card.rarity} />
             <ManaCost cost={row.card.mana_cost} />
-            <p className="text-muted-foreground">{row.card.type_line}</p>
+            <p className="text-muted-foreground">{typeLine(row.card.type_line, prefs.language)}</p>
             {warning && <p className="font-medium text-(--down)">{warning}</p>}
           </div>
         </div>

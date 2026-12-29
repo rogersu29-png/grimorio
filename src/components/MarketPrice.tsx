@@ -31,10 +31,10 @@ export function MarketPrice({ card, finish, history, onOpen }: { card: Card; fin
   const trend = priceFor(card, finish), old = missingSince(card, finish), { low, avg } = quoteFor(quote, finish);
   const mine = copiesOf((byCard.get(card.id) ?? []).filter((i) => i.finish === finish));
   // Cardmarket vende juntas algunas versiones: el precio es de todas ellas.
-  const same = card.cardmarket_id ? others.filter((c) => c.cardmarket_id === card.cardmarket_id) : [];
+  const same = card.cardmarket_id ? others.filter((c) => c.cardmarket_id === card.cardmarket_id && c.finishes.some((f) => card.finishes.includes(f))) : [];
   const sorted = [...others].filter((c) => priceFor(c, finishIn(c, finish)) !== null).sort(byTrend(finish)), listed = all ? sorted : sorted.slice(0, FEW);
   const lines: [string, number | null, string][] = [
-    ["Tendencia", trend, old ? `Último precio conocido. Cardmarket no da otro desde el ${shortDate(old)}.` : "Precio de referencia, según las ventas."],
+    ["Tendencia", trend, old ? `Último precio conocido. Cardmarket no da otro desde el ${shortDate(old)}.` : "Precio de referencia, según las ventas. Si Cardmarket da uno imposible, la menor entre la oferta y la media."],
     ["Desde", low, "La oferta más barata. Puede estar en cualquier estado o idioma."],
     ["Media de 30 días", avg, "Lo que se ha pagado de media en el último mes."]
   ];

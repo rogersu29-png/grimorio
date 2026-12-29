@@ -5,6 +5,7 @@ import { RadioGroup, Tabs } from "radix-ui";
 import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
 import { cardKey, useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
+import { typeLine } from "../lib/cardTypes";
 import { cn } from "../lib/cn";
 import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, variation, missingSince } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
@@ -75,7 +76,7 @@ function CardSheet({ card, start, tab, onOpen }: { card: Card; start?: Finish; t
         <div className="flex min-w-0 flex-col gap-3 text-sm">
           <Rarity rarity={card.rarity} />
           <ManaCost cost={card.mana_cost} />
-          <p className="text-muted-foreground">{(spanish && oracle?.type_es) || card.type_line}</p>
+          <p className="text-muted-foreground">{(spanish && oracle?.type_es) || typeLine(card.type_line, prefs.language)}</p>
         </div>
 
         <div className="col-span-full flex flex-col gap-4 md:col-span-1 md:col-start-2">

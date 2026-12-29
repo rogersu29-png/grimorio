@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CameraOff, Check, ChevronDown, Images, LoaderCircle, X, Zap, ZapOff } from "lucide-react";
 import { errorText } from "../lib/api";
-import { num, plural } from "../lib/cards";
+import { setMatches } from "../lib/setNames";
+import { normalize, num, plural } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { guessFinish, type ScanResult } from "../lib/scan/match";
 import type { Quad } from "../lib/scan/geometry";
@@ -178,7 +179,7 @@ function Result({ scan, quantity }: { scan: Scan; quantity: number }) {
 
 function SetPicker({ value, onValue, onClose }: { value: string; onValue: (v: string) => void; onClose: () => void }) {
   const { sets } = useStore(), [q, setQ] = useState("");
-  const text = q.trim().toLowerCase(), list = sets.filter((s) => !text || s.name.toLowerCase().includes(text) || s.code === text).slice(0, 80);
+  const text = normalize(q), list = sets.filter((s) => !text || setMatches(s, text)).slice(0, 80);
   const row = (code: string, name: string) => (
     <li key={code}><button type="button" aria-pressed={value === code} onClick={() => onValue(code)} className="flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left text-sm transition-colors hover:bg-muted/60 active:bg-muted"><span className="min-w-0 flex-1 truncate">{name}</span>{value === code && <Check size={18} strokeWidth={2} className="shrink-0 text-primary" />}</button></li>
   );

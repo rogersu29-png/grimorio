@@ -3,6 +3,7 @@ import { errorText, isNetwork, isRefusal, once, Unsure, fetchCardItems, fetchIte
 import { copiesOf, defaults, displayName, itemValue, plural, progressBySet, type SetProgress } from "./cards";
 import { dropEntry, dropRefused, holdEntry, holdRefused, isNew, openEntries, openRefused, tooLate, withPending, type Entry, type Op, type Refused } from "./outbox";
 import { forgetOthers, readSaved, save } from "./saved";
+import { inSpanish } from "./setNames";
 import { madridToday, type Point } from "./value";
 import { loadUiPrefs, saveUiPrefs, applyPrefs, type UiPrefs } from "./uiPrefs";
 import { toast } from "sonner";
@@ -76,7 +77,7 @@ const full = () => toast.error("No queda sitio en el dispositivo para guardar el
 export function StoreProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sets, setSets] = useState<MtgSet[]>([]);
+  const [given, setSets] = useState<MtgSet[]>([]);
   // Lo que dice el servidor. Lo que se ve lleva encima los cambios pendientes.
   const [base, setItems] = useState<Item[]>([]);
   const [pending, setPending] = useState<Entry[]>(() => openEntries(userId)), [refused, setRefused] = useState<Refused[]>(() => openRefused(userId)), [stuck, setStuck] = useState(false);
@@ -86,6 +87,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   const [historyOk, setHistoryOk] = useState(true);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [prefs, setPrefsState] = useState<UiPrefs>(loadUiPrefs);
+  const sets = useMemo(() => (prefs.language === "es" ? inSpanish(given) : given), [given, prefs.language]);
   const [freshness, setFreshness] = useState<Freshness>({ state: "waiting", at: null }), [stamp, setStamp] = useState(0);
   const queue = useRef<Entry[]>(pending), sending = useRef<Promise<boolean> | null>(null), waiters = useRef(new Map<string, (ok: boolean) => void>()), again = useRef(0), seen = useRef(items), onDeckSaved = useRef<((e: Entry, last: boolean) => Promise<() => void>) | null>(null);
   seen.current = items;
@@ -229,7 +231,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     return () => { live = false; clearTimeout(retry.current); clearTimeout(again.current); window.removeEventListener("online", back); window.removeEventListener("offline", gone); };
   }, [reload, userId]);
   // Se guarda al rato de dejar de cambiar, no en cada pulsación.
-  useEffect(() => { if (!read.current) return; const t = setTimeout(() => void save(userId, "base", { sets, refs: [...refs.values()], days, sync } satisfies Base), 1500); return () => clearTimeout(t); }, [userId, sets, refs, days, sync, stamp]);
+  useEffect(() => { if (!read.current) return; const t = setTimeout(() => void save(userId, "base", { sets: given, refs: [...refs.values()], days, sync } satisfies Base), 1500); return () => clearTimeout(t); }, [userId, given, refs, days, sync, stamp]);
   useEffect(() => { if (!read.current) return; const t = setTimeout(() => void save(userId, "cartas", base), 1500); return () => clearTimeout(t); }, [userId, base, stamp]);
 
   // Al volver a la app se recogen los cambios hechos desde el otro dispositivo.

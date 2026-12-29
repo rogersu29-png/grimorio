@@ -126,7 +126,7 @@ function Talk({ archive, userId }: { archive: Archive; userId: string }) {
   // La última pregunta queda arriba, con su respuesta entera debajo.
   const settled = !!talk[talk.length - 1]?.a;
   useEffect(() => { if (talk.length) end.current?.scrollIntoView({ block: "start" }); }, [talk.length, settled]);
-  const known = useMemo(() => ({ sets: sets.filter((s) => groupOf(s) !== "tokens").map((s) => ({ code: s.code, name: s.name, main: groupOf(s) === "main" })), decks: (decks ?? []).map((d) => ({ id: d.id, name: d.name })) }), [sets, decks]);
+  const known = useMemo(() => ({ sets: sets.filter((s) => groupOf(s) !== "tokens").flatMap((s) => [s.name, ...(s.name_en && s.name_en !== s.name ? [s.name_en] : [])].map((name) => ({ code: s.code, name, main: groupOf(s) === "main" }))), decks: (decks ?? []).map((d) => ({ id: d.id, name: d.name })) }), [sets, decks]);
 
   const run = async (q: string, given?: Ask) => {
     if (busy || !q.trim() || !decks) return;

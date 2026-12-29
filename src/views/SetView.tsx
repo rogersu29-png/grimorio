@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCheck, ChevronLeft, SearchX } from "lucide-react";
-import { errorText, fetchSetCards, type Card, type MtgSet } from "../lib/api";
+import { errorText, openSet, seenSet, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { copiesOf, coverUrl, defaults, eur, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
+import { cardText, copiesOf, coverUrl, defaults, eur, eurShort, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
 import { tallySet } from "../lib/ranking";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { cn } from "../lib/cn";
@@ -35,7 +35,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
   const { items, byCard, progress, prefs, refs, change } = useStore();
   const mine = progress.get(set.code);
   const moved = useMemo(() => totalVariation(items.filter((i) => i.card.set_code === set.code), refs), [items, refs, set.code]);
-  const [cards, setCards] = useState<Card[] | null>(null);
+  const [cards, setCards] = useState<Card[] | null>(() => seenSet(set.code));
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [q, setQ] = useState("");
@@ -49,7 +49,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
 
   useEffect(() => {
     let live = true;
-    fetchSetCards(set.code).then((c) => live && setCards(c)).catch((e) => live && setError(errorText(e)));
+    openSet(set.code, set.total).then((c) => live && setCards(c)).catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
   }, [set.code]);
 
@@ -72,7 +72,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       if (tab === "missing" && n > 0) return false;
       if (tab === "dup" && n < 2) return false;
       if (!matchesPicks(c, colors, rarities)) return false;
-      return !text || normalize(`${c.name} ${c.name_es ?? ""}`).includes(text) || c.collector_number === text;
+      return !text || normalize(cardText(c)).includes(text) || c.collector_number === text;
     });
     return list.sort(compareCards(sort, dir, prefs.language, (c) => c.eur_min));
   }, [scope, byCard, tab, q, colors, rarities, sort, dir, prefs.language]);
@@ -102,7 +102,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
         <Metrics items={[
           { label: "Progreso", value: percent(owned, total), note: `${num(owned)} de ${num(total)}` },
           { label: "Valor estimado", value: eur(mine?.value ?? 0), note: moved ? <Change v={moved} /> : plural(mine?.copies ?? 0, "copia", "copias") },
-          { label: "Completarla", value: cards ? eur(counts.cost) : "…", note: counts.unpriced > 0 ? `${num(counts.unpriced)} sin precio` : plural(missing, "carta", "cartas") }
+          { label: "Completarla", value: cards ? eurShort(counts.cost) : "…", note: counts.unpriced > 0 ? `${num(counts.unpriced)} sin precio` : plural(missing, "carta", "cartas") }
         ]} />
       </header>
 
