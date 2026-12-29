@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pruebas: ["menu mercado buscar", "simulador", "conexion copias", "cola"]
+        pruebas: ["menu mercado buscar", "ficha", "simulador", "conexion copias", "cola"]
     services:
       postgres:
         image: postgres:17

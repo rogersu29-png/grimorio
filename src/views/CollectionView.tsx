@@ -6,10 +6,11 @@ import { ExpansionsView } from "./ExpansionsView";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
 import { inPeriod, moveOf, priceIndex } from "../lib/value";
-import { copiesOf, displayName, eur, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, totalVariation, variation } from "../lib/cards";
+import { copiesOf, displayName, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, totalVariation, variation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { HistoryChart } from "../components/HistoryChart";
 import { ValueRing } from "../components/ValueRing";
+import { EyeButton, useOwn } from "../components/Own";
 import { CopiesToggle, SingleList } from "../components/Copies";
 import { CardList } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
@@ -61,19 +62,22 @@ function useTotals() {
 
 /** En Cartas y Repetidas lo primero son las cartas: el resumen cabe en una línea. */
 function SummaryLine() {
-  const { items, byCard } = useStore(), { total, ring, since } = useTotals(), up = ring && Math.round(ring.pct * 1000) / 10;
+  const { items, byCard } = useStore(), { total, ring, since } = useTotals(), own = useOwn(), up = ring && Math.round(ring.pct * 1000) / 10;
   return (
-    <a href="#/coleccion/valor" className="summary-line glass flex min-h-16 items-center gap-4 rounded-xl py-2 pr-3 pl-4 transition-colors hover:border-input active:bg-muted">
-      <span className="min-w-0 flex-1"><strong className="block text-xl leading-7 font-semibold">{eur(total)}</strong>{ring && <span className="block truncate text-xs text-muted-foreground"><span className={up! > 0 ? "text-(--up)" : up! < 0 ? "text-(--down)" : undefined}>{up !== 0 && <span aria-hidden="true">{up! > 0 ? "▲ " : "▼ "}</span>}{up! > 0 ? "+" : up! < 0 ? "−" : ""}{num(Math.abs(up!))} %</span> {since}</span>}</span>
+    <div className="summary-line glass flex items-stretch rounded-xl transition-colors hover:border-input">
+    <EyeButton className="ml-1 self-center" />
+    <a href="#/coleccion/valor" className="flex min-h-16 min-w-0 flex-1 items-center gap-4 rounded-r-xl py-2 pr-3 pl-1 -outline-offset-2 active:bg-muted">
+      <span className="min-w-0 flex-1"><strong className="block text-xl leading-7 font-semibold">{own.eur(total)}</strong>{ring && <span className="block truncate text-xs text-muted-foreground"><span className={up! > 0 ? "text-(--up)" : up! < 0 ? "text-(--down)" : undefined}>{up !== 0 && <span aria-hidden="true">{up! > 0 ? "▲ " : "▼ "}</span>}{up! > 0 ? "+" : up! < 0 ? "−" : ""}{num(Math.abs(up!))} %</span> {since}</span>}</span>
       <span className="shrink-0 text-right"><span className="block text-sm font-medium">{plural(copiesOf(items), "carta", "cartas")}</span><span className="block text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></span>
       <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" />
     </a>
+    </div>
   );
 }
 
 /** Cabecera: el círculo con el valor y su cambio en 30 días; al lado, cuántas cartas hay y el avance de la última expansión tocada. */
 function Summary() {
-  const { items, sets, progress, byCard, prefs, historyOk } = useStore(), { total, points, full, ring, since } = useTotals();
+  const { items, sets, progress, byCard, prefs, historyOk } = useStore(), { total, points, full, ring, since } = useTotals(), own = useOwn();
   // La última expansión a la que se añadió una carta.
   const last = useMemo(() => {
     const code = items.reduce<Item | null>((a, i) => (!a || i.created_at > a.created_at ? i : a), null)?.card.set_code;
@@ -83,15 +87,16 @@ function Summary() {
 
   const fact = "flex min-w-0 flex-col gap-1 py-4";
   return (
-    <section className="summary glass flex items-center gap-4 rounded-xl py-3 pr-4 pl-3 lg:gap-10 lg:px-8 lg:py-6">
-      <a href="#/coleccion/valor" className="rounded-full transition-[scale,background-color] hover:bg-foreground/3 active:scale-[.98]" aria-label={`Valor de tu colección: ${eur(total)}. Ver el detalle`}>
+    <section className="summary glass relative flex items-center gap-4 rounded-xl py-3 pr-4 pl-3 lg:gap-10 lg:px-8 lg:py-6">
+      <a href="#/coleccion/valor" className="rounded-full transition-[scale,background-color] hover:bg-foreground/3 active:scale-[.98]" aria-label={`Valor de tu colección: ${own.say(total)}. Ver el detalle`}>
         <ValueRing index={priceIndex(points)} total={total} move={ring} note={since ?? (historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico")} />
       </a>
-      {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} title="Valor de la colección" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
+      {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} own title="Valor de la colección" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col divide-y divide-border lg:max-w-52">
         <div className={fact}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></div>
         {last && <a href={setHref(last.set.code)} className={`${fact} transition-colors hover:text-foreground active:opacity-80`}><span className="text-xs text-muted-foreground">Progreso</span><strong className="text-xl leading-7 font-semibold">{percent(last.owned, last.total)}</strong><span className="truncate text-xs text-muted-foreground">{last.set.name}</span></a>}
       </div>
+      <EyeButton className="absolute top-1 right-1" />
     </section>
   );
 }
@@ -163,7 +168,7 @@ function MyCards({ dup }: { dup: boolean }) {
         {dup && prefs.copies === "single" ? <SingleList items={rows.flatMap((r) => r.lines)} onOpen={setOpen} />
           : <CardList cards={rows.map((r) => r.card)} copies={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} onOpen={setOpen} showSet />}
       </>}
-      {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
+      {open && <CardPanel card={open} list={rows.map((r) => ({ card: r.card }))} onClose={() => setOpen(null)} />}
     </>
   );
 }

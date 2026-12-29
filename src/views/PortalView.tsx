@@ -9,14 +9,15 @@ import { reached, useFollows } from "../lib/follows";
 import { fetchMovers, fetchNews, fetchTournaments, FORMATS, SOURCES, STORES, useLoaded, type Headline, type Mover, type Tournament } from "../lib/portal";
 import { useStore } from "../lib/store";
 import { daysBetween, inPeriod, madridToday, moveOf } from "../lib/value";
-import { CardPanel } from "../components/CardPanel";
+import { CardPanel, type Stop } from "../components/CardPanel";
 import { setHref } from "../components/SetRow";
+import { EyeButton, useOwn } from "../components/Own";
 import { TopActions } from "../components/TopActions";
 import { Button } from "../components/ui/button";
 import { Notice, Skeleton } from "../components/ui/display";
 import { Chips, Segmented } from "../components/ui/fields";
 
-type Open = (card: Card, finish: Finish) => void;
+type Open = (card: Card, finish: Finish, list: Stop[]) => void;
 const pct = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${num(Math.abs(Math.round(n * 10) / 10))} %`;
 const Move = ({ v, className }: { v: number; className?: string }) => <span className={cn("whitespace-nowrap", v > 0 ? "text-(--up)" : v < 0 ? "text-(--down)" : "text-muted-foreground", className)}>{v !== 0 && <span aria-hidden="true">{v > 0 ? "▲ " : "▼ "}</span>}{pct(v)}</span>;
 const ROW = "rounded-md transition-colors hover:bg-muted/60 active:bg-muted";
@@ -38,7 +39,7 @@ const Art = ({ card, className }: { card: Card; className: string }) => { const 
 
 /** Valor, cambio y la línea de los últimos 30 días. Lleva al detalle. */
 function MyCollection() {
-  const { items, valuation, byCard, refs } = useStore();
+  const { items, valuation, byCard, refs } = useStore(), own = useOwn();
   if (!items.length) return (
     <section className="mine glass flex flex-col items-start gap-4 rounded-2xl p-5"><div><h2>Tu colección está vacía</h2><p className="mt-1 text-sm text-muted-foreground">Añade tus cartas y verás aquí cuánto valen y cómo cambian.</p></div>
       <div className="flex flex-wrap gap-2"><Button asChild><a href="#/coleccion">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/escanear">Escanear</a></Button></div></section>
@@ -48,12 +49,15 @@ function MyCollection() {
   const line = v.map((y, i) => `${i ? "L" : "M"}${((i / Math.max(1, v.length - 1)) * 200).toFixed(1)} ${flat ? 24 : (44 - ((y - lo) / (hi - lo)) * 40).toFixed(1)}`).join("");
   const change = move ? { v: move.pct * 100, since: full ? "en 30 días" : `desde el ${shortDate(points[0].day)}` } : daily ? { v: (daily.now / daily.prev - 1) * 100, since: `desde el ${shortDate(daily.since)}` } : null;
   return (
-    <a href="#/coleccion/valor" className="mine glass flex items-center gap-5 rounded-2xl px-5 py-4 transition-colors hover:border-input active:bg-muted">
-      <span className="flex shrink-0 flex-col"><span className="text-xs text-muted-foreground">Tu colección</span><strong className="text-3xl leading-10 font-semibold tracking-tight">{eur(total)}</strong>
+    <div className="mine relative">
+    <a href="#/coleccion/valor" className="glass flex items-center gap-5 rounded-2xl px-5 py-4 transition-colors hover:border-input active:bg-muted">
+      <span className="flex shrink-0 flex-col"><span className="text-xs text-muted-foreground">Tu colección</span><strong className="text-3xl leading-10 font-semibold tracking-tight">{own.eur(total)}</strong>
         <span className="text-sm">{change ? <><Move v={change.v} /> <span className="text-muted-foreground">{change.since}</span></> : <span className="text-muted-foreground">Mañana verás el primer cambio</span>}</span></span>
       {v.length > 1 ? <svg viewBox="0 0 200 48" preserveAspectRatio="none" className="h-14 min-w-0 flex-1" aria-hidden="true"><path d={`${line}L200 48L0 48Z`} fill="var(--primary)" fillOpacity=".08" /><path d={line} fill="none" stroke="var(--primary)" strokeWidth="1.75" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg> : <span className="flex-1" />}
       <span className={cn("shrink-0 flex-col", v.length > 1 ? "hidden sm:flex" : "flex")}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></span>
     </a>
+    <EyeButton className="absolute top-0.5 left-21" size={16} />
+    </div>
   );
 }
 
@@ -66,7 +70,7 @@ function Wanted({ onOpen }: { onOpen: Open }) {
       {!follows ? error ? <p className="text-sm text-muted-foreground">{error}</p> : <div className="flex gap-3 overflow-hidden" role="status" aria-label="Cargando">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-44 w-40 shrink-0 rounded-lg" />)}</div>
         : !follows.length ? <div className="flex flex-col items-start gap-3"><p className="text-sm text-muted-foreground">Busca una carta en Mercado y toca su marcador. La verás aquí con su precio y te avisará cuando llegue al que tú pongas.</p><Button asChild variant="outline"><a href="#/mercado">Buscar una carta</a></Button></div>
           : <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-0.5 pb-1 [scrollbar-width:none] md:-mx-0.5 md:scroll-px-0.5 md:px-0.5">{list.map((f) => { const hit = !!f.hit_day && reached(f); return (
-            <li key={f.id} className="w-40 shrink-0 snap-start"><button type="button" onClick={() => onOpen(f.card, f.finish)} className="flex w-full flex-col gap-2 rounded-lg text-left active:opacity-80">
+            <li key={f.id} className="w-40 shrink-0 snap-start"><button type="button" onClick={() => onOpen(f.card, f.finish, list)} className="flex w-full flex-col gap-2 rounded-lg text-left active:opacity-80">
               <Art card={f.card} className={cn("aspect-[4/3] w-full rounded-lg", hit && "ring-2 ring-primary")} />
               <span className="flex w-full flex-col text-sm"><span className="truncate font-medium">{displayName(f.card, prefs.language)}</span><span>{eur(priceFor(f.card, f.finish))}</span>
                 <span className={cn("text-xs", hit ? "text-primary" : "text-muted-foreground")}>{hit ? "Ha llegado a tu precio" : f.target !== null ? `La quieres a ${eur(Number(f.target))}` : "Sin precio puesto"}</span></span></button></li>); })}</ul>}
@@ -93,7 +97,7 @@ function Movers({ onOpen }: { onOpen: Open }) {
       {!data ? error ? <Failed error={error} run={run} /> : <Lines rows={5} className="h-14" /> : !data.length ? <p className="text-sm text-muted-foreground">Aún no hay precios de hace una semana con los que comparar.</p> : <>
         <Segmented label="Qué cartas" value={tab} onValue={(t) => { setTab(t); setAll(false); }} options={TABS} />
         {!shown.length ? <p className="text-sm text-muted-foreground">Esta semana ninguna se ha movido lo suficiente.</p> : <ul>{shown.map((m) => (
-          <li key={m.card.id} className="border-b last:border-0"><button type="button" onClick={() => onOpen(m.card, "nonfoil")} className={cn("flex min-h-18 w-full items-center gap-4 py-2 text-left", ROW)}>
+          <li key={m.card.id} className="border-b last:border-0"><button type="button" onClick={() => onOpen(m.card, "nonfoil", shown.map((x) => ({ card: x.card, finish: "nonfoil" })))} className={cn("flex min-h-18 w-full items-center gap-4 py-2 text-left", ROW)}>
             <Art card={m.card} className="h-13 w-18 rounded-md" />
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{displayName(m.card, prefs.language)}</span><span className="block truncate text-xs text-muted-foreground">{setMap.get(m.card.set_code)?.name ?? m.card.set_code.toUpperCase()}</span></span>
             <span className="flex shrink-0 flex-col items-end"><span className="font-medium">{eur(m.price)}</span><Move v={(m.price / m.prev - 1) * 100} className="text-sm" /></span></button></li>))}</ul>}
@@ -179,7 +183,7 @@ function BackupWarning() {
 }
 
 export function PortalView() {
-  const [open, setOpen] = useState<{ card: Card; finish: Finish } | null>(null), go: Open = (card, finish) => setOpen({ card, finish });
+  const [open, setOpen] = useState<{ card: Card; finish: Finish; list: Stop[] } | null>(null), go: Open = (card, finish, list) => setOpen({ card, finish, list });
   return (
     <div className="portal-view flex flex-col gap-10">
       <div className="-mb-4 flex items-center justify-between"><h1>Portal</h1><TopActions /></div>
@@ -188,7 +192,7 @@ export function PortalView() {
         <div className="flex min-w-0 flex-col gap-10"><MyCollection /><Wanted onOpen={go} /><Movers onOpen={go} /><News /></div>
         <div className="flex min-w-0 flex-col gap-10"><Tournaments /><Next /></div>
       </div>
-      {open && <CardPanel card={open.card} start={open.finish} tab="precio" onClose={() => setOpen(null)} />}
+      {open && <CardPanel card={open.card} list={open.list} start={open.finish} tab="precio" onClose={() => setOpen(null)} />}
     </div>
   );
 }

@@ -1,30 +1,26 @@
 import { useEffect, useId, useState } from "react";
 import { Bookmark, ExternalLink } from "lucide-react";
 import { errorText, fetchQuote, type Card, type Finish, type Follow, type PricePoint, type Quote } from "../lib/api";
-import { copiesOf, eur, finishLabel, missingSince, num, plural, priceFor, shortDate } from "../lib/cards";
+import { copiesOf, eur, finishLabel, missingSince, plural, priceFor, shortDate } from "../lib/cards";
 import { cn } from "../lib/cn";
-import { cardKey, fetchPrintings } from "../lib/decks";
 import { reached, useFollows } from "../lib/follows";
-import { byTrend, doubtful, finishIn, marketUrl, parsePrice, quoteFor } from "../lib/market";
+import { doubtful, marketUrl, parsePrice, quoteFor } from "../lib/market";
 import { useStore } from "../lib/store";
-import { CardImage } from "./CardList";
+import { useOwn } from "./Own";
 import { PriceHistory } from "./PriceHistory";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/display";
 import { Input, Segmented, Toggle } from "./ui/fields";
 
-const FEW = 5;
 const money = (v: number) => v.toFixed(2).replace(".", ",");
 
-/** Pestaña «Precio» de la ficha: qué vale hoy, seguirla, cuánto suman mis copias, cómo ha cambiado y las demás versiones. */
-export function MarketPrice({ card, finish, history, onOpen }: { card: Card; finish: Finish; history: PricePoint[] | null; onOpen: (c: Card, f: Finish) => void }) {
-  const { byCard, sync, prefs, setMap } = useStore();
+/** Pestaña «Precio» de la ficha: qué vale hoy, seguirla, cuánto suman mis copias y cómo ha cambiado. */
+export function MarketPrice({ card, finish, history, others }: { card: Card; finish: Finish; history: PricePoint[] | null; /** Las demás impresiones de la misma carta. */ others: Card[] }) {
+  const { byCard, sync, setMap } = useStore(), own = useOwn();
   const [quote, setQuote] = useState<Quote | null | undefined>(undefined), [failed, setFailed] = useState<string | null>(null);
-  const [others, setOthers] = useState<Card[]>([]), [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
     fetchQuote(card.id).then((q) => live && setQuote(q)).catch((e) => { if (live) { setQuote(null); setFailed(errorText(e)); } });
-    fetchPrintings(cardKey(card)).then((l) => live && setOthers(l.filter((c) => c.id !== card.id))).catch(() => undefined);
     return () => { live = false; };
   }, [card]);
 
@@ -32,7 +28,6 @@ export function MarketPrice({ card, finish, history, onOpen }: { card: Card; fin
   const mine = copiesOf((byCard.get(card.id) ?? []).filter((i) => i.finish === finish));
   // Cardmarket vende juntas algunas versiones: el precio es de todas ellas.
   const same = card.cardmarket_id ? others.filter((c) => c.cardmarket_id === card.cardmarket_id) : [];
-  const sorted = [...others].filter((c) => priceFor(c, finishIn(c, finish)) !== null).sort(byTrend(finish)), listed = all ? sorted : sorted.slice(0, FEW);
   const lines: [string, number | null, string][] = [
     ["Tendencia", trend, old ? `Último precio conocido. Cardmarket no da otro desde el ${shortDate(old)}.` : "Precio de referencia, según las ventas."],
     ["Desde", low, "La oferta más barata. Puede estar en cualquier estado o idioma."],
@@ -63,31 +58,12 @@ export function MarketPrice({ card, finish, history, onOpen }: { card: Card; fin
 
       {mine > 0 && (
         <section className="mine flex flex-col gap-1">
-          <div className="flex items-baseline justify-between gap-4"><h3 className="text-base font-semibold">Tienes {plural(mine, "copia", "copias")}</h3><span className="font-semibold">{trend === null ? "Sin precio" : eur(trend * mine)}</span></div>
+          <div className="flex items-baseline justify-between gap-4"><h3 className="text-base font-semibold">Tienes {plural(mine, "copia", "copias")}</h3><span className="font-semibold">{trend === null ? "Sin precio" : own.eur(trend * mine)}</span></div>
           <p className="text-sm text-muted-foreground">Valor estimado con la tendencia. No es lo que te pagarían al venderla.</p>
         </section>
       )}
 
       <section className="flex flex-col gap-4"><h3 className="text-base font-semibold">Evolución</h3><PriceHistory card={card} finish={finish} history={history} /></section>
-
-      {sorted.length > 0 && (
-        <section className="others flex flex-col gap-2">
-          <h3 className="text-base font-semibold">Otras versiones</h3>
-          <ul>{listed.map((c) => {
-            const f = finishIn(c, finish), n = copiesOf((byCard.get(c.id) ?? []).filter((i) => i.finish === f));
-            return (
-              <li key={c.id} className="border-b last:border-0">
-                <button type="button" onClick={() => onOpen(c, f)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted">
-                  <CardImage card={c} lang={prefs.language} size="small" className="w-9 shrink-0" />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{c.collector_number} - {setMap.get(c.set_code)?.name ?? c.set_code.toUpperCase()}</span><span className="block text-xs text-muted-foreground">{finishLabel(f)}{n > 0 && <span className="text-foreground">. Tienes {num(n)}</span>}</span></span>
-                  <span className="text-sm font-medium">{eur(priceFor(c, f))}</span>
-                </button>
-              </li>
-            );
-          })}</ul>
-          {sorted.length > FEW && <Button variant="outline" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Ver solo las más baratas" : `Ver las ${num(sorted.length)}`}</Button>}
-        </section>
-      )}
 
       <Button asChild variant="outline"><a href={marketUrl(card, finish)} target="_blank" rel="noreferrer">Ver ofertas en Cardmarket<ExternalLink size={16} strokeWidth={1.75} /></a></Button>
     </div>

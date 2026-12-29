@@ -8,7 +8,7 @@ import { reached, useFollows } from "../lib/follows";
 import { quoteFor } from "../lib/market";
 import { useStore } from "../lib/store";
 import { CardImage, CardList, Counter } from "../components/CardList";
-import { CardPanel } from "../components/CardPanel";
+import { CardPanel, type Stop } from "../components/CardPanel";
 import { Change } from "../components/Change";
 import { ColorField, FilterBar, RarityField } from "../components/FilterBar";
 import { NumberedName } from "../components/Mana";
@@ -28,7 +28,7 @@ const PAGE = 60;
 const MANY = 6;
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-type Open = (c: Card, f: Finish) => void;
+type Open = (c: Card, f: Finish, list?: Stop[]) => void;
 
 function MarketRow({ card, finish, quote, note, fresh, onOpen }: { card: Card; finish: Finish; quote?: Quote | null; note?: React.ReactNode; fresh?: boolean; onOpen: Open }) {
   const { prefs, setMap, byCard, refs } = useStore(), { follows, find, follow, unfollow } = useFollows();
@@ -55,15 +55,15 @@ function MarketRow({ card, finish, quote, note, fresh, onOpen }: { card: Card; f
 
 export function MarketView({ following }: { following: boolean }) {
   const { follows } = useFollows();
-  const [open, setOpen] = useState<{ card: Card; finish: Finish } | null>(null);
-  const go: Open = (card, finish) => setOpen({ card, finish });
+  const [open, setOpen] = useState<{ card: Card; finish: Finish; list?: Stop[] } | null>(null);
+  const go: Open = (card, finish, list) => setOpen({ card, finish, list });
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between"><h1>Mercado</h1><TopActions ask={false} /></div>
       <Segmented label="Apartado" className="md:max-w-sm" value={following ? "following" : "search"} onValue={(v) => { window.location.hash = v === "search" ? "#/mercado" : "#/mercado/siguiendo"; }}
         options={[{ id: "search", label: "Buscar" }, { id: "following", label: "Siguiendo", count: follows?.length ? num(follows.length) : undefined }]} />
       {following ? <Following onOpen={go} /> : <Finder onOpen={go} />}
-      {open && <CardPanel card={open.card} start={open.finish} tab="precio" onClose={() => setOpen(null)} />}
+      {open && <CardPanel card={open.card} list={open.list} start={open.finish} tab="precio" onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -119,12 +119,13 @@ function Finder({ onOpen }: { onOpen: Open }) {
   const total = exact.length + rest.length, active = Number(!!set) + Number(f.owned) + Number(f.colors.length > 0) + Number(f.rarities.length > 0), grid = prefs.marketView === "grid";
   // De las cartas que salen de tu colección no se han pedido las ofertas.
   const offers = busy && navigator.onLine ? "Buscando ofertas" : busy || error ? "Ofertas no disponibles" : "Toca para ver ofertas";
+  const open: Open = (c, x) => onOpen(c, x, [...exact, ...rest].map((card) => ({ card, finish })));
   const list = (l: (Card & { quote?: Quote | null })[], from: number) => {
     const part = l.slice(0, Math.max(0, limit - from));
     if (!part.length) return null;
     return grid
-      ? <CardList cards={part} view="grid" finish={finish} copies={(id) => copiesOf((byCard.get(id) ?? []).filter((i) => i.finish === finish))} onOpen={(c) => onOpen(c, finish)} showSet lit />
-      : <ul className="-mt-2">{part.map((c) => <MarketRow key={c.id} card={c} finish={finish} quote={c.quote} note={c.quote === undefined ? offers : undefined} onOpen={onOpen} />)}</ul>;
+      ? <CardList cards={part} view="grid" finish={finish} copies={(id) => copiesOf((byCard.get(id) ?? []).filter((i) => i.finish === finish))} onOpen={(c) => open(c, finish)} showSet lit />
+      : <ul className="-mt-2">{part.map((c) => <MarketRow key={c.id} card={c} finish={finish} quote={c.quote} note={c.quote === undefined ? offers : undefined} onOpen={open} />)}</ul>;
   };
   return (
     <>
@@ -189,7 +190,7 @@ function Following({ onOpen }: { onOpen: Open }) {
   );
   const own = (f: Follow) => (byCard.get(f.card_id) ?? []).some((i) => i.finish === f.finish), some = follows.length >= MANY && follows.some(own), list = follows.filter((f) => !mine || !some || own(f));
   const hits = list.filter((f) => f.hit_day).sort((a, b) => b.hit_day!.localeCompare(a.hit_day!)), waiting = list.filter((f) => !f.hit_day);
-  const row = (f: Follow, note: React.ReactNode) => <MarketRow key={f.id} card={f.card} finish={f.finish} note={note} fresh={fresh.includes(f.id)} onOpen={onOpen} />;
+  const row = (f: Follow, note: React.ReactNode) => <MarketRow key={f.id} card={f.card} finish={f.finish} note={note} fresh={fresh.includes(f.id)} onOpen={(c, x) => onOpen(c, x, [...hits, ...waiting])} />;
   return (
     <>
       {some && !follows.every(own) && <SwitchField label="Solo las que tengo" checked={mine} onChecked={setMine} />}

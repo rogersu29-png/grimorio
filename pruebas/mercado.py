@@ -47,7 +47,7 @@ with sync_playwright() as pw:
         FAILF['v']=True; I.fill('40'); I.press('Enter'); g.wait_for_timeout(600); ok('si falla, vuelve a lo guardado',I.input_value()=='30,50' and FOL[0]['target']==30.5); FAILF['v']=False
         g.locator('.market h3:has-text("Evolución")').evaluate('e=>e.scrollIntoView({block:"start"})'); shot('6evolucion')
         # otra versión sin cerrar la ficha
-        O=[re.sub(r'\s+',' ',x).replace('\xa0',' ') for x in g.locator('.others li').all_inner_texts()]; print('    otras',O); g.locator('.others li button',has_text='249 - ').click(); g.wait_for_timeout(900); ok('pasa a la 249 en foil','249 - Smaug' in txt('[role=dialog] h2') and g.locator('.doubt').count()==1 and '22.999,99 €' in txt('.market') and 'Tienes' not in txt('.market dl')); g.locator('.market').evaluate('e=>e.scrollIntoView({block:"start"})'); shot('7dudosa')
+        g.click('[role=tab]:has-text("Versiones")'); g.wait_for_selector('.version:nth-of-type(2)'); g.wait_for_timeout(400); O=[re.sub(r'\s+',' ',x).replace('\xa0',' ') for x in g.locator('.version').all_inner_texts()]; print('    versiones',O); g.locator('.version button',has_text='249, foil').click(); g.wait_for_timeout(400); g.click('[role=tab]:has-text("Precio")'); g.wait_for_timeout(900); ok('pasa a la 249 en foil','249 - Smaug' in txt('[role=dialog] h2') and g.locator('.doubt').count()==1 and '22.999,99 €' in txt('.market') and 'Tienes' not in txt('.market dl')); g.locator('.market').evaluate('e=>e.scrollIntoView({block:"start"})'); shot('7dudosa')
         g.go_back(); g.wait_for_timeout(700); ok('atrás cierra la ficha',g.locator('[role=dialog]').count()==0 and 'mercado' in g.url)
         # avisos
         FOL.clear(); A=lambda n_,fin,dr,tg,**k:FOL.append({**setf(dict(id=str(uuid.uuid4()),card_id=by[n_][0]['id'],finish=fin,direction=dr,target=tg,created_at=HOY(0)+'T08:00:00Z')),**k})
@@ -62,7 +62,7 @@ with sync_playwright() as pw:
         g.goto(B+'buscar'); g.wait_for_timeout(500); ok('el enlace antiguo sigue valiendo',txt('h1')=='Mercado')
         # claro
         A('The Queen of Dale','nonfoil','down',21,hit_day=HOY(1),hit_price=20.83,seen=False); A('Smaug the Magnificent','nonfoil','up',30)
-        g.goto(B+'ajustes'); g.wait_for_selector('.palettes'); g.click('.palettes label:has-text("Claro")'); g.goto(B+'mercado/siguiendo'); g.reload(); g.wait_for_selector('.hits'); g.wait_for_timeout(1500); shot('Bclaro'); g.locator('.market-row').nth(1).locator('button').first.click(); g.wait_for_selector('.market'); g.wait_for_timeout(700); g.locator('.market').evaluate('e=>e.scrollIntoView({block:"start"})'); shot('Cclaro')
+        g.goto(B+'ajustes'); g.click('a.appearance'); g.wait_for_selector('.palettes'); g.click('.palettes label:has-text("Claro")'); g.goto(B+'mercado/siguiendo'); g.reload(); g.wait_for_selector('.hits'); g.wait_for_timeout(1500); shot('Bclaro'); g.locator('.market-row').nth(1).locator('button').first.click(); g.wait_for_selector('.market'); g.wait_for_timeout(700); g.locator('.market').evaluate('e=>e.scrollIntoView({block:"start"})'); shot('Cclaro')
         print(name,'errores',errs[:6]); c.close()
     b.close()
 fin(MAL[0])

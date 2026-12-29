@@ -1,6 +1,6 @@
 import { cn } from "../lib/cn";
 
-export interface Metric { label: string; value: string; note: React.ReactNode; href?: string }
+export interface Metric { label: string; value: React.ReactNode; note: React.ReactNode; href?: string }
 
 /** Cabecera compacta con las tres cifras que importan en cada pantalla. */
 export function Metrics({ items }: { items: Metric[] }) {

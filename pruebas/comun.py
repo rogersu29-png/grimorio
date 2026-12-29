@@ -45,7 +45,7 @@ for x_ in D['cards']: x_['cmc']=sum(int(y) if y.isdigit() else 0 if y=='X' else 
 def ORA(a):
     n=next((c for c in D['cards'] if 'eq.'+str(c['oracle_id'])==a.get('oracle_id')),D['cards'][0])
     es=len(n['name'])%3!=0
-    return {"oracle_text":"Vigilance\n{2}{W}, {T}: Put a +1/+1 counter on target creature you control.\n{G/W}{W/P}: This creature gains trample. Add {C} or {S}.\nCycling {X}{2/U}","text_es":"Vigilancia.\n{2}{W}, {T}: Pon un contador +1/+1 sobre la criatura objetivo que controles.\n{G/W}{W/P}: Esta criatura gana la habilidad de arrollar. Agrega {C} o {S}.\nCiclo {X}{2/U}" if es else None,"type_es":"Criatura legendaria — Mediano ciudadano" if es else None,"es_set":"hob" if es else None,"legalities":{"modern":"legal","vintage":"restricted"}}
+    return {"power":"4" if "Creature" in (n["type_line"] or "") else None,"toughness":"5" if "Creature" in (n["type_line"] or "") else None,"oracle_text":"Vigilance\n{2}{W}, {T}: Put a +1/+1 counter on target creature you control.\n{G/W}{W/P}: This creature gains trample. Add {C} or {S}.\nCycling {X}{2/U}","text_es":"Vigilancia.\n{2}{W}, {T}: Pon un contador +1/+1 sobre la criatura objetivo que controles.\n{G/W}{W/P}: Esta criatura gana la habilidad de arrollar. Agrega {C} o {S}.\nCiclo {X}{2/U}" if es else None,"type_es":"Criatura legendaria — Mediano ciudadano" if es else None,"es_set":"hob" if es else None,"legalities":{"modern":"legal","vintage":"restricted"}}
 def dibujo(texto,w,h,n=0):
     """Las imágenes son inventadas: en el repositorio no hay ilustraciones de cartas."""
     p=f'dibujos/{w}x{h}-{n%12}-{re.sub("[^A-Za-z0-9]","",texto)[:24]}.png'
@@ -244,6 +244,7 @@ def api3(r):
         else: l=[c for c in D['cards'] if w in NOM(c)]
         return J([{**MINI(c),'quote':Q(c)} for c in l][:250])
     if p.endswith('/card_quotes'):
+        if a['card_id'].startswith('in.'): return J([dict(card_id=k,**Q(cards[k])) for k in a['card_id'][4:-1].split(',') if k in cards])
         c=cards[a['card_id'][3:]]; return J([Q(c)])
     if p.endswith('/sync_state'): return J(dict(prices_day=HOY(1),quotes_day=HOY(1),db_mb=326,last_run_at=HOY(0)+'T06:00:00Z',last_error=None))
     if p.endswith('/price_follows'):

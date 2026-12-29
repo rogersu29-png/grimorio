@@ -84,7 +84,7 @@ export interface PricePoint { day: string; eur: number | null; foil: number | nu
 /** Precio que tenía una carta en una lectura anterior. */
 export interface PriceRef { card_id: string; day: string; prev_day: string; prev_eur: number | null; prev_eur_foil: number | null; prev_eur_etched: number | null }
 /** Texto vigente en inglés y, si existe, el impreso en la edición española más reciente (es_set). */
-export interface Oracle { oracle_text: string | null; text_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
+export interface Oracle { power: string | null; toughness: string | null; oracle_text: string | null; text_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
 
 export const CARD_COLS =
   "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,cmc,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
@@ -197,6 +197,17 @@ export async function fetchQuote(cardId: string): Promise<Quote | null> {
   return data as Quote | null;
 }
 
+/** La oferta y la media de varias cartas a la vez. */
+export async function fetchQuotes(ids: string[]): Promise<Map<string, Quote>> {
+  const out = new Map<string, Quote>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from("card_quotes").select(`card_id,${QUOTE_COLS}`).in("card_id", ids.slice(i, i + 100));
+    if (error) throw error;
+    for (const q of data as unknown as (Quote & { card_id: string })[]) out.set(q.card_id, q);
+  }
+  return out;
+}
+
 /** Una impresión y un acabado que se siguen. «hit» es cuándo llegó al precio pedido y a cuánto. */
 export interface Follow {
   id: string; card_id: string; finish: Finish; direction: "down" | "up"; target: number | null;
@@ -235,7 +246,7 @@ export async function fetchSync(): Promise<SyncState> {
 export const fetchValuation = () => all<DayValue>((a, b) => supabase.rpc("my_valuation", {}, { get: true }).range(a, b));
 
 export async function fetchOracle(id: string): Promise<Oracle | null> {
-  const { data, error } = await supabase.from("oracles").select("oracle_text,text_es,type_es,es_set,legalities").eq("oracle_id", id).maybeSingle();
+  const { data, error } = await supabase.from("oracles").select("oracle_text,text_es,type_es,es_set,legalities,power,toughness").eq("oracle_id", id).maybeSingle();
   if (error) throw error;
   return data as Oracle | null;
 }

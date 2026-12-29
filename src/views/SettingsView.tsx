@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, LogOut } from "lucide-react";
+import { ChevronRight, Download, LogOut } from "lucide-react";
 import { forgetOutbox } from "../lib/outbox";
 import { forget } from "../lib/saved";
 import { forgetScans, useScans } from "../lib/scan/list";
@@ -7,10 +7,10 @@ import { auth } from "../lib/session";
 import { useStore } from "../lib/store";
 import { num, plural, pricesLate, shortDate } from "../lib/cards";
 import { forgetTalks } from "../lib/archivist/talk";
-import { PALETTES } from "../lib/uiPrefs";
 import { Button } from "../components/ui/button";
 import { SelectField, SwitchField } from "../components/ui/fields";
-import { VersionField, ViewField } from "../components/FilterBar";
+import { VersionField } from "../components/FilterBar";
+import { Swatch } from "./AppearanceView";
 import { BackupSection } from "../components/BackupSection";
 import { SyncSection } from "../components/SyncSection";
 
@@ -45,23 +45,15 @@ export function SettingsView({ email, userId }: { email: string; userId: string 
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <h1>Ajustes</h1>
-      <fieldset className="palettes">
-        <legend className="section mb-4 font-semibold">Color</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {PALETTES.map((p) => (
-            <label key={p.id} className="flex h-14 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:border-input active:bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
-              <input type="radio" name="paleta" className="sr-only" checked={prefs.theme === p.id} onChange={() => setPrefs({ theme: p.id })} />
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-input" style={{ background: p.colors[0] }} aria-hidden="true"><i className="size-3 rounded-full" style={{ background: p.colors[2] }} /></span>
-              {p.name}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <a href="#/ajustes/apariencia" className="appearance flex min-h-16 items-center gap-4 rounded-xl border bg-(--glass) px-4 py-3 transition-colors hover:border-input active:bg-muted">
+        <Swatch id={prefs.theme} />
+        <span className="min-w-0 flex-1"><span className="block font-medium">Apariencia</span><span className="block truncate text-sm text-muted-foreground">Color, tamaño y datos de las cartas</span></span>
+        <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      </a>
       <Section title="Cartas">
         <SelectField label="Idioma" value={prefs.language} onValue={(v) => setPrefs({ language: v as "es" | "en" })} options={[{ code: "es", label: "Español cuando exista" }, { code: "en", label: "Inglés" }]} />
-        <ViewField /><VersionField />
+        <VersionField />
         <SwitchField label="Dar por hechas las tierras básicas en los mazos" checked={prefs.basics} onChecked={(basics) => setPrefs({ basics })} />
-        <SwitchField label="Animaciones" checked={prefs.effects} onChecked={(effects) => setPrefs({ effects })} />
       </Section>
       <Section title="Instalar en este dispositivo">
         {window.matchMedia("(display-mode: standalone)").matches ? <p className="text-sm text-muted-foreground">Ya la estás usando instalada.</p>

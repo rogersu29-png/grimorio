@@ -1,5 +1,4 @@
 import type { Card, Finish, Quote } from "./api";
-import { priceFor } from "./cards";
 
 /** La oferta más barata y la media de 30 días de un acabado, en euros. */
 export const quoteFor = (q: Quote | null | undefined, finish: Finish) => {
@@ -9,14 +8,6 @@ export const quoteFor = (q: Quote | null | undefined, finish: Finish) => {
 
 /** Con pocas ventas, la tendencia se queda atrás: si hasta la oferta más barata la supera con mucho, no es de fiar. */
 export const doubtful = (trend: number | null, low: number | null) => trend !== null && low !== null && low >= 2 && low > trend * 1.5;
-
-/** El acabado pedido o, si la carta no lo tiene, el primero que exista. */
-export const finishIn = (c: Card, finish: Finish): Finish => (c.finishes.includes(finish) ? finish : c.finishes[0] ?? "nonfoil");
-
-export const byTrend = (finish: Finish) => (a: Card, b: Card) => {
-  const x = priceFor(a, finishIn(a, finish)), y = priceFor(b, finishIn(b, finish));
-  return x === null || y === null ? Number(x === null) - Number(y === null) : x - y;
-};
 
 export function marketUrl(card: Card, finish: Finish): string {
   if (!card.cardmarket_id) return `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(card.name)}`;

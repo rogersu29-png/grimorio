@@ -9,7 +9,7 @@
     <title>Grimorio</title>
     <style>
       html { --ap-f: #0f1115; --ap-t: #fafafa; --ap-a: #d4af37; background: var(--ap-f); }
-      html[data-theme="medianoche"] { --ap-f: #020617; --ap-a: #7dd3fc; } html[data-theme="esmeralda"] { --ap-a: #34d399; } html[data-theme="claro"] { --ap-f: #fafafa; --ap-t: #18181b; --ap-a: #8a5a00; }
+      html[data-theme="medianoche"] { --ap-f: #020617; --ap-a: #7dd3fc; } html[data-theme="esmeralda"] { --ap-a: #34d399; } html[data-theme="negro"] { --ap-f: #000000; } html[data-theme="claro"] { --ap-f: #fafafa; --ap-t: #18181b; --ap-a: #8a5a00; }
       #apertura { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--ap-f); transition: opacity .22s ease-out; }
       #apertura.lista { opacity: 0; pointer-events: none; }
       .ap-libro { stroke-dasharray: 100; animation: ap-trazo .62s cubic-bezier(.3,0,.2,1) both; }
@@ -24,7 +24,7 @@
       [data-effects="off"] #apertura, [data-effects="off"] #apertura * { animation: none; transition: none; }
     </style>
     <script>
-      try { var p = JSON.parse(localStorage.getItem("grimorio_ui_prefs_v2") || "{}"); if (p.theme) document.documentElement.dataset.theme = p.theme; if (p.effects === false) document.documentElement.dataset.effects = "off"; } catch (e) {}
+      try { var p = JSON.parse(localStorage.getItem("grimorio_ui_prefs_v2") || "{}"); if (p.theme) document.documentElement.dataset.theme = p.theme !== "auto" ? p.theme : matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "tinta"; if (p.effects === false) document.documentElement.dataset.effects = "off"; } catch (e) {}
     </script>
   </head>
   <body>

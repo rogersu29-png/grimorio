@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pruebas de pantalla en Chrome, con los datos simulados de comun.py. Uso: bash pruebas/pasar.sh menu mercado buscar simulador conexion copias cola
+# Pruebas de pantalla en Chrome, con los datos simulados de comun.py. Uso: bash pruebas/pasar.sh menu mercado buscar ficha simulador conexion copias cola
 # Hace falta: npm install, npm run build y pip install playwright pillow (y playwright install chromium si no hay Chrome).
 # «copias» usa además un Postgres local con PGHOST, PGPORT y PGUSER puestos: crea ahí la base copias_ui.
 AQUI="$(cd "$(dirname "$0")" && pwd)"; cd "$AQUI/.."; mkdir -p "$AQUI/salida"; bien=0

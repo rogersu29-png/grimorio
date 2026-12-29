@@ -1,7 +1,8 @@
 import type { MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { coverUrl, eur, num } from "../lib/cards";
+import { coverUrl, num } from "../lib/cards";
+import { useOwn } from "./Own";
 import { Progress } from "./ui/display";
 
 export const SetSymbol = ({ set, size = 24 }: { set: MtgSet | undefined; size?: number }) =>
@@ -20,6 +21,7 @@ export const setHref = (code: string) => `#/expansiones/${encodeURIComponent(cod
 /** Una expansión en una fila. Con ilustración y valor en Colección; con su símbolo en el listado completo. */
 export function SetRow({ set, art }: { set: MtgSet; art?: boolean }) {
   const { owned, total, pct, value } = useSetCount(set);
+  const own = useOwn();
   const cover = art ? coverUrl(set) : null;
   const count = total === 0 ? (set.cards_synced_at ? "Sin cartas todavía" : "Descargando cartas…")
     : pct >= 100 ? `Completa, ${num(total)} cartas` : owned > 0 ? `${num(owned)} de ${num(total)}` : `${num(total)} cartas`;
@@ -31,7 +33,7 @@ export function SetRow({ set, art }: { set: MtgSet; art?: boolean }) {
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-baseline justify-between gap-4">
           <strong className="truncate font-medium">{set.name}</strong>
-          {art && <span className="shrink-0 text-sm">{eur(value)}</span>}
+          {art && <span className="shrink-0 text-sm">{own.eur(value)}</span>}
         </span>
         <span className="text-sm text-muted-foreground">{count}</span>
         {owned > 0 && <Progress pct={pct} label={`Avance de ${set.name}`} className="mt-1" />}

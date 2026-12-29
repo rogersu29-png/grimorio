@@ -9,6 +9,7 @@ import { CARD_CONDITIONS, CARD_LANGUAGES } from "../lib/mtg";
 import { Change } from "./Change";
 import { CardImage } from "./CardList";
 import { NumberedName } from "./Mana";
+import { useOwn } from "./Own";
 import { Button } from "./ui/button";
 import { Field, Input, Segmented, SelectField } from "./ui/fields";
 
@@ -73,17 +74,17 @@ function CopyForm({ item, count, onDone }: { item: Item; count?: number; onDone:
 }
 
 const about = (i: Item) => `${finishLabel(i.finish)}, ${langLabel(i.language).toLowerCase()}`;
-const extra = (i: Item) => [conditionLabel(i.condition), i.location, i.purchase_price !== null && `costó ${eur(i.purchase_price)}`, i.notes].filter(Boolean).join(", ");
+const extra = (i: Item, hidden: boolean) => [conditionLabel(i.condition), i.location, i.purchase_price !== null && !hidden && `costó ${eur(i.purchase_price)}`, i.notes].filter(Boolean).join(", ");
 
 /** Copias iguales en una sola línea, con contador. */
 export function CopyLine({ item }: { item: Item }) {
-  const { changeLine } = useStore();
+  const { changeLine } = useStore(), { hidden } = useOwn();
   const [open, setOpen] = useState(false);
   const step = (d: number) => void changeLine(item, d);
   return (
     <li className="copy border-b py-2 last:border-0">
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1"><span className="block font-medium">{about(item)}</span><span className="block text-sm text-muted-foreground">{extra(item)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block font-medium">{about(item)}</span><span className="block text-sm text-muted-foreground">{extra(item, hidden)}</span></span>
         <Button variant="ghost" size="icon" aria-label="Editar estas copias" disabled={isNew(item)} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
         <Button variant="secondary" size="icon" aria-label="Quitar una" onClick={() => step(-1)}><Minus size={18} strokeWidth={1.75} /></Button>
         <b className="w-8 text-center font-semibold">{num(item.quantity)}</b>
@@ -96,7 +97,7 @@ export function CopyLine({ item }: { item: Item }) {
 
 /** Una sola copia física. Con «onOpen» lleva también la carta, para las listas. */
 export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen?: (c: Card) => void }) {
-  const { prefs, refs, setMap, changeLine } = useStore();
+  const { prefs, refs, setMap, changeLine } = useStore(), own = useOwn();
   const [open, setOpen] = useState(false);
   const name = displayName(item.card, prefs.language);
   return (
@@ -106,9 +107,9 @@ export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen
         <span className="min-w-0 flex-1 text-sm">
           {onOpen && <span className="block truncate text-base font-medium"><NumberedName card={item.card} /></span>}
           <span className="block"><span className="text-muted-foreground">Copia {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code}`}</span></span>
-          <span className="block">{about(item)}, <span className="text-muted-foreground">{extra(item).replace(/^./, (c) => c.toLowerCase())}</span></span>
+          <span className="block">{about(item)}, <span className="text-muted-foreground">{extra(item, own.hidden).replace(/^./, (c) => c.toLowerCase())}</span></span>
         </span>
-        <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(priceFor(item.card, item.finish))}<Change v={variation(item.card, item.finish, refs.get(item.card_id))} old={missingSince(item.card, item.finish)} /></span>
+        <span className="flex shrink-0 flex-col items-end text-sm font-medium">{own.eur(priceFor(item.card, item.finish))}<Change own v={variation(item.card, item.finish, refs.get(item.card_id))} old={missingSince(item.card, item.finish)} /></span>
         <span className="flex shrink-0">
           <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Editar la copia ${n} de ${name}`} disabled={isNew(item)} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
           <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Quitar la copia ${n} de ${name}`} onClick={() => void changeLine(item, -1)}><Trash2 size={18} strokeWidth={1.75} /></Button>
