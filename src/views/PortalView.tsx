@@ -52,7 +52,7 @@ function MyCollection() {
       <span className="flex shrink-0 flex-col"><span className="text-xs text-muted-foreground">Tu colección</span><strong className="text-3xl leading-10 font-semibold tracking-tight">{eur(total)}</strong>
         <span className="text-sm">{change ? <><Move v={change.v} /> <span className="text-muted-foreground">{change.since}</span></> : <span className="text-muted-foreground">Mañana verás el primer cambio</span>}</span></span>
       {v.length > 1 ? <svg viewBox="0 0 200 48" preserveAspectRatio="none" className="h-14 min-w-0 flex-1" aria-hidden="true"><path d={`${line}L200 48L0 48Z`} fill="var(--primary)" fillOpacity=".08" /><path d={line} fill="none" stroke="var(--primary)" strokeWidth="1.75" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg> : <span className="flex-1" />}
-      <span className={cn("shrink-0 flex-col", v.length > 1 ? "hidden sm:flex" : "flex")}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{num(byCard.size)} distintas</span></span>
+      <span className={cn("shrink-0 flex-col", v.length > 1 ? "hidden sm:flex" : "flex")}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></span>
     </a>
   );
 }

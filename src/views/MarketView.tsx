@@ -3,7 +3,7 @@ import { Bookmark, ChevronDown, Search, SearchX } from "lucide-react";
 import { SEARCH_LIMIT, errorText, searchCards, type Card, type Finish, type Follow, type MarketCard, type Quote } from "../lib/api";
 import { copiesOf, displayName, eur, finishLabel, matchesPicks, missingSince, normalize, num, plural, priceFor, variation } from "../lib/cards";
 import { cn } from "../lib/cn";
-import { findHere, isShort } from "../lib/find";
+import { findHere, isPartial, isShort } from "../lib/find";
 import { reached, useFollows } from "../lib/follows";
 import { quoteFor } from "../lib/market";
 import { useStore } from "../lib/store";
@@ -143,9 +143,9 @@ function Finder({ onOpen }: { onOpen: Open }) {
       {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No hay ninguna carta con ese nombre" text="Revisa cómo está escrito o prueba con menos letras." />}
       {all.length > 0 && (
         <div className="results flex flex-col gap-4" aria-busy={busy}>
-          {finishes.length > 1 && <Segmented label="Acabado" className="md:max-w-sm" value={finish} onValue={(v) => upd({ finish: v })} options={finishes.map((id) => ({ id, label: finishLabel(id) }))} />}
+          {finishes.length > 1 && <Segmented label="Acabado" className="md:max-w-sm" value={finish} onValue={(v) => upd({ finish: v })} options={finishes.map((id) => ({ id, label: id === "etched" ? "Etched" : finishLabel(id) }))} />}
           <div className="flex min-h-11 items-center justify-between gap-4 text-sm text-muted-foreground">
-            <p role="status">{few ? `Las más jugadas que empiezan por «${text}», una versión de cada una. Escribe más para verlas todas.` : <>{plural(total, "versión", "versiones")}{all.length >= SEARCH_LIMIT && ". Escribe más para afinar"}</>}</p>
+            <p role="status">{few && isPartial(text, all) ? `${exact.length > 1 ? `Las versiones de «${displayName(exact[0], prefs.language)}» y, después, las` : "Las"} más jugadas que empiezan por «${text}», una versión de cada una. Escribe más para verlas todas.` : <>{plural(total, "versión", "versiones")}{all.length >= SEARCH_LIMIT && ". Escribe más para afinar"}</>}</p>
             <span className="relative">
               <select aria-label="Ordenar por" value={f.order} onChange={(e) => upd({ order: e.target.value as Order })} className="h-11 cursor-pointer appearance-none rounded-md bg-transparent pr-6 text-right transition-colors hover:text-foreground [&_option]:bg-card [&_option]:text-foreground">
                 {ORDERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}

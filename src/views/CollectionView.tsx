@@ -65,7 +65,7 @@ function SummaryLine() {
   return (
     <a href="#/coleccion/valor" className="summary-line glass flex min-h-16 items-center gap-4 rounded-xl py-2 pr-3 pl-4 transition-colors hover:border-input active:bg-muted">
       <span className="min-w-0 flex-1"><strong className="block text-xl leading-7 font-semibold">{eur(total)}</strong>{ring && <span className="block truncate text-xs text-muted-foreground"><span className={up! > 0 ? "text-(--up)" : up! < 0 ? "text-(--down)" : undefined}>{up !== 0 && <span aria-hidden="true">{up! > 0 ? "▲ " : "▼ "}</span>}{up! > 0 ? "+" : up! < 0 ? "−" : ""}{num(Math.abs(up!))} %</span> {since}</span>}</span>
-      <span className="shrink-0 text-right"><span className="block text-sm font-medium">{plural(copiesOf(items), "carta", "cartas")}</span><span className="block text-xs text-muted-foreground">{num(byCard.size)} distintas</span></span>
+      <span className="shrink-0 text-right"><span className="block text-sm font-medium">{plural(copiesOf(items), "carta", "cartas")}</span><span className="block text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></span>
       <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" />
     </a>
   );
@@ -89,7 +89,7 @@ function Summary() {
       </a>
       {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} title="Valor de la colección" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col divide-y divide-border lg:max-w-52">
-        <div className={fact}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{num(byCard.size)} distintas</span></div>
+        <div className={fact}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></div>
         {last && <a href={setHref(last.set.code)} className={`${fact} transition-colors hover:text-foreground active:opacity-80`}><span className="text-xs text-muted-foreground">Progreso</span><strong className="text-xl leading-7 font-semibold">{percent(last.owned, last.total)}</strong><span className="truncate text-xs text-muted-foreground">{last.set.name}</span></a>}
       </div>
     </section>

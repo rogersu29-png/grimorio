@@ -39,7 +39,7 @@ export function DecksView() {
               <span className="grid h-24 place-items-center overflow-hidden bg-muted text-muted-foreground lg:h-36">{art ? <img src={art} alt="" loading="lazy" decoding="async" className="size-full object-cover" title={cover.card.artist ? `Ilustración de ${cover.card.artist}` : undefined} /> : <SquareStack size={32} strokeWidth={1.5} aria-hidden="true" />}</span>
               <span className="flex flex-col gap-2 p-4">
                 <span className="flex items-center justify-between gap-2"><strong className="truncate text-lg font-semibold">{d.name}</strong><span className="shrink-0"><ManaCost cost={deckColors(d).map((c) => `{${c}}`).join("")} /></span></span>
-                <span className="flex justify-between gap-2 text-sm text-muted-foreground"><span>{formatLabel(d.format)}{d.built_at && ", montado"}</span><span>{s.total === 0 ? "Vacío" : s.owned >= s.total ? "Lo tienes entero" : `Te falta ${eur(s.cost)}`}</span></span>
+                <span className="flex justify-between gap-2 text-sm text-muted-foreground"><span className="min-w-0 truncate">{formatLabel(d.format)}{d.built_at && ", montado"}</span><span className="shrink-0">{s.total === 0 ? "Vacío" : s.owned >= s.total ? "Lo tienes entero" : `Te falta ${eur(s.cost)}`}</span></span>
                 <Progress pct={s.total ? (s.owned / s.total) * 100 : 0} label={`Cartas que tienes de ${d.name}`} className="mt-1" />
                 <span className="text-xs text-muted-foreground">Tienes {num(s.owned)} de {num(s.total)}</span>
               </span>

@@ -5,7 +5,7 @@ import { errorText, type Card, type Item } from "../lib/api";
 import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, matchCards, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow, type ListCard } from "../lib/decks";
 import { copiesOf, displayName, eur, num, plural } from "../lib/cards";
 import { parseList } from "../lib/decklist";
-import { findHere, isShort } from "../lib/find";
+import { findHere, isPartial, isShort } from "../lib/find";
 import { useStore } from "../lib/store";
 import { CardImage } from "./CardList";
 import { Button } from "./ui/button";
@@ -157,7 +157,7 @@ export function AddCardsPanel({ deck, onClose }: { deck: Deck; onClose: () => vo
         <SwitchField label="Solo las que tengo" checked={mine} onChecked={(v) => { memory.mine = v; setMine(v); }} />
         {error && <Notice>{error}</Notice>}
         {!cards && !error && (!text ? <p className="text-sm text-muted-foreground">Escribe su nombre en español o en inglés.</p> : <RowsSkeleton rows={4} />)}
-        {!mine && text && few && cards && <p className="few text-sm text-muted-foreground">Las más jugadas que empiezan por «{text}». Escribe más para verlas todas.</p>}
+        {!mine && text && cards && isPartial(text, cards) && <p className="few text-sm text-muted-foreground">Las más jugadas que empiezan por «{text}». Escribe más para verlas todas.</p>}
         {cards?.length === 0 && <p className="text-sm text-muted-foreground">{mine && items.length === 0 ? "Tu colección está vacía. Quita el filtro para buscar entre todas las cartas." : "No hay ninguna carta con ese nombre."}</p>}
         <ul>{cards?.slice(0, 60).map((c) => {
           const k = cardKey(c), name = displayName(c, prefs.language), n = owned.get(k) ?? 0;

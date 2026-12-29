@@ -133,7 +133,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
     case "count": {
       if (!copies) return empty;
       const foil = copiesOf(items.filter((i) => i.finish !== "nonfoil"));
-      return { kind: "data", text: `Tienes ${plural(copies, "carta", "cartas")}: ${num(new Set(items.map((i) => i.card_id)).size)} distintas de ${plural(new Set(items.map((i) => i.card.set_code)).size, "expansión", "expansiones")}${foil ? `. ${plural(foil, "es foil", "son foil")}` : ""}.`, basis: "Dato de tu colección." };
+      return { kind: "data", text: `Tienes ${plural(copies, "carta", "cartas")}: ${plural(new Set(items.map((i) => i.card_id)).size, "distinta", "distintas")} de ${plural(new Set(items.map((i) => i.card.set_code)).size, "expansión", "expansiones")}${foil ? `. ${plural(foil, "es foil", "son foil")}` : ""}.`, basis: "Dato de tu colección." };
     }
 
     case "value": {

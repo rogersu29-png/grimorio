@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { errorText, isNetwork, once, supabase, type Card, type Item } from "./api";
 import type { Entry } from "./outbox";
 import { readSaved, save } from "./saved";
-import { displayName } from "./cards";
+import { displayName, plural } from "./cards";
 import { FORMAT_LABELS } from "./mtg";
 import { useStore } from "./store";
 
@@ -70,7 +70,7 @@ export function review(d: Deck, lang: string) {
   const size = sum(d.cards, (r) => (r.board === "side" ? 0 : r.quantity)), side = sum(d.cards, (r) => (r.board === "side" ? r.quantity : 0));
   const bad = new Map<string, string>(), problems: string[] = [];
   const extra = side ? ` y ${side} de banquillo` : "";
-  if (d.format === "libre") return { size, goal: 0, bad, problems, unknown: 0, note: extra ? extra.slice(3).replace(/^./, (c) => c.toUpperCase()) : `${new Set(d.cards.map((r) => cardKey(r.card))).size} distintas` };
+  if (d.format === "libre") return { size, goal: 0, bad, problems, unknown: 0, note: extra ? extra.slice(3).replace(/^./, (c) => c.toUpperCase()) : plural(new Set(d.cards.map((r) => cardKey(r.card))).size, "distinta", "distintas") };
   const commander = d.format === "commander", goal = commander ? 100 : 60;
   const label = formatLabel(d.format);
 
@@ -99,7 +99,7 @@ export function review(d: Deck, lang: string) {
     }
   }
   if (!commander && side > 15) problems.push(`El banquillo admite 15 cartas y llevas ${side}.`);
-  const note = size < goal ? `Faltan ${goal - size}` : commander && size > goal ? `Sobran ${size - goal}` : side ? `Y ${side} de banquillo` : "Mazo completo";
+  const note = size < goal ? `${goal - size === 1 ? "Falta" : "Faltan"} ${goal - size}` : commander && size > goal ? `${size - goal === 1 ? "Sobra" : "Sobran"} ${size - goal}` : side ? `Y ${side} de banquillo` : "Mazo completo";
   return { size, goal, bad, problems, unknown, note };
 }
 
