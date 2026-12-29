@@ -90,6 +90,8 @@ function DeckContent({ deck }: { deck: Deck }) {
   const only = tab === "missing";
   const count = (r: DeckRow) => (only ? r.quantity - have(r) : tab === "owned" ? have(r) : r.quantity);
   const total = shown.reduce((n, g) => n + g.rows.reduce((m, r) => m + count(r), 0), 0);
+  const complete = deck.format === "commander" ? check.size === check.goal : check.size >= check.goal;
+  const waiting = deck.cards.some((r) => r.id.startsWith("nueva-"));
   const active = colors.length + Number(!!type);
   // La lectura más antigua de las expansiones de estas cartas: antes de esa fecha no se ha comprobado todo.
   const checked = deck.cards.reduce((d, r) => { const x = setMap.get(r.card.set_code)?.cards_synced_at ?? ""; return !d || x < d ? x : d; }, "");
@@ -119,9 +121,9 @@ function DeckContent({ deck }: { deck: Deck }) {
           { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : `Vale ${eur(s.value)}` }
         ]} />
         {check.problems.length > 0 && <Notice><ul className="problems flex flex-col gap-1">{check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}{check.problems.length > 5 && <li>Y {check.problems.length - 5} avisos más.</li>}</ul></Notice>}
-        {check.goal > 0 && <p className="legal -mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+        {check.goal > 0 && !waiting && <p className="legal -mt-1 flex flex-wrap items-center gap-x-2 text-sm">
           {check.unknown > 0 ? <><CircleHelp size={16} strokeWidth={1.75} className="text-muted-foreground" />Sin comprobar: {plural(check.unknown, "carta no tiene", "cartas no tienen")} datos de legalidad.</>
-            : check.problems.length > 0 ? null : check.size >= check.goal ? <><CircleCheck size={16} strokeWidth={1.75} className="text-(--up)" />Legal en {formatLabel(deck.format)}</> : <><CircleCheck size={16} strokeWidth={1.75} className="text-muted-foreground" />Todas se pueden jugar en {formatLabel(deck.format)}</>}
+            : check.problems.length > 0 ? null : complete ? <><CircleCheck size={16} strokeWidth={1.75} className="text-(--up)" />Legal en {formatLabel(deck.format)}</> : <><CircleCheck size={16} strokeWidth={1.75} className="text-muted-foreground" />Todas se pueden jugar en {formatLabel(deck.format)}</>}
           <span className="text-xs text-muted-foreground">Legalidad de Scryfall, {shortDate(checked)}</span></p>}
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
           <div className="flex flex-col gap-6">

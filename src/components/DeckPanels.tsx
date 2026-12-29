@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ClipboardCopy, Copy, ExternalLink, Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorText, type Card, type Item } from "../lib/api";
-import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow } from "../lib/decks";
-import { copiesOf, displayName, eur, normalize, num } from "../lib/cards";
+import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, matchCards, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow, type ListCard } from "../lib/decks";
+import { copiesOf, displayName, eur, normalize, num, plural } from "../lib/cards";
+import { parseList } from "../lib/decklist";
 import { useStore } from "../lib/store";
 import { CardImage } from "./CardList";
 import { Button } from "./ui/button";
@@ -40,20 +41,62 @@ export function DeckPicker({ card }: { card: Card }) {
 
 export function NewDeckPanel({ onClose }: { onClose: () => void }) {
   const { create } = useDecks();
+  const { items } = useStore();
   const [name, setName] = useState("");
-  const [format, setFormat] = useState("libre");
+  const [format, setFormat] = useState("");
+  const [text, setText] = useState("");
+  const [exact, setExact] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** Líneas de la lista que no son ninguna carta. Al tocar el texto se vuelve a mirar. */
+  const [lost, setLost] = useState<{ text: string; lines: string[]; found: number } | null>(null);
+  const list = useMemo(() => parseList(text), [text]);
+  const kind = format || (list.commander ? "commander" : "libre"), title = name.trim() || list.name;
+  const missing = lost?.text === text ? lost : null;
+
   const save = async () => {
     setBusy(true);
-    const id = await create(name, format);
-    setBusy(false);
-    if (id) window.location.hash = `#/mazos/${id}`;
+    setError(null);
+    try {
+      let cards: ListCard[] | undefined;
+      if (list.lines.length) {
+        const found = await matchCards(list.lines), bad = list.lines.filter((_, i) => !found.has(i)).map((l) => l.text);
+        if (bad.length && !missing) { setLost({ text, lines: bad, found: found.size }); return; }
+        const mine = byCard(items), join = new Map<string, ListCard>();
+        list.lines.forEach((l, i) => {
+          const hit = found.get(i);
+          if (!hit) return;
+          const board = l.board === "commander" && kind !== "commander" ? "main" : l.board, pinned = exact && hit.exact;
+          // Si la lista no dice edición, se enseña la que ya tienes. Dos líneas de la misma carta son una.
+          const card = l.set && hit.card.set_code === l.set.toLowerCase() ? hit.card : mine.find((c) => cardKey(c) === cardKey(hit.card)) ?? hit.card;
+          const key = `${board} ${pinned ? card.id : cardKey(card)}`, old = join.get(key);
+          if (old) old.quantity = Math.min(999, old.quantity + l.quantity); else join.set(key, { card: card.id, board, quantity: l.quantity, pinned });
+        });
+        cards = [...join.values()];
+      }
+      const id = await create(title, kind, cards);
+      if (id) window.location.hash = `#/mazos/${id}`;
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
+  const count = list.lines.reduce((n, l) => n + l.quantity, 0);
+  const blocked = busy || !title || missing?.found === 0;
   return (
-    <Panel title="Nuevo mazo" onClose={onClose} footer={<Button className="flex-1" type="submit" form="nuevo-mazo" disabled={busy || !name.trim()}>{busy ? "Un momento…" : "Crear mazo"}</Button>}>
-      <form id="nuevo-mazo" className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) void save(); }}>
-        <Field label="Nombre"><Input className="text-foreground" autoFocus required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <SelectField label="Formato" value={format} options={DECK_FORMATS} onValue={setFormat} />
+    <Panel title="Nuevo mazo" onClose={onClose} footer={<Button className="flex-1" type="submit" form="nuevo-mazo" disabled={blocked}>{busy ? "Un momento…" : missing && missing.found > 0 ? "Crear sin ellas" : "Crear mazo"}</Button>}>
+      <form id="nuevo-mazo" className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!blocked) void save(); }}>
+        <Field label="Nombre"><Input className="text-foreground" autoFocus maxLength={80} value={name} placeholder={list.name || undefined} onChange={(e) => setName(e.target.value)} /></Field>
+        <SelectField label="Formato" value={kind} options={DECK_FORMATS} onValue={setFormat} />
+        <div className="flex flex-col gap-2">
+          <Field label="Pegar una lista (opcional)"><textarea className="deck-list min-h-40 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground" rows={6} maxLength={20000} spellCheck={false} value={text} placeholder={"4 Lightning Bolt\n2 Sol Ring\n…"} onChange={(e) => setText(e.target.value)} /></Field>
+          <p className="text-xs text-muted-foreground">{list.lines.length ? `${plural(count, "carta", "cartas")} en ${plural(list.lines.length, "línea", "líneas")}.` : "Una carta por línea, en inglés o en español. Sirve la lista copiada de otra app."}</p>
+          {list.editions && <div><SwitchField label="Usar justo esas ediciones" checked={exact} onChecked={setExact} /><p className="text-xs text-muted-foreground">Si no, vale cualquier edición de cada carta.</p></div>}
+        </div>
+        {error && <Notice>{error}</Notice>}
+        {missing && <Notice><div className="lost flex flex-col gap-2"><p>{missing.found === 0 ? "No encuentro ninguna de estas cartas. Revisa los nombres." : `No encuentro ${plural(missing.lines.length, "línea", "líneas")}. Corrígelas en la lista o crea el mazo sin ellas.`}</p>
+          <ul className="list-disc pl-5 text-sm">{missing.lines.slice(0, 12).map((l, i) => <li key={i} className="break-words">{l}</li>)}{missing.lines.length > 12 && <li>Y {missing.lines.length - 12} más.</li>}</ul></div></Notice>}
       </form>
     </Panel>
   );

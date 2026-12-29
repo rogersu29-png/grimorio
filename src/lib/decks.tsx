@@ -178,11 +178,19 @@ export async function fetchPrintings(oracle: string): Promise<Card[]> {
   return data as Card[];
 }
 
+export interface ListCard { card: string; board: Board; quantity: number; pinned: boolean }
+/** Qué carta es cada línea de una lista. Las que no aparecen en el resultado no se han encontrado. */
+export async function matchCards(lines: { name: string; set?: string; num?: string }[]): Promise<Map<number, { card: Card; exact: boolean }>> {
+  const { data, error } = await supabase.rpc("match_cards", { p: lines.map((l, i) => ({ i, name: l.name, set: l.set, num: l.num })) });
+  if (error) throw error;
+  return new Map((data as { i: number; card: Card; exact: boolean }[]).map((x) => [x.i, x]));
+}
+
 interface DecksStore extends ReturnType<typeof allocate> {
   decks: Deck[] | null;
   error: string | null;
   reload: () => Promise<void>;
-  create: (name: string, format: string) => Promise<string | null>;
+  create: (name: string, format: string, cards?: ListCard[]) => Promise<string | null>;
   update: (id: string, patch: Partial<Pick<Deck, "name" | "description" | "format" | "built_at">>) => Promise<boolean>;
   duplicate: (id: string) => Promise<string | null>;
   remove: (id: string) => Promise<boolean>;
@@ -262,14 +270,20 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
 
   const patchDeck = useCallback((id: string, f: (d: Deck) => Deck) => setDecks((old) => old && old.map((d) => (d.id === id ? f(d) : d))), []);
 
-  const create = useCallback(async (name: string, format: string) => {
+  const create = useCallback(async (name: string, format: string, cards?: ListCard[]) => {
+    if (cards?.length) {
+      const { data, error: e } = await supabase.rpc("create_deck", { p_name: name.trim(), p_format: format, p_cards: cards });
+      if (e) { toast.error(errorText(e)); return null; }
+      await reload();
+      return data as string;
+    }
     const { data, error: e } = await supabase.from("decks").insert({ name: name.trim(), format }).select("id,name,description,format,built_at,created_at").single();
     if (e) { toast.error(errorText(e)); return null; }
     const fresh: Deck = { ...(data as Omit<Deck, "cards">), cards: [] };
     saved.current = [fresh, ...(saved.current ?? [])];
     setDecks((old) => [fresh, ...(old ?? [])]);
     return (data as Deck).id;
-  }, []);
+  }, [reload]);
 
   const update = useCallback((id: string, patch: Partial<Pick<Deck, "name" | "description" | "format" | "built_at">>) => {
     patchDeck(id, (d) => ({ ...d, ...patch }));
