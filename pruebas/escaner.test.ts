@@ -1,0 +1,42 @@
+// node --experimental-strip-types pruebas/escaner.test.ts
+// Cuándo el escáner da por vista una carta, fotograma a fotograma. Sin cámara: se le dice qué se parece a qué.
+import assert from "node:assert/strict";
+import { Watcher, mergePrinted, type Glance, type Step } from "../src/lib/scan/live.ts";
+import type { Printed } from "../src/lib/scan/match.ts";
+
+let n = 0;
+const ok = (what: string, a: unknown, b: unknown) => { n++; assert.deepEqual(a, b, what); };
+const nada: Printed = { code: null, number: null, language: null, foil: null }, pie = (code: string | null, number: string | null): Printed => ({ ...nada, code, number });
+const ve = (arts: Record<string, number>, printed = nada): Glance => ({ arts: Object.entries(arts).map(([id, sim]) => ({ sim, es: false, ids: [id, `${id}-otra`] })), printed, photo: new Blob([Object.keys(arts)[0]]) });
+const dice = (s: Step[]) => s.map((x) => (x.kind === "card" ? `${x.kind} ${x.art}${x.last ? " fin" : ""}` : x.kind === "unsure" ? `${x.kind} ${x.looks}` : x.kind)).join(", ");
+const pasa = (w: Watcher, l: (Glance | null)[]) => l.map((g) => dice(w.look(g)));
+const A = ve({ a: 0.8, z: 0.4 }), B = ve({ b: 0.8, z: 0.4 }), floja = ve({ a: 0.47, z: 0.34 }), borrosa = ve({ z: 0.41, a: 0.4 });
+
+ok("muy clara: basta un fotograma", pasa(new Watcher(), [A]), ["card a"]);
+ok("clara a medias: hacen falta dos iguales", pasa(new Watcher(), [floja, floja]), ["unsure 1", "card a"]);
+ok("a medias y distintas: no se decide", pasa(new Watcher(), [floja, ve({ b: 0.47, z: 0.34 }), floja]), ["unsure 1", "unsure 2", "unsure 3"]);
+ok("borrosa: nunca se decide", pasa(new Watcher(), Array(12).fill(borrosa)).at(-1), "unsure 12");
+ok("tres lecturas y se acaba la espera", pasa(new Watcher(), [A, A, A]), ["card a", "card a", "card a fin"]);
+ok("si se retira antes, se apunta con lo que haya", pasa(new Watcher(), [A, null, null, null]), ["card a", "", "card a fin, empty", "empty"]);
+ok("un tirón de la mano no la da por retirada", pasa(new Watcher(), [A, null, A]), ["card a", "", "card a"]);
+ok("otra encima sin esperar: no se pierde la primera", pasa(new Watcher(), [A, B]), ["card a", "card a fin, card b"]);
+
+const w = new Watcher();
+w.look(A); w.done("a");
+ok("ya apuntada: no se repite mientras siga delante", pasa(w, [A, borrosa, A, null, null, A]), ["same", "unsure 1", "same", "", "empty", "same"]);
+ok("al volver de revisar tampoco", pasa(new Watcher("a"), [A]), ["same"]);
+ok("después de otra, sí", (w.look(B), w.done("b"), pasa(w, [A])), ["card a"]);
+
+const dos = new Watcher();
+dos.look(A); dos.done("a");
+ok("dos ilustraciones casi iguales que se turnan son la misma carta", pasa(dos, [ve({ c: 0.78, a: 0.75 }), ve({ a: 0.77, c: 0.76 }), ve({ c: 0.8, a: 0.74 })]), ["same", "same", "same"]);
+
+const otra = new Watcher("a"), lee = (p: Printed) => { const s = otra.look(ve({ a: 0.8, z: 0.4 }, p))[0]; return s.kind === "same" ? [s.agree, s.glance.printed.code, s.glance.printed.number] : s.kind; };
+ok("misma ilustración, otra edición: cuenta cuántas veces se lee", [lee(pie("M19", "314")), lee(pie(null, "314")), lee(pie("MI9", "314"))], [[1, "M19", "314"], [1, "M19", "314"], [2, "MI9", "314"]]);
+ok("no se reconoce pero se lee", new Watcher().look(ve({ z: 0.41, a: 0.4 }, pie("DOM", "168"))).map((s) => s.kind), ["text"]);
+
+ok("lo impreso: gana lo que más se repite", mergePrinted([pie("M21", "123"), pie("N21", "123"), pie("M2I", "128")]), pie("M2I", "123"));
+ok("lo impreso: lo que falta no cuenta", mergePrinted([pie(null, "7"), nada, { ...nada, language: "es" }]), { ...nada, number: "7", language: "es" });
+const mejor = new Watcher(); mejor.look(ve({ a: 0.65, z: 0.3 })); const paso = mejor.look(A)[0];
+ok("se queda con el fotograma que más se parece", paso.kind === "card" && paso.glance.arts[0].sim, 0.8);
+console.log(`Escáner: ${n} comprobaciones correctas.`);
