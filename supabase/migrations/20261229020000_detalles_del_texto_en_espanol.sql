@@ -3,7 +3,8 @@
 create or replace function private.clean_symbols(t text) returns text language plpgsql immutable set search_path = '' as $$
 declare r text := regexp_replace(replace(t, '{(}', '{('), '\{(\d+)\}(\d+)', '{\1\2}', 'g'); p text;
 begin
-  loop
+  -- El reparto de símbolos es lo que más tarda: solo si hay alguno de varias letras.
+  while r ~ '\{[^{}]*[^{}0-9][^{}]*[^{}]\}|\{[0-9(][^{}]*[^{}0-9]' loop
     p := r;
     r := regexp_replace(r, '\{(\d+|[WUBRGCXYZST]|\([^{}()]+\))(?=([WUBRGCXYZST]|\([^{}()]+\))+\})', '{\1}{', 'g');
     exit when r = p;
@@ -62,7 +63,8 @@ begin
 end $$;
 
 -- Lo ya descargado se arregla sin volver a leerlo, salvo los símbolos rotos.
-update public.oracles set text_es = private.clean_symbols(text_es) where text_es is distinct from private.clean_symbols(text_es);
+update public.oracles set text_es = private.clean_symbols(text_es)
+where text_es ~ '\}[0-9]|\.\{|[.)][A-ZÁÉÍÓÚÑ¿¡][a-záéíóúñ]' or (text_es like E'%\n//\n%' and text_es ~ '\n(Tierra|Conjuro|Instantáneo|Criatura|Artefacto|Encantamiento|Planeswalker)[^\n.:]*\n\{');
 update public.oracles set type_es = private.clean_type(type_es) where type_es like '% // % // %';
 update public.oracles set type_released = null where type_es is null;
 with rotas as (update public.oracles set text_es = null, es_set = null, es_released = null where regexp_replace(text_es, '\{[^{}]*\}', '', 'g') ~ '[{}]' returning oracle_id)
