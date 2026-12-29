@@ -18,27 +18,31 @@ def get(url, path=None, tries=4):
             time.sleep(2 * (k + 1))
 HF = "https://huggingface.co"
 def arbol(repo): return [(x["path"], x.get("size")) for x in json.loads(get(f"{HF}/api/models/{repo}/tree/main?recursive=true")) if x["type"] == "file"]
-def baja(repo, p):
-    q = os.path.basename(p)
+def baja(repo, p, pre=""):
+    q = pre + os.path.basename(p)
     if not os.path.exists(q): get(f"{HF}/{repo}/resolve/main/{p}", q)
     return q
 ID, POSE, GAL = "dhvazquez/mtg_card_identification_embeddings", "dhvazquez/mtg_card_pose_estimation", "maxhille/mtg-gallery-creator"
 fi, fp, fg = arbol(ID), arbol(POSE), arbol(GAL); di("ID", fi); di("POSE", fp); di("GAL", fg)
 pick = lambda l, *w: next(p for p, _ in l if all(x in p for x in w))
-m32, m8 = baja(ID, pick(fi, "fp32", ".onnx")), baja(ID, pick(fi, "int8", ".onnx")); pose16 = baja(POSE, pick(fp, "r4b_fp16.onnx"))
+VAR = {"a": "/embedder.onnx/", "b": "/onnx/"}; MOD = {v: {k: baja(ID, pick(fi, d, k + ".onnx"), v + "_") for k in ("fp32", "int8", "fp16")} for v, d in VAR.items()}; pose16 = baja(POSE, pick(fp, "r4b_fp16.onnx"))
 gb, gi = baja(GAL, pick(fg, "gallery_f16.bin")), baja(GAL, pick(fg, "gallery_ids.json"))
 SO = ort.SessionOptions(); SO.intra_op_num_threads = 4
 def ses(f):
     s = ort.InferenceSession(f, SO, providers=["CPUExecutionProvider"]); di(f, [(i.name, i.shape, i.type) for i in s.get_inputs()], [(o.name, o.shape, o.type) for o in s.get_outputs()]); return s
-E, E8 = ses(m32), ses(m8)
+import onnx
+for v in MOD:
+    for k in MOD[v]:
+        m = onnx.load(MOD[v][k], load_external_data=False); ext = [t.external_data for t in m.graph.initializer if t.external_data]; di(v, k, os.path.getsize(MOD[v][k]), "externos", len(ext), [e.value for e in ext[0]] if ext else "")
+SES = {(v, k): ses(MOD[v][k]) for v in MOD for k in MOD[v]}
+E = SES["b", "fp32"]
 try: P = ses(pose16)
 except Exception as e: di("pose fp16 no carga:", str(e)[:300]); P = None
 MEAN, STD = np.array([.485, .456, .406], np.float32), np.array([.229, .224, .225], np.float32)
-TH, TW = E.get_inputs()[0].shape[2:]; TH, TW = (TH, TW) if isinstance(TH, int) else (448, 320); di("tamaño de entrada", TH, TW)
 def emb(bgrs, s=None):
-    s = s or E; i = s.get_inputs()[0]; v = []
+    s = s or E; i = s.get_inputs()[0]; TH, TW = i.shape[2:]; TH, TW = (TH, TW) if isinstance(TH, int) else (448, 320); v = []
     for b in bgrs:
-        x = ((cv2.cvtColor(cv2.resize(b, (TW, TH), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]; v.append(s.run(None, {i.name: x})[0][0])
+        x = ((cv2.cvtColor(cv2.resize(b, (TW, TH), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]; v.append(s.run(None, {i.name: x.astype(np.float16) if "16" in i.type else x})[0][0].astype(np.float32))
     v = np.asarray(v, np.float32); return v / np.linalg.norm(v, axis=1, keepdims=True)
 def esquinas(img):
     H, W = img.shape[:2]; x = (cv2.cvtColor(cv2.resize(img, (640, 640), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255).transpose(2, 0, 1)[None]; feed = {}
@@ -47,10 +51,6 @@ def esquinas(img):
     j = int(sc.argmax()); q = kp[j].copy(); q *= [W, H] if np.abs(q).max() <= 2 else [W / 640, H / 640]; return q, float(sc[j]), kp, sc
 
 # ---------- Catálogo ----------
-for repo, l, w in ((ID, fi, ("metrics.json", "config.yaml", "README.md")), (POSE, fp, ("README.md",)), (GAL, fg, ("README.md", "eval_real.py", "selftest.py", "build_gallery.py"))):
-    for x in w:
-        try: di("=====", repo, x); di(get(f"{HF}/{repo}/resolve/main/{pick(l, x)}").decode("utf8", "ignore")[:7000])
-        except Exception as e: di(e)
 t = time.time(); b = next(x for x in json.loads(get("https://api.scryfall.com/bulk-data"))["data"] if x["type"] == "default_cards"); di(b); u = next(v for k, v in b.items() if "download" in k and isinstance(v, str)); get(u, "cartas.json")
 if open("cartas.json", "rb").read(2) == b"\x1f\x8b":
     import gzip; open("c2", "wb").write(gzip.open("cartas.json").read()); os.replace("c2", "cartas.json"); di("catálogo", b["updated_at"], round(time.time() - t), "s")
@@ -89,15 +89,17 @@ def trae(url):
 with cf.ThreadPoolExecutor(6) as ex:
     rutas = list(ex.map(lambda q: trae(q[2] or CAT[q[1]]["png"]), Q)); nq = [q[1] for q in Q if q[0] == "nueva"]; ref = dict(zip(nq, ex.map(lambda i: trae(CAT[i]["normal"]), nq)))
 # ¿Se reproduce el índice con las mismas imágenes?
-chk = [n for n, q in enumerate(Q) if q[0] in ("antigua", "moderna")][:20]; pos = {i: n for n, i in enumerate(ids)}; di("parecido con el índice al rehacerlo", np.round([float(emb([cv2.imread(rutas[n])])[0] @ G[pos[Q[n][1]]]) for n in chk], 3).tolist())
+chk = [n for n, q in enumerate(Q) if q[0] in ("antigua", "moderna")][:20]; pos = {i: n for n, i in enumerate(ids)}; PAR = {k: float(np.median([emb([cv2.imread(rutas[n])], SES[k])[0] @ G[pos[Q[n][1]]] / np.linalg.norm(G[pos[Q[n][1]]]) for n in chk])) for k in SES}; di("parecido con el índice al rehacerlo", {"".join(k): round(v, 3) for k, v in PAR.items()})
+gana = max(VAR, key=lambda v: PAR[v, "fp32"]); E, E8, m8 = SES[gana, "fp32"], SES[gana, "int8"], MOD[gana]["int8"]; di("variante", gana, "norma índice", np.linalg.norm(G[:5], axis=1).round(3).tolist())
+if PAR[gana, "fp32"] < .97: di("EL ÍNDICE NO CORRESPONDE A NINGUNA VARIANTE")
 if ref: G = np.vstack([G, emb([cv2.imread(p) for p in ref.values()])]); ids += list(ref)  # así se añadiría una colección nueva
 arte = {}; art = np.array([arte.setdefault(CAT[i]["a"] or i, len(arte)) for i in ids]); G8 = np.round(G * 127 / np.abs(G).max(1, keepdims=True)).astype(np.float32); G8 /= np.linalg.norm(G8, axis=1, keepdims=True)
 mismas = collections.defaultdict(list)
 for i in ids: mismas[CAT[i]["a"] or i].append(i)
-REC = RapidOCR().text_recognizer
+OCR = RapidOCR(); REC = getattr(OCR, "text_recognizer", None) or OCR.text_rec
 def linea(card):
     y0, y1, x0, x1 = int(.925 * CH), int(.99 * CH), int(.035 * CW), int(.40 * CW); k = cv2.resize(card[y0:y1, x0:x1], None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC); h = k.shape[0]
-    return [[t, round(float(s), 3)] for t, s in REC([k[:int(.5 * h)], k[int(.45 * h):]])[0]]
+    return [[x[0], round(float(x[1]), 3)] for x in REC([k[:int(.5 * h)], k[int(.45 * h):]])[0]]
 
 # ---------- Medición ----------
 def busca(v, M):
