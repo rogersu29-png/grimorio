@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Plus, SearchX, SquareStack } from "lucide-react";
+import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Hand, Plus, SearchX, SquareStack } from "lucide-react";
 import { artUrl, deckColors, deckCover, formatLabel, groupRows, manaCurve, ownText, review, shortName, useDecks, cardKey, type Deck, type DeckRow } from "../lib/decks";
 import type { Card } from "../lib/api";
 import { eur, normalize, num, plural, rarityColor, shortDate } from "../lib/cards";
@@ -120,6 +120,7 @@ function DeckContent({ deck }: { deck: Deck }) {
           { label: "Las tienes", value: `${num(s.owned)} de ${num(s.total)}`, note: missing === 0 ? "Todas" : missing === 1 ? "Falta 1" : `Faltan ${num(missing)}` },
           { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : `Vale ${eur(s.value)}` }
         ]} />
+        {deck.cards.some((r) => r.board === "main") && <Button asChild variant="outline" className="sm:self-start"><a href={`#/probar/${deck.id}`}><Hand size={18} strokeWidth={1.75} />Probar el mazo</a></Button>}
         {check.problems.length > 0 && <Notice><ul className="problems flex flex-col gap-1">{check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}{check.problems.length > 5 && <li>Y {check.problems.length - 5} avisos más.</li>}</ul></Notice>}
         {check.goal > 0 && !waiting && <p className="legal -mt-1 flex flex-wrap items-center gap-x-2 text-sm">
           {check.unknown > 0 ? <><CircleHelp size={16} strokeWidth={1.75} className="text-muted-foreground" />Sin comprobar: {plural(check.unknown, "carta no tiene", "cartas no tienen")} datos de legalidad.</>

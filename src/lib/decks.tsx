@@ -33,7 +33,7 @@ export const shortName = (c: Card, lang: string) => { const n = displayName(c, l
 /** La misma carta en cualquier edición. */
 export const cardKey = (c: Card) => c.oracle_id ?? c.id;
 export const isBasic = (c: Card) => (c.type_line ?? "").startsWith("Basic");
-const isLand = (c: Card) => /\bLand\b/.test((c.type_line ?? "").split(" // ")[0]);
+export const isLand = (c: Card) => /\bLand\b/.test((c.type_line ?? "").split(" // ")[0]);
 export const artUrl = (c: Card) => (c.has_image ? `https://cards.scryfall.io/art_crop/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg` : null);
 const sum = <T,>(list: Iterable<T>, f: (x: T) => number) => { let n = 0; for (const x of list) n += f(x); return n; };
 

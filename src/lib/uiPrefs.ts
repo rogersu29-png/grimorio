@@ -23,12 +23,17 @@ export interface UiPrefs {
   decksView: "visual" | "list";
   /** Da por hecho que hay tierras básicas de sobra. */
   basics: boolean;
+  /** Al probar un mazo: jugadores en Commander y en los demás formatos, quién sale y cómo se ven las cartas. */
+  playersCommander: 2 | 4;
+  players: 2 | 4;
+  playFirst: boolean;
+  playView: "visual" | "list";
   /** Apertura y demás movimiento. */
   effects: boolean;
 }
 
 const KEY = "grimorio_ui_prefs_v2";
-const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", marketView: "list", deckView: "visual", decksView: "visual", basics: true, effects: true };
+const DEFAULTS: UiPrefs = { theme: "tinta", view: "grid", language: "es", baseOnly: true, copies: "group", marketView: "list", deckView: "visual", decksView: "visual", basics: true, playersCommander: 4, players: 2, playFirst: true, playView: "visual", effects: true };
 
 export function loadUiPrefs(): UiPrefs {
   try {

@@ -18,11 +18,12 @@ import { ScanView } from "./views/ScanView";
 import { ScansProvider } from "./lib/scan/list";
 import { DecksView } from "./views/DecksView";
 import { DeckView } from "./views/DeckView";
+import { PlayView } from "./views/PlayView";
 import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
@@ -126,6 +127,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
           {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
           {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
+          {route === "play" && <PlayView key={param} id={param ?? ""} />}
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "scan" && <ScanView part={param} />}
