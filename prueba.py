@@ -47,7 +47,7 @@ def emb(bgrs, s=None):
 def esquinas(img):
     H, W = img.shape[:2]; x = (cv2.cvtColor(cv2.resize(img, (640, 640), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255).transpose(2, 0, 1)[None]; feed = {}
     for i in P.get_inputs(): feed[i.name] = x.astype(np.float16 if "16" in i.type else np.float32) if len(i.shape) == 4 else np.array([[640, 640]], np.int64 if "int64" in i.type else np.float32)
-    o = [np.asarray(a, np.float32) for a in P.run(None, feed)]; kp = next(a for a in o if a.size % 8 == 0 and (a.shape[-1] == 8 or a.shape[-2:] == (4, 2))).reshape(-1, 4, 2); sc = next(a for a in o if a.size in (len(kp), 2 * len(kp)) and a.shape[-1] != 4).reshape(len(kp), -1).max(1)
+    o = dict(zip([x.name for x in P.get_outputs()], P.run(None, feed))); kp = np.asarray(o["keypoints"], np.float32).reshape(-1, 4, 2); sc = np.asarray(o["scores"], np.float32).reshape(-1)
     j = int(sc.argmax()); q = kp[j].copy(); q *= [W, H] if np.abs(q).max() <= 2 else [W / 640, H / 640]; return q, float(sc[j]), kp, sc
 
 # ---------- Catálogo ----------
@@ -90,9 +90,19 @@ with cf.ThreadPoolExecutor(6) as ex:
     rutas = list(ex.map(lambda q: trae(q[2] or CAT[q[1]]["png"]), Q)); nq = [q[1] for q in Q if q[0] == "nueva"]; ref = dict(zip(nq, ex.map(lambda i: trae(CAT[i]["normal"]), nq)))
 # ¿Se reproduce el índice con las mismas imágenes?
 chk = [n for n, q in enumerate(Q) if q[0] in ("antigua", "moderna")][:20]; pos = {i: n for n, i in enumerate(ids)}; PAR = {k: float(np.median([emb([cv2.imread(rutas[n])], SES[k])[0] @ G[pos[Q[n][1]]] / np.linalg.norm(G[pos[Q[n][1]]]) for n in chk])) for k in SES}; di("parecido con el índice al rehacerlo", {"".join(k): round(v, 3) for k, v in PAR.items()})
-gana = max(VAR, key=lambda v: PAR[v, "fp32"]); E, E8, m8 = SES[gana, "fp32"], SES[gana, "int8"], MOD[gana]["int8"]; di("variante", gana, "norma índice", np.linalg.norm(G[:5], axis=1).round(3).tolist())
+gana = max(VAR, key=lambda v: PAR[v, "fp32"]); E, E8, E16, m16 = SES[gana, "fp32"], SES[gana, "int8"], SES[gana, "fp16"], MOD[gana]["fp16"]; di("variante", gana, "norma índice", np.linalg.norm(G[:5], axis=1).round(3).tolist())
 if PAR[gana, "fp32"] < .97: di("EL ÍNDICE NO CORRESPONDE A NINGUNA VARIANTE")
-if ref: G = np.vstack([G, emb([cv2.imread(p) for p in ref.values()])]); ids += list(ref)  # así se añadiría una colección nueva
+faltan = [i for i, c in CAT.items() if i not in have and c["st"] != "missing"] if N.get("completar") else nq
+def trae2(i):
+    try: return i, trae(CAT[i]["normal"])
+    except Exception: return i, None
+t = time.time(); extra, vec = [], []
+with cf.ThreadPoolExecutor(8) as ex:
+    for i, p in ex.map(trae2, faltan):
+        im = cv2.imread(p) if p else None
+        if im is None: continue
+        extra.append(i); vec.append(emb([im])[0]); os.remove(p) if p not in rutas else None
+G = np.vstack([G, np.array(vec, np.float32)]) if vec else G; ids += extra; di("añadidas al índice", len(extra), "de", len(faltan), round(time.time() - t), "s"); di("índice final", len(ids))
 arte = {}; art = np.array([arte.setdefault(CAT[i]["a"] or i, len(arte)) for i in ids]); G8 = np.round(G * 127 / np.abs(G).max(1, keepdims=True)).astype(np.float32); G8 /= np.linalg.norm(G8, axis=1, keepdims=True)
 mismas = collections.defaultdict(list)
 for i in ids: mismas[CAT[i]["a"] or i].append(i)
@@ -113,7 +123,7 @@ for n, ((grupo, i, _), ruta) in enumerate(zip(Q, rutas)):
         vuelta = 180 if n % 10 == 9 else 0; f, q = foto(card, nivel, vuelta); r = dict(g=grupo, id=i, nivel=nivel, vuelta=vuelta)
         jit = (q + np.random.normal(0, .008 * np.linalg.norm(q[1] - q[0]), (4, 2))).astype(np.float32); c = enderezar(f, jit, 320, 448)
         a = time.time(); v = emb([c])[0]; T["identificar"].append(time.time() - a); a = time.time(); r["corte"] = busca(v, G); T["buscar"].append(time.time() - a)
-        a = time.time(); v8 = emb([c], E8)[0]; T["identificar int8"].append(time.time() - a); r["int8"] = busca(v8, G8); q0 = jit
+        a = time.time(); v8 = emb([c], E8)[0]; T["identificar int8"].append(time.time() - a); r["int8"] = busca(v8, G8); r["fp16"] = busca(emb([c], E16)[0], G8); q0 = jit
         if P is not None:
             try:
                 a = time.time(); q1, sc, kp, ss = esquinas(f); T["esquinas"].append(time.time() - a); r["err"] = round(float(np.linalg.norm(q1 - q, axis=1).mean() / np.linalg.norm(q[1] - q[0])), 4); r["sc"] = round(sc, 3)
@@ -124,7 +134,8 @@ for n, ((grupo, i, _), ruta) in enumerate(zip(Q, rutas)):
         r["ocr"] = linea(enderezar(f, q0)); r["ocr_corte"] = linea(enderezar(f, jit)); R.append(r)
     if n % 50 == 0: di(n, "de", len(Q))
 limpio = [dict(id=q[1], g=q[0], t=linea(cv2.resize(cv2.imread(p), (CW, CH), interpolation=cv2.INTER_CUBIC))) for p, q in zip(rutas, Q)]
-usadas = {x for r in R for k in ("corte", "int8", "pose") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
+usadas = {x for r in R for k in ("corte", "int8", "fp16", "pose") if k in r for x in (r[k][0], r[k][2])} | {r["id"] for r in R}; usadas |= {k for x in list(usadas) for k in mismas[CAT[x]["a"] or x]}
 json.dump(dict(filas=R, limpio=limpio, cat={i: {k: CAT[i][k] for k in ("o", "a", "n", "s", "c", "d", "fr", "ly", "b", "fa", "r")} for i in usadas}, tiempos={k: [round(float(np.median(v)) * 1000, 1), len(v)] for k, v in T.items()}, indice=len(ids), artes=len(arte)), open(f"{OUT}/datos.json", "w"), ensure_ascii=False)
-for f in (m8, pose16): shutil.copy(f, OUT)
+for f in (m16, pose16): shutil.copy(f, OUT)
+if N.get("completar"): np.clip(np.round(G * 127 / np.abs(G).max(1, keepdims=True)), -127, 127).astype(np.int8).tofile(f"{OUT}/indice_i8.bin"); json.dump(ids, open(f"{OUT}/indice_ids.json", "w"))
 di("tiempos ms", {k: round(float(np.median(v)) * 1000, 1) for k, v in T.items()}); di("FIN")
