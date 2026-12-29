@@ -5,3 +5,4 @@ public/*.png
 public/escaner
 pruebas/salida/
 __pycache__/
+dist-juego
