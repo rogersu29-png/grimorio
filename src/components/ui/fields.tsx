@@ -37,17 +37,16 @@ export function SelectField({ label, value, options, onValue }: { label: string;
   );
 }
 
-export function SwitchField({ label, checked, onChecked }: { label: string; checked: boolean; onChecked: (v: boolean) => void }) {
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-base">
-      {label}
-      <SwitchPrimitive.Root checked={checked} onCheckedChange={onChecked}
-        className="inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-muted px-0.5 transition-colors data-[state=checked]:border-primary data-[state=checked]:bg-primary">
-        <SwitchPrimitive.Thumb className="block size-4 rounded-full bg-muted-foreground transition-transform data-[state=checked]:translate-x-[22px] data-[state=checked]:bg-primary-foreground" />
-      </SwitchPrimitive.Root>
-    </label>
-  );
-}
+export const Toggle = ({ checked, onChecked, label, disabled }: { checked: boolean; onChecked: (v: boolean) => void; label?: string; disabled?: boolean }) => (
+  <SwitchPrimitive.Root checked={checked} onCheckedChange={onChecked} aria-label={label} disabled={disabled}
+    className="inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-muted px-0.5 transition-colors disabled:opacity-40 data-[state=checked]:border-primary data-[state=checked]:bg-primary">
+    <SwitchPrimitive.Thumb className="block size-4 rounded-full bg-muted-foreground transition-transform data-[state=checked]:translate-x-[22px] data-[state=checked]:bg-primary-foreground" />
+  </SwitchPrimitive.Root>
+);
+
+export const SwitchField = ({ label, checked, onChecked }: { label: string; checked: boolean; onChecked: (v: boolean) => void }) => (
+  <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-base">{label}<Toggle checked={checked} onChecked={onChecked} /></label>
+);
 
 export function Segmented<T extends string>({ label, value, options, onValue, className }: {
   label: string; value: T; options: { id: T; label: React.ReactNode; count?: string }[]; onValue: (v: T) => void; className?: string;

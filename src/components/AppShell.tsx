@@ -1,13 +1,14 @@
-import { Layers, LibraryBig, Search, Settings, SquareStack, type LucideIcon } from "lucide-react";
+import { Layers, LibraryBig, MessageCircleQuestion, Search, Settings, SquareStack, type LucideIcon } from "lucide-react";
 import { Emblem, Wordmark } from "./Marca";
 
-export type NavRoute = "collection" | "expansions" | "decks" | "search" | "settings";
+export type NavRoute = "collection" | "expansions" | "decks" | "search" | "archivist" | "settings";
 
 const NAV: { id: NavRoute; href: string; label: string; Icon: LucideIcon }[] = [
   { id: "collection", href: "#/coleccion", label: "Colección", Icon: Layers },
   { id: "expansions", href: "#/expansiones", label: "Expansiones", Icon: LibraryBig },
   { id: "decks", href: "#/mazos", label: "Mazos", Icon: SquareStack },
   { id: "search", href: "#/buscar", label: "Buscar", Icon: Search },
+  { id: "archivist", href: "#/archivista", label: "Archivista", Icon: MessageCircleQuestion },
   { id: "settings", href: "#/ajustes", label: "Ajustes", Icon: Settings }
 ];
 
@@ -31,7 +32,7 @@ export function AppShell({ active, status, children }: { active: NavRoute; statu
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/80 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden">
-        {NAV.map(({ id, href, label, Icon }) => (
+        {NAV.filter((n) => n.id !== "settings").map(({ id, href, label, Icon }) => (
           <a key={id} href={href} aria-current={current(id)}
             className="flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:bg-muted aria-[current]:text-primary">
             <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}

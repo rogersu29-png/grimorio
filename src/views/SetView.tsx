@@ -3,6 +3,7 @@ import { CheckCheck, ChevronLeft, SearchX } from "lucide-react";
 import { errorText, fetchSetCards, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
 import { copiesOf, coverUrl, defaults, eur, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
+import { tallySet } from "../lib/ranking";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { cn } from "../lib/cn";
 import { Metrics } from "../components/Metrics";
@@ -65,17 +66,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       .then(() => setMarked((m) => { if (m.get(card.id) !== next) return m; const c = new Map(m); c.delete(card.id); return c; }));
   };
   const scope = useMemo(() => (cards ?? []).filter((c) => !prefs.baseOnly || c.is_base), [cards, prefs.baseOnly]);
-  const counts = useMemo(() => {
-    let own = 0, dup = 0, spare = 0, cost = 0, unpriced = 0;
-    for (const c of scope) {
-      const n = copies(c.id);
-      if (n > 0) own++;
-      else if (c.eur_min === null) unpriced++;
-      else cost += c.eur_min;
-      if (n > 1) { dup++; spare += n - 1; }
-    }
-    return { own, dup, spare, cost, unpriced };
-  }, [scope, byCard, marked]);
+  const counts = useMemo(() => tallySet(scope, copies), [scope, byCard, marked]);
 
   const shown = useMemo(() => {
     const text = normalize(q);

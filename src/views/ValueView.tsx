@@ -3,7 +3,8 @@ import { ChevronLeft } from "lucide-react";
 import { errorText, fetchPriceRefs, type Card, type Finish, type PriceRef } from "../lib/api";
 import { useStore } from "../lib/store";
 import { copiesOf, dateTime, eur, finishLabel, itemValue, missingSince, num, percent, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
-import { PERIODS, daysBetween, inPeriod, madridToday, moveOf, moveSince, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
+import { MIN_PRICE, byPrice, collectionMoves, linesOf, movers } from "../lib/ranking";
+import { PERIODS, daysBetween, inPeriod, madridToday, moveOf, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
 import { CardImage } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { Change, Moves, Percent, money } from "../components/Change";
@@ -16,8 +17,6 @@ import { Segmented, SwitchField } from "../components/ui/fields";
 const COLORS = [["W", "Blancas"], ["U", "Azules"], ["B", "Negras"], ["R", "Rojas"], ["G", "Verdes"], ["M", "Multicolor"], ["C", "Incoloras"]];
 type Rank = "up" | "down" | "price" | "share";
 const RANKS: { id: Rank; label: string }[] = [{ id: "up", label: "Suben" }, { id: "down", label: "Bajan" }, { id: "price", label: "Más caras" }, { id: "share", label: "Más aportan" }];
-/** Por debajo de esto, un céntimo ya parece una gran subida. */
-const MIN_PRICE = 0.5;
 
 /** Precio de mis cartas al empezar el periodo. null mientras se pide. */
 function useRefs(days: number, day: string | null | undefined) {
@@ -47,8 +46,6 @@ export function ValueView() {
   const first = valuation[0]?.day, since = points[0]?.day;
   // El primer día aún no hay histórico propio, pero sí el precio que tenían ayer estas mismas cartas.
   const lastDay = totalVariation(items, yesterday), daily = move ? null : lastDay;
-  // El día es el de la última lectura: de madrugada, antes de la de hoy, un 0 % no diría nada. Si la víspera no se leyó, no hay dato.
-  const day = lastDay && sync?.prices_day && daysBetween(lastDay.since, sync.prices_day) === 1 ? { pct: lastDay.now / lastDay.prev - 1, diff: lastDay.now - lastDay.prev, flow: 0 } : null;
   const ringMove = move ?? (daily && { pct: daily.now / daily.prev - 1, diff: daily.now - daily.prev, flow: 0 });
   const note = move ? (full && period !== "all" ? (period === "365" ? "en un año" : `en ${p.long}`) : `desde el ${shortDate(since)}`) : daily ? `desde el ${shortDate(daily.since)}` : historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico";
 
@@ -56,23 +53,9 @@ export function ValueView() {
 
   const refDays = period === "all" ? Math.max(1, first ? daysBetween(first, valuation[valuation.length - 1].day) : 1) : p.days;
   const past = useRefs(refDays, sync?.prices_day);
-  const lines = useMemo(() => {
-    const m = new Map<string, { card: Card; finish: Finish; copies: number; price: number | null; v: Variation | null }>();
-    for (const i of items) {
-      const k = `${i.card_id} ${i.finish}`, l = m.get(k);
-      if (l) l.copies += i.quantity;
-      else m.set(k, { card: i.card, finish: i.finish, copies: i.quantity, price: priceFor(i.card, i.finish), v: past ? variation(i.card, i.finish, past.refs.get(i.card_id)) : null });
-    }
-    return [...m.values()];
-  }, [items, past]);
-  const ranking = useMemo(() => {
-    const change = (l: (typeof lines)[0]) => l.v!.now / l.v!.prev - 1;
-    const moved = lines.filter((l) => l.v && Math.max(l.v.now, l.v.prev) >= MIN_PRICE && Math.abs(l.v.now - l.v.prev) > 0.0049);
-    if (rank === "up") return moved.filter((l) => change(l) > 0).sort((a, b) => change(b) - change(a));
-    if (rank === "down") return moved.filter((l) => change(l) < 0).sort((a, b) => change(a) - change(b));
-    const by = rank === "price" ? (l: (typeof lines)[0]) => l.price ?? 0 : (l: (typeof lines)[0]) => (l.price ?? 0) * l.copies;
-    return lines.filter((l) => l.price).sort((a, b) => by(b) - by(a));
-  }, [lines, rank]).slice(0, 10);
+  const lines = useMemo(() => linesOf(items, past?.refs ?? null), [items, past]);
+  const ranking = useMemo(() => rank === "up" || rank === "down" ? movers(lines, rank)
+    : rank === "price" ? byPrice(lines) : lines.filter((l) => l.price).sort((a, b) => b.price! * b.copies - a.price! * a.copies), [lines, rank]).slice(0, 10);
 
   const where = useMemo(() => {
     const l = [...progress].map(([code, x]) => ({ id: code, name: setMap.get(code)?.name ?? code, value: x.value })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
@@ -104,7 +87,7 @@ export function ValueView() {
 
       <section className="grid items-center gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12">
         <div className="flex justify-center lg:row-span-2"><ValueRing big index={priceIndex(points)} total={total} move={ringMove} note={note} /></div>
-        <Moves amounts cells={[{ name: "Día", move: day }, { name: "Semana", move: moveSince(valuation, 7) }, { name: "Mes", move: moveSince(valuation, 30) }]} />
+        <Moves amounts cells={collectionMoves(items, yesterday, valuation, sync)} />
         <div className="flex min-w-0 flex-col gap-2">
           {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} title="Valor de la colección" />
             : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu colección empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Evolución».</p>}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Layers } from "lucide-react";
+import { Layers, Settings } from "lucide-react";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
 import { inPeriod, moveOf, priceIndex } from "../lib/value";
@@ -27,6 +27,11 @@ const MY_SORTS: SortOption[] = [
 // Se conservan al entrar en una expansión y volver.
 const memory = { cards: { ...EMPTY }, sets: { q: "", sort: "recent" } };
 
+/** En el móvil, Ajustes se abre desde aquí: en la barra de abajo no caben seis secciones. */
+const Title = () => (
+  <div className="flex items-center justify-between"><h1>Colección</h1><Button asChild variant="ghost" size="icon" className="-mr-2 md:hidden" aria-label="Ajustes"><a href="#/ajustes"><Settings size={20} strokeWidth={1.75} /></a></Button></div>
+);
+
 export function CollectionView({ tab }: { tab: CollectionTab }) {
   const { items, sets } = useStore();
   const latest = useMemo(() => {
@@ -37,7 +42,7 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <h1>Colección</h1>
+        <Title />
         <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Abre una expansión y pulsa + en cada carta que tengas. También puedes buscarlas por su nombre.">
           <Button asChild><a href="#/expansiones">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/buscar">Buscar una carta</a></Button>
         </Empty>
@@ -47,7 +52,7 @@ export function CollectionView({ tab }: { tab: CollectionTab }) {
   }
   return (
     <div className="flex flex-col gap-6">
-      <h1>Colección</h1>
+      <Title />
       <Summary />
       <Segmented label="Qué ver" value={tab} onValue={(t) => { window.location.hash = t === "expansiones" ? "#/coleccion" : `#/coleccion/${t}`; }}
         options={[{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }]} />

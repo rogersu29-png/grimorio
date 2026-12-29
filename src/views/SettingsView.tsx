@@ -3,6 +3,7 @@ import { Download, LogOut } from "lucide-react";
 import { supabase } from "../lib/api";
 import { useStore } from "../lib/store";
 import { num, pricesLate, shortDate } from "../lib/cards";
+import { forgetTalks } from "../lib/archivist/talk";
 import { PALETTES } from "../lib/uiPrefs";
 import { Button } from "../components/ui/button";
 import { SelectField, SwitchField } from "../components/ui/fields";
@@ -27,6 +28,7 @@ export function SettingsView({ email }: { email: string }) {
   const ready = sets.filter((s) => s.cards_synced_at).length;
   const logout = async () => {
     await caches?.delete("datos").catch(() => undefined);
+    forgetTalks();
     await supabase.auth.signOut({ scope: "local" });
   };
   return (

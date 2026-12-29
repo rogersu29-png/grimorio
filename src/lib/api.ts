@@ -185,3 +185,15 @@ export async function fetchOracle(id: string): Promise<Oracle | null> {
 }
 
 export const fetchPriceHistory = (cardId: string) => all<PricePoint>((a, b) => supabase.rpc("card_history", { p_card: cardId }, { get: true }).range(a, b));
+
+/** Lo que dicen las reglas de varias cartas a la vez. */
+export interface Rules { oracle_id: string; legalities: Record<string, string>; color_identity: string[]; edhrec_rank: number | null }
+export async function fetchRules(oracles: string[]): Promise<Map<string, Rules>> {
+  const out = new Map<string, Rules>();
+  for (let i = 0; i < oracles.length; i += 100) {
+    const { data, error } = await supabase.from("oracles").select("oracle_id,legalities,color_identity,edhrec_rank").in("oracle_id", oracles.slice(i, i + 100));
+    if (error) throw error;
+    for (const r of data as Rules[]) out.set(r.oracle_id, r);
+  }
+  return out;
+}

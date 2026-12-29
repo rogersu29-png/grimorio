@@ -15,10 +15,11 @@ import { SetView } from "./views/SetView";
 import { SearchView } from "./views/SearchView";
 import { DecksView } from "./views/DecksView";
 import { DeckView } from "./views/DeckView";
+import { ArchivistView } from "./views/ArchivistView";
 import { SettingsView } from "./views/SettingsView";
 import { shortDate } from "./lib/cards";
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", buscar: "search", ajustes: "settings" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", buscar: "search", archivista: "archivist", ajustes: "settings" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
@@ -73,12 +74,12 @@ export function App() {
   if (!session || recovering) return <LoginView recovering={recovering} onRecovered={() => setRecovering(false)} />;
   return (
     <StoreProvider key={session.user.id}>
-      <DecksProvider><Main email={session.user.email ?? ""} /></DecksProvider>
+      <DecksProvider><Main email={session.user.email ?? ""} userId={session.user.id} /></DecksProvider>
     </StoreProvider>
   );
 }
 
-function Main({ email }: { email: string }) {
+function Main({ email, userId }: { email: string; userId: string }) {
   const { loading, error, sets, sync, reload, prefs } = useStore();
   const [{ route, param }, setLoc] = useState(() => parse(hash));
   const [online, setOnline] = useState(navigator.onLine);
@@ -121,6 +122,7 @@ function Main({ email }: { email: string }) {
           {route === "expansions" && (param ? <SetView key={param} code={param} back={list} /> : <ExpansionsView />)}
           {route === "decks" && (param ? <DeckView key={param} id={param} /> : <DecksView />)}
           {route === "search" && <SearchView />}
+          {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "settings" && <SettingsView email={email} />}
         </>
       )}
