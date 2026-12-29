@@ -81,6 +81,7 @@ export function FollowsProvider({ children }: { children: React.ReactNode }) {
     void seeFollows(ids).catch(() => undefined);
   }, [follows]);
 
-  const value = useMemo<Follows>(() => ({ follows, error, news: !!follows?.some((f) => f.hit_day && !f.seen), find, follow, unfollow, setAlert, see }), [follows, error, find, follow, unfollow, setAlert, see]);
+  // «Nuevo» solo cuenta con lo que dice el servidor: lo guardado en el dispositivo puede no saber todavía que ya se vio.
+  const value = useMemo<Follows>(() => ({ follows, error, news: read.current && !!follows?.some((f) => f.hit_day && !f.seen), find, follow, unfollow, setAlert, see }), [follows, error, find, follow, unfollow, setAlert, see]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
