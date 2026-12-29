@@ -47,3 +47,10 @@ export function straighten(img: Pixels, q: Quad, [u0, v0, u1, v1]: Region, w: nu
     }
   }
 }
+
+/** Rectángulo de la foto que contiene esa parte de la carta, con un poco de margen: izquierda, arriba, ancho y alto. */
+export function around(q: Quad, [u0, v0, u1, v1]: Region, width: number, height: number): [number, number, number, number] {
+  const [a, b, c, d, e, f, g, i] = projection(q), at = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => { const k = 1 / (g * u + i * v + 1); return [(a * u + b * v + c) * k, (d * u + e * v + f) * k]; });
+  const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]), x = Math.max(0, Math.floor(Math.min(...xs)) - 3), y = Math.max(0, Math.floor(Math.min(...ys)) - 3);
+  return [x, y, Math.min(width, Math.ceil(Math.max(...xs)) + 3) - x, Math.min(height, Math.ceil(Math.max(...ys)) + 3) - y];
+}

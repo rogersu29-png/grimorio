@@ -1,10 +1,13 @@
 // Reconoce la carta dentro del dispositivo, en un hilo aparte para que la pantalla no se pare. La foto no sale de aquí.
 import * as ort from "onnxruntime-web/wasm";
-import { flip, looksLikeCard, orderCorners, straighten, type Pixels, type Quad, type Region } from "./geometry";
+import { around, flip, looksLikeCard, orderCorners, straighten, type Pixels, type Quad, type Region } from "./geometry";
 import type { ArtHit, Line, ScanResult } from "./match";
 
-export type ToWorker = { id: number; load: Record<string, ArrayBuffer> } | { id: number; photo: ImageBitmap };
-export type FromWorker = { id: number; error: string } | { id: number; ready: number } | { id: number; result: ScanResult };
+/** Hay dos hilos con este mismo código: uno busca los bordes y el otro mira la carta. Así, mientras uno termina, el otro ya está con el fotograma siguiente. */
+export type ToWorker = { id: number; load: Record<string, ArrayBuffer> } | { id: number; find: ImageBitmap } | { id: number; read: ImageBitmap; quad: Quad };
+export type FromWorker = { id: number; error: string } | { id: number; ready: number } | { id: number; edges: Edges; photo: ImageBitmap } | { id: number; card: CardRead };
+export interface Edges { /** null: no se ve ninguna carta entera. */ quad: Quad | null; score: number }
+export type CardRead = Omit<Extract<ScanResult, { found: true }>, "found" | "score">;
 
 ort.env.wasm.numThreads = 1; // GitHub Pages no permite repartir el trabajo entre varios hilos
 const RATIO = 16 / 9, SIDE = 640, RAW = 256, DIM = 160, ART = [320, 448] as const, ROW = 16 + 8 + DIM, ALL: Region = [0, 0, 1, 1];
@@ -32,7 +35,7 @@ function uuid(b: Block, i: number) {
 async function load(files: Record<string, ArrayBuffer>) {
   ort.env.wasm.wasmBinary = await new Response(new Blob([files["motor.dat"]]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const open = (name: string) => ort.InferenceSession.create(new Uint8Array(files[name]), { executionProviders: ["wasm"] });
-  corners = await open("bordes.onnx");
+  if (files["bordes.onnx"]) { corners = await open("bordes.onnx"); return 0; }
   art = await open("ilustracion.onnx");
   text = await open("texto.onnx");
   letters = ["", ...JSON.parse(new TextDecoder().decode(files["letras.json"])) as string[], " "];
@@ -94,9 +97,13 @@ function nearest(v: Float32Array, count = 5): ArtHit[] {
 
 /** Lee las dos líneas de abajo a la izquierda: número y rareza, y edición e idioma. */
 async function read(photo: ImageBitmap, quad: Quad): Promise<Line[]> {
-  const img = draw(photo, photo.width, photo.height), H = 48, ratio = LINES.map(([u0, v0, u1, v1]) => ((u1 - u0) * 745) / ((v1 - v0) * 1040)), W = Math.floor(H * Math.max(...ratio)), n = W * H;
+  // Solo se copia la esquina donde está el texto: con la foto entera se iba más tiempo en copiarla que en leerla.
+  const [bx, by, bw, bh] = around(quad, [LINES[0][0], LINES[0][1], LINES[0][2], LINES[1][3]], photo.width, photo.height);
+  if (bw < 8 || bh < 4) return LINES.map(() => ({ text: "", sure: 0 }));
+  canvas.width = bw; canvas.height = bh; ctx.drawImage(photo, bx, by, bw, bh, 0, 0, bw, bh);
+  const img = ctx.getImageData(0, 0, bw, bh), near = quad.map(([px, py]) => [px - bx, py - by]) as Quad, H = 48, ratio = LINES.map(([u0, v0, u1, v1]) => ((u1 - u0) * 745) / ((v1 - v0) * 1040)), W = Math.floor(H * Math.max(...ratio)), n = W * H;
   const x = new Float32Array(LINES.length * 3 * n);
-  LINES.forEach((r, k) => { const w = Math.min(W, Math.ceil(H * ratio[k])); straighten(img, quad, r, w, H, (c, i, v) => { x[k * 3 * n + (2 - c) * n + Math.floor(i / w) * W + (i % w)] = v / 127.5 - 1; }); });
+  LINES.forEach((r, k) => { const w = Math.min(W, Math.ceil(H * ratio[k])); straighten(img, near, r, w, H, (c, i, v) => { x[k * 3 * n + (2 - c) * n + Math.floor(i / w) * W + (i % w)] = v / 127.5 - 1; }); });
   const out = await text.run({ x: new ort.Tensor("float32", x, [LINES.length, 3, H, W]) }), t = Object.values(out)[0], [, steps, size] = t.dims, p = t.data as Float32Array;
   return LINES.map((_, k) => {
     let last = 0, s = "", sum = 0, m = 0;
@@ -120,25 +127,29 @@ async function crop(img: Pixels, quad: Quad): Promise<Blob> {
   return canvas.convertToBlob({ type: "image/jpeg", quality: 0.8 });
 }
 
-async function scan(photo: ImageBitmap): Promise<ScanResult> {
-  const t0 = performance.now(), { quad, score } = await findCorners(photo), t1 = performance.now();
-  if (score < MIN_CORNERS || !looksLikeCard(quad, photo.width, photo.height)) return { found: false, score, ms: [Math.round(t1 - t0)] };
+async function find(photo: ImageBitmap): Promise<Edges> {
+  const { quad, score } = await findCorners(photo);
+  return { quad: score >= MIN_CORNERS && looksLikeCard(quad, photo.width, photo.height) ? quad : null, score };
+}
+async function look(photo: ImageBitmap, quad: Quad): Promise<CardRead> {
+  const t0 = performance.now();
   // Para la ilustración basta una copia de unos 1.000 puntos de ancho; el texto se lee en la foto entera.
   const k = Math.min(1, 1000 / Math.min(photo.width, photo.height)), img = draw(photo, Math.round(photo.width * k), Math.round(photo.height * k)), small = quad.map(([x, y]) => [x * k, y * k]) as Quad;
   let q = quad, flat = small, arts = nearest(await describe(img, small));
   // Del revés solo se prueba si del derecho no se parece a nada.
   if (arts[0].sim < 0.6) { const back = nearest(await describe(img, flip(small))); if (back[0].sim > arts[0].sim) { arts = back; q = flip(quad); flat = flip(small); } }
-  const t2 = performance.now(), lines = await read(photo, q), t3 = performance.now();
-  return { found: true, score, quad: q, arts, lines, crop: await crop(img, flat), ms: [t1 - t0, t2 - t1, t3 - t2].map(Math.round) };
+  const t1 = performance.now(), lines = await read(photo, q), t2 = performance.now();
+  return { quad: q, arts, lines, crop: await crop(img, flat), ms: [t1 - t0, t2 - t1].map(Math.round) };
 }
 
-const port = self as unknown as { postMessage: (m: FromWorker) => void; onmessage: (e: MessageEvent<ToWorker>) => void };
+const port = self as unknown as { postMessage: (m: FromWorker, move?: Transferable[]) => void; onmessage: (e: MessageEvent<ToWorker>) => void };
 let queue: Promise<unknown> = Promise.resolve();
 port.onmessage = ({ data }) => {
   queue = queue.then(async () => {
     try {
       if ("load" in data) port.postMessage({ id: data.id, ready: await load(data.load) });
-      else { const result = await scan(data.photo); data.photo.close(); port.postMessage({ id: data.id, result }); }
+      else if ("find" in data) port.postMessage({ id: data.id, edges: await find(data.find), photo: data.find }, [data.find]);
+      else { const card = await look(data.read, data.quad); data.read.close(); port.postMessage({ id: data.id, card }); }
     } catch (e) {
       port.postMessage({ id: data.id, error: e instanceof Error ? e.message : String(e) });
     }

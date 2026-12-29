@@ -27,6 +27,7 @@ jobs:
         with: { node-version: 22 }
       - run: bash supabase/tests/probar.sh
       - run: node --experimental-strip-types supabase/functions/sync-news/parse.test.ts
+      - run: node --experimental-strip-types pruebas/escaner.test.ts
   pantalla:
     name: Pantalla (${{ matrix.pruebas }})
     runs-on: ubuntu-latest
@@ -34,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pruebas: ["menu mercado buscar", "simulador", "conexion copias", "cola"]
+        pruebas: ["menu mercado buscar", "simulador escaner", "conexion copias", "cola"]
     services:
       postgres:
         image: postgres:17

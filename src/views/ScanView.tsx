@@ -57,7 +57,7 @@ function Prepared() {
   return (
     <div className="scan-download flex max-w-xl flex-col gap-6">
       <h1>Escáner</h1>
-      <p className="text-muted-foreground">{first ? "Haz una foto a una carta y Grimorio te dice cuál es. Todo pasa en este dispositivo: la foto no se envía a nadie." : "Hay una versión nueva de lo que reconoce las cartas."}</p>
+      <p className="text-muted-foreground">{first ? "Ponle una carta delante a la cámara y Grimorio te dice cuál es, sin hacer foto. Todo pasa en este dispositivo: la imagen no se envía a nadie." : "Hay una versión nueva de lo que reconoce las cartas."}</p>
       {bytes === null ? <p className="text-sm text-muted-foreground">{first ? "Para eso tiene que guardar aquí" : "Hay que descargar"} {mb(total)} MB{first && ", solo la primera vez"}. Mejor con wifi.</p>
         : <div className="flex flex-col gap-2"><Progress pct={(bytes / total) * 100} label="Descarga" /><p role="status" className="text-sm text-muted-foreground">{mb(bytes)} de {mb(total)} MB</p></div>}
       {error && <Notice>{error}</Notice>}

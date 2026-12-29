@@ -47,6 +47,9 @@ function sameNumber(c: Print, read: string): boolean {
   return !!n && (Number(read) === Number(n) || (read.length > 4 && (read.startsWith(n.padStart(3, "0")) || read.startsWith(n.padStart(4, "0")))));
 }
 
+/** ¿Es esta la versión que dicen la edición y el número impresos? */
+export const matches = (c: Print, { code, number }: Printed) => !!code && !!number && sameCode(c, code) && sameNumber(c, number);
+
 /** De varias versiones con la misma ilustración, las que encajan con lo impreso. Primero, edición y número; si uno falla, el otro, siempre que no señalen a cartas distintas. */
 function byPrinted<T extends Print>(all: T[], { code, number }: Printed): T[] {
   // La reedición de Unstable («ulst») lleva impresos la edición y el número de la original: no se distinguen.
@@ -66,7 +69,7 @@ export type Verdict<T extends Print> =
 
 export interface Reading { arts: ArtHit[]; printed: Printed }
 
-const known = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= SURE || (arts[0].sim >= FAIR && arts[0].sim - (arts[1]?.sim ?? 0) >= GAP));
+export const known = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= SURE || (arts[0].sim >= FAIR && arts[0].sim - (arts[1]?.sim ?? 0) >= GAP));
 export const languageOf = ({ arts, printed }: Reading) => printed.language ?? (arts[0]?.es ? "es" : "en");
 
 /**
@@ -77,7 +80,7 @@ export function decide<T extends Print>({ arts, printed }: Reading, cards: Map<s
   const inSet = (l: T[]) => (set ? l.filter((c) => c.set_code === set) : l), of = (a: ArtHit | undefined) => (a?.ids ?? []).flatMap((i) => cards.get(i) ?? []);
   // Una carta en español no puede ser de una expansión que solo salió en inglés. De las promociones no hay datos fiables: no se descartan.
   const printable = (l: T[]) => { if (!spanish?.size || languageOf({ arts, printed }) !== "es") return l; const f = l.filter((c) => spanish.has(c.set_code) || isPromo(c)); return f.length ? f : l; };
-  const { code, number } = printed, fits = (c: T) => !!code && !!number && sameCode(c, code) && sameNumber(c, number);
+  const fits = (c: T) => matches(c, printed);
   if (known(arts)) {
     const all = printable(inSet(of(arts[0])));
     if (all.length === 1) return { kind: "sure", card: all[0], options: all };
