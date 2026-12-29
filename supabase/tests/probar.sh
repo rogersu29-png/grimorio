@@ -2,7 +2,7 @@
 # Pasa las migraciones y las pruebas en un Postgres local (PGHOST, PGPORT y PGUSER ya puestos, con permiso para crear bases).
 # Escribe una línea «bien» por comprobación. Termina con error si alguna falla.
 cd "$(dirname "$0")/.."; B=grimorio_prueba_$(date +%s); createdb "$B" || exit 1; S=$(mktemp)
-{ cat tests/simular.sql; for f in migrations/*.sql; do sed 's/create extension if not exists pg_net;//; s/create extension if not exists pg_cron;//' "$f"; echo; done; for t in historico mazos archivista mercado escaner copias portal repetir; do cat tests/$t.sql; done; } | psql -q -d "$B" -v ON_ERROR_STOP=1 >"$S" 2>&1; R=$?
+{ cat tests/simular.sql; for f in migrations/*.sql; do sed 's/create extension if not exists pg_net;//; s/create extension if not exists pg_cron;//' "$f"; echo; done; for t in historico mazos archivista mercado escaner copias portal repetir partida; do cat tests/$t.sql; done; } | psql -q -d "$B" -v ON_ERROR_STOP=1 >"$S" 2>&1; R=$?
 # Doce envíos a la vez con la misma clave, cada uno en su conexión: tiene que sumar una copia.
 if [ $R = 0 ]; then
   U="select set_config('request.uid', '00000000-0000-0000-0000-000000000042', false); set role authenticated;"
