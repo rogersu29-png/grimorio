@@ -237,7 +237,12 @@ def api3(r):
         return J(out)
     if p.endswith('/search_cards'):
         w=a['q'].strip().lower(); assert 'quote:card_quotes' in a['select'] and a['max_rows']=='250',a
-        l=[c for c in D['cards'] if w in (c['name']+' '+(c['name_es'] or '')).lower()]; return J([{**MINI(c),'quote':Q(c)} for c in l][:250])
+        NOM=lambda c:(c['name']+' '+(c['name_es'] or '')).lower()
+        if len(w)<3:
+            # Como en la base de datos: una versión de cada carta que empieza así, sesenta como mucho.
+            uno={}; [uno.setdefault(c['oracle_id'],c) for c in D['cards'] if re.search(r'(^|[^a-z0-9])'+re.escape(w),NOM(c))]; l=list(uno.values())[:60]
+        else: l=[c for c in D['cards'] if w in NOM(c)]
+        return J([{**MINI(c),'quote':Q(c)} for c in l][:250])
     if p.endswith('/card_quotes'):
         c=cards[a['card_id'][3:]]; return J([Q(c)])
     if p.endswith('/sync_state'): return J(dict(prices_day=HOY(1),quotes_day=HOY(1),db_mb=326,last_run_at=HOY(0)+'T06:00:00Z',last_error=None))
@@ -281,7 +286,7 @@ spells=[c['collector_number'] for c in hob[:8]]; ROJA=next(c['collector_number']
 # ---------- Cambios que no se repiten ----------
 # apply_once: traduce al simulacro de cada cambio y no aplica dos veces la misma clave, como la base de datos.
 import json as _j
-HECHO={}
+HECHO={}; DE=[]
 NOMBRES={'change_quantity':dict(card='p_card',delta='p_delta',finish='p_finish',language='p_language',condition='p_condition'),'change_item':dict(item='p_item',delta='p_delta'),'edit_copies':dict(item='p_item',patch='p_patch',count='p_count'),'set_deck_card':dict(deck='p_deck',card='p_card',board='p_board',delta='p_delta'),'create_deck':dict(name='p_name',format='p_format',cards='p_cards'),'copy_deck':dict(deck='p_deck')}
 class Pide:
     def __init__(s,q,op,b): s.method='POST'; s.url=q.url.replace('/apply_once','/'+op); s.headers=q.headers; s.post_data_json=b; s.post_data=_j.dumps(b)
@@ -293,9 +298,9 @@ def con_once(api):
     def f(r):
         q=r.request
         if q.method!='POST' or not q.url.split('?')[0].endswith('/apply_once'): return api(r)
-        b=q.post_data_json; k=b['p_key']
+        b=q.post_data_json; k=b['p_key']; DE.append(b['p'].get('user'))
         if k not in HECHO:
-            m=NOMBRES[b['p_op']]; falsa=Ruta(Pide(q,b['p_op'],{m[n]:v for n,v in b['p'].items()}))
+            m=NOMBRES[b['p_op']]; falsa=Ruta(Pide(q,b['p_op'],{m[n]:v for n,v in b['p'].items() if n!='user'}))
             if b['p_op']=='create_deck' and not b['p'].get('cards'): falsa.request.url=q.url.split('/rpc/')[0]+'/decks?select=id'; falsa.request.post_data_json=dict(name=b['p']['name'],format=b['p']['format']); falsa.request.post_data=_j.dumps(falsa.request.post_data_json)
             api(falsa)
             if falsa.cortada: return r.abort('internetdisconnected')

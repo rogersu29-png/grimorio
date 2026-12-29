@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { errorText } from "../lib/api";
+import { plural } from "../lib/cards";
+import { heldHere } from "../lib/outbox";
 import { auth } from "../lib/session";
 import { Emblem, Wordmark } from "../components/Marca";
 import { Button } from "../components/ui/button";
@@ -26,6 +28,7 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [held] = useState(heldHere);
   const back = window.location.origin + window.location.pathname;
 
   const submit = async (ev: React.FormEvent) => {
@@ -69,6 +72,7 @@ export function LoginView({ recovering, onRecovered }: { recovering: boolean; on
           <h1><Wordmark height={52} /></h1>
           <p className="text-muted-foreground">Las cartas que tienes, las que te faltan y cuánto valen.</p>
         </div>
+        {held > 0 && !recovering && <Notice>{plural(held, "cambio sin guardar espera", "cambios sin guardar esperan")} en este dispositivo. Entra con la misma cuenta y se enviará{held > 1 && "n"}.</Notice>}
         {!recovering && <Field label="Correo"><Input className="text-foreground" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>}
         {(recovering || mode !== "forgot") && (
           <Field label="Contraseña"><Input className="text-foreground" type="password" autoComplete={mode === "in" && !recovering ? "current-password" : "new-password"} required minLength={8}

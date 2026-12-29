@@ -33,6 +33,9 @@ interface List extends Saved {
 
 const Ctx = createContext<List | null>(null);
 export const useScans = () => { const l = useContext(Ctx); if (!l) throw new Error("Falta ScansProvider"); return l; };
+const place = (user: string) => `grimorio_escaner_${user}`;
+/** Las fotos y la lista sin añadir se van al cerrar sesión. */
+export const forgetScans = (user: string) => localStorage.removeItem(place(user));
 const EMPTY: Saved = { scans: [], sent: null, set: "" };
 
 function open(key: string): Saved {
@@ -44,7 +47,7 @@ function save(key: string, s: Saved) {
 }
 
 export function ScansProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
-  const key = `grimorio_escaner_${userId}`, [data, setData] = useState(() => open(key));
+  const key = place(userId), [data, setData] = useState(() => open(key));
   useEffect(() => save(key, data), [key, data]);
   const patch = useCallback((f: (s: Scan[]) => Scan[]) => setData((d) => ({ ...d, scans: f(d.scans) })), []);
 

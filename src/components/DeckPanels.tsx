@@ -3,8 +3,9 @@ import { ClipboardCopy, Copy, ExternalLink, Minus, Plus, Trash2 } from "lucide-r
 import { toast } from "sonner";
 import { errorText, type Card, type Item } from "../lib/api";
 import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, matchCards, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow, type ListCard } from "../lib/decks";
-import { copiesOf, displayName, eur, normalize, num, plural } from "../lib/cards";
+import { copiesOf, displayName, eur, num, plural } from "../lib/cards";
 import { parseList } from "../lib/decklist";
+import { findHere, isShort } from "../lib/find";
 import { useStore } from "../lib/store";
 import { CardImage } from "./CardList";
 import { Button } from "./ui/button";
@@ -123,19 +124,27 @@ export function AddCardsPanel({ deck, onClose }: { deck: Deck; onClose: () => vo
 
   useEffect(() => {
     setError(null);
-    if (mine || text.length < 3) { setFound(null); return; }
+    if (mine || !text) { setFound(null); return; }
     let live = true;
+    const stop = new AbortController();
     const t = setTimeout(() => {
-      searchDeckCards(text).then((c) => live && setFound({ q: text, cards: c })).catch((e) => live && setError(errorText(e)));
+      searchDeckCards(text, stop.signal).then((c) => live && setFound({ q: text, cards: c })).catch((e) => live && setError(errorText(e)));
     }, 300);
-    return () => { live = false; clearTimeout(t); };
+    return () => { live = false; stop.abort(); clearTimeout(t); };
   }, [text, mine]);
 
   const own = useMemo(() => byCard(items), [items]);
-  const matches = (c: Card) => normalize(`${c.name} ${c.name_es ?? ""}`).includes(normalize(text));
+  const few = isShort(text);
   // Mientras llega la búsqueda nueva solo quedan las de antes que siguen valiendo: así no se añade otra carta sin querer.
-  const stale = found !== null && found.q !== text, kept = found && (stale ? found.cards.filter(matches) : found.cards);
-  const cards = mine ? own.filter(matches) : stale && kept?.length === 0 ? null : kept;
+  const cards = useMemo(() => {
+    if (mine) return text ? findHere(own, text) : own;
+    if (!text) return null;
+    const fresh = found?.q === text, list = fresh ? found!.cards : findHere(found?.cards ?? [], text);
+    if (fresh && !few) return list;
+    // Las tuyas salen al momento, también sin conexión.
+    const has = new Set(list.map(cardKey)), all = [...findHere(own, text).filter((c) => !has.has(cardKey(c))), ...list];
+    return fresh || all.length ? all : null;
+  }, [mine, text, few, own, found]);
   const count = (k: string) => deck.cards.reduce((n, r) => n + (r.board === board && cardKey(r.card) === k ? r.quantity : 0), 0);
   // Se añade la edición que ya tienes, si hay alguna.
   const pick = (c: Card) => own.find((x) => cardKey(x) === cardKey(c)) ?? c;
@@ -147,7 +156,8 @@ export function AddCardsPanel({ deck, onClose }: { deck: Deck; onClose: () => vo
         <div className="flex"><SearchInput autoFocus={window.matchMedia("(hover: hover)").matches} label="Nombre de la carta" value={q} onValue={setQ} /></div>
         <SwitchField label="Solo las que tengo" checked={mine} onChecked={(v) => { memory.mine = v; setMine(v); }} />
         {error && <Notice>{error}</Notice>}
-        {!cards && !error && (text.length < 3 ? <p className="text-sm text-muted-foreground">Escribe al menos tres letras.</p> : <RowsSkeleton rows={4} />)}
+        {!cards && !error && (!text ? <p className="text-sm text-muted-foreground">Escribe su nombre en español o en inglés.</p> : <RowsSkeleton rows={4} />)}
+        {!mine && text && few && cards && <p className="few text-sm text-muted-foreground">Las más jugadas que empiezan por «{text}». Escribe más para verlas todas.</p>}
         {cards?.length === 0 && <p className="text-sm text-muted-foreground">{mine && items.length === 0 ? "Tu colección está vacía. Quita el filtro para buscar entre todas las cartas." : "No hay ninguna carta con ese nombre."}</p>}
         <ul>{cards?.slice(0, 60).map((c) => {
           const k = cardKey(c), name = displayName(c, prefs.language), n = owned.get(k) ?? 0;

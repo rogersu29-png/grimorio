@@ -1,4 +1,4 @@
-import { supabase } from "./session";
+import { storedUser, supabase } from "./session";
 
 export { supabase };
 
@@ -106,20 +106,25 @@ export function errorText(e: unknown): string {
   return raw;
 }
 
+/** El servidor ha entendido el cambio y dice que no. Repetirlo no serviría de nada. */
+export const isRefusal = (e: unknown) => { const s = (e as { status?: number } | null)?.status ?? 0; return s >= 400 && s < 500 && ![401, 408, 429].includes(s); };
 /** Se ha enviado un cambio y no se sabe si llegó a guardarse. */
 export class Unsure extends Error {}
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Un cambio que no se puede aplicar dos veces. Si no llega la respuesta, se repite con la misma clave y la base de datos sabe que es el mismo. */
-export async function once(op: string, p: Record<string, unknown>): Promise<string | null> {
+/**
+ * Un cambio que no se puede aplicar dos veces. Si no llega la respuesta, se repite con la misma clave y la base de datos sabe que es el mismo.
+ * Lleva escrito de quién es: si mientras tanto entra otra cuenta, no se envía, y si llegara a salir el servidor no lo aplica.
+ */
+export async function once(op: string, p: Record<string, unknown>, key: string = crypto.randomUUID(), user = storedUser()?.id): Promise<string | null> {
   if (!navigator.onLine) throw new Error("Sin conexión");
-  const key = crypto.randomUUID();
   for (const wait of [800, 2500, 0]) {
+    if (!user || storedUser()?.id !== user) throw new Unsure("La sesión se ha cerrado. El cambio espera a que vuelvas a entrar.");
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
-    const { data, error, status } = await supabase.rpc("apply_once", { p_key: key, p_op: op, p }).abortSignal(stop.signal);
+    const { data, error, status } = await supabase.rpc("apply_once", { p_key: key, p_op: op, p: { ...p, user } }).abortSignal(stop.signal);
     clearTimeout(t);
     if (!error) return data as string | null;
     // 401: la sesión se estaba renovando y el cambio no ha entrado.
-    if (status > 0 && status < 502 && status !== 401) throw error;
+    if (status > 0 && status < 502 && status !== 401) throw Object.assign(new Error(error.message), { status, code: error.code });
     if (wait) await pause(wait);
   }
   throw new Unsure("El servidor no contesta. En cuanto vuelva, comprobaré si el cambio se guardó.");
@@ -158,19 +163,11 @@ export async function fetchCardItems(cardId: string): Promise<Item[]> {
   return data as unknown as Item[];
 }
 
-export async function changeQuantity(cardId: string, delta: number, finish: Finish, language: string, condition: string) {
-  await once("change_quantity", { card: cardId, delta, finish, language, condition });
-}
-
 export type ItemPatch = Partial<Pick<Item, "finish" | "language" | "condition" | "purchase_price" | "location" | "notes">>;
 
 /** Cambia una línea entera o, con «count», solo algunas de sus copias. Si ya hay otra igual, se juntan. */
 export async function editCopies(id: string, patch: ItemPatch, count?: number) {
   await once("edit_copies", { item: id, patch, count: count ?? null });
-}
-
-export async function changeItem(id: string, delta: number) {
-  await once("change_item", { item: id, delta });
 }
 
 /** Precio de mis cartas hace «days» días. */
@@ -188,8 +185,8 @@ export type MarketCard = Card & { quote: Quote | null };
 export const SEARCH_LIMIT = 250;
 
 /** Todas las versiones de las cartas con ese nombre. Primero las que se llaman justo así. */
-export async function searchCards(q: string): Promise<MarketCard[]> {
-  const { data, error } = await supabase.rpc("search_cards", { q, max_rows: SEARCH_LIMIT }, { get: true }).select(`${CARD_COLS},quote:card_quotes(${QUOTE_COLS})`);
+export async function searchCards(q: string, signal: AbortSignal = new AbortController().signal): Promise<MarketCard[]> {
+  const { data, error } = await supabase.rpc("search_cards", { q, max_rows: SEARCH_LIMIT }, { get: true }).select(`${CARD_COLS},quote:card_quotes(${QUOTE_COLS})`).abortSignal(signal);
   if (error) throw error;
   return data as unknown as MarketCard[];
 }

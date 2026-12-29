@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { changeItem, deleteItem, editCopies, errorText, type Card, type Finish, type Item, type ItemPatch } from "../lib/api";
+import { deleteItem, editCopies, errorText, type Card, type Finish, type Item, type ItemPatch } from "../lib/api";
+import { isNew } from "../lib/outbox";
 import { useStore } from "../lib/store";
 import { conditionLabel, displayName, eur, finishLabel, langLabel, num, priceFor, variation, missingSince } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES } from "../lib/mtg";
@@ -49,8 +50,10 @@ function CopyForm({ item, count, onDone }: { item: Item; count?: number; onDone:
   const [f, setF] = useState({ finish: item.finish as string, language: item.language, condition: item.condition, price: item.purchase_price?.toString() ?? "", location: item.location ?? "", notes: item.notes ?? "" });
   const upd = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const save = async () => {
-    const patch: ItemPatch = { finish: f.finish as Finish, language: f.language, condition: f.condition, purchase_price: f.price === "" ? null : Number(f.price), location: f.location.trim() || null, notes: f.notes.trim() || null };
-    if (await run(() => editCopies(item.id, patch, count))) onDone();
+    const next: Required<ItemPatch> = { finish: f.finish as Finish, language: f.language, condition: f.condition, purchase_price: f.price === "" ? null : Number(f.price), location: f.location.trim() || null, notes: f.notes.trim() || null };
+    // Solo lo que se ha tocado: si en otro dispositivo se cambió otro dato de esta copia, se conserva.
+    const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== item[k as keyof ItemPatch])) as ItemPatch;
+    if (!Object.keys(patch).length || (await run(() => editCopies(item.id, patch, count)))) onDone();
   };
   return (
     <form className="copy-form grid grid-cols-2 gap-4 py-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
@@ -74,17 +77,17 @@ const extra = (i: Item) => [conditionLabel(i.condition), i.location, i.purchase_
 
 /** Copias iguales en una sola línea, con contador. */
 export function CopyLine({ item }: { item: Item }) {
-  const { busy, run } = useRun(item.card_id);
+  const { changeLine } = useStore();
   const [open, setOpen] = useState(false);
-  const step = (d: number) => void run(() => changeItem(item.id, d));
+  const step = (d: number) => void changeLine(item, d);
   return (
     <li className="copy border-b py-2 last:border-0">
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1"><span className="block font-medium">{about(item)}</span><span className="block text-sm text-muted-foreground">{extra(item)}</span></span>
-        <Button variant="ghost" size="icon" aria-label="Editar estas copias" aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
-        <Button variant="secondary" size="icon" aria-label="Quitar una" disabled={busy} onClick={() => step(-1)}><Minus size={18} strokeWidth={1.75} /></Button>
+        <Button variant="ghost" size="icon" aria-label="Editar estas copias" disabled={isNew(item)} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
+        <Button variant="secondary" size="icon" aria-label="Quitar una" onClick={() => step(-1)}><Minus size={18} strokeWidth={1.75} /></Button>
         <b className="w-8 text-center font-semibold">{num(item.quantity)}</b>
-        <Button variant="secondary" size="icon" aria-label="Añadir una" disabled={busy} onClick={() => step(1)}><Plus size={18} strokeWidth={1.75} /></Button>
+        <Button variant="secondary" size="icon" aria-label="Añadir una" onClick={() => step(1)}><Plus size={18} strokeWidth={1.75} /></Button>
       </div>
       {open && <CopyForm item={item} onDone={() => setOpen(false)} />}
     </li>
@@ -93,8 +96,7 @@ export function CopyLine({ item }: { item: Item }) {
 
 /** Una sola copia física. Con «onOpen» lleva también la carta, para las listas. */
 export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen?: (c: Card) => void }) {
-  const { prefs, refs, setMap } = useStore();
-  const { busy, run } = useRun(item.card_id);
+  const { prefs, refs, setMap, changeLine } = useStore();
   const [open, setOpen] = useState(false);
   const name = displayName(item.card, prefs.language);
   return (
@@ -108,8 +110,8 @@ export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen
         </span>
         <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(priceFor(item.card, item.finish))}<Change v={variation(item.card, item.finish, refs.get(item.card_id))} old={missingSince(item.card, item.finish)} /></span>
         <span className="flex shrink-0">
-          <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Editar la copia ${n} de ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
-          <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Quitar la copia ${n} de ${name}`} disabled={busy} onClick={() => void run(() => changeItem(item.id, -1))}><Trash2 size={18} strokeWidth={1.75} /></Button>
+          <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Editar la copia ${n} de ${name}`} disabled={isNew(item)} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
+          <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Quitar la copia ${n} de ${name}`} onClick={() => void changeLine(item, -1)}><Trash2 size={18} strokeWidth={1.75} /></Button>
         </span>
       </div>
       {open && <CopyForm item={item} count={1} onDone={() => setOpen(false)} />}

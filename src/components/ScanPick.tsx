@@ -32,9 +32,10 @@ export function ScanPick({ scan, onDone }: { scan: Scan; onDone: () => void }) {
     const text = q.trim();
     if (text.length < 2) { setFound(null); setBusy(false); return; }
     let live = true;
+    const stop = new AbortController();
     setBusy(true);
-    const t = setTimeout(() => searchCards(text).then((c) => { if (live) { setFound(c); setError(null); } }).catch((e) => live && setError(errorText(e))).finally(() => live && setBusy(false)), 300);
-    return () => { live = false; clearTimeout(t); };
+    const t = setTimeout(() => searchCards(text, stop.signal).then((c) => { if (live) { setFound(c); setError(null); } }).catch((e) => live && setError(errorText(e))).finally(() => live && setBusy(false)), 300);
+    return () => { live = false; stop.abort(); clearTimeout(t); };
   }, [q]);
 
   const options = search ? (found ?? []).slice(0, 60) : scan.options, mixed = search || new Set(options.map((c) => c.oracle_id)).size > 1, { title, detail } = scanText(scan);

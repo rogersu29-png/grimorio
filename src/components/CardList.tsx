@@ -27,13 +27,13 @@ export const followPointer = (e: React.PointerEvent<HTMLElement>) => {
 };
 
 export function Counter({ card, copies, name, onOpen, finish }: { card: Card; copies: number; name: string; onOpen: (c: Card) => void; finish?: Finish }) {
-  const { quickChange } = useStore();
+  const { quickChange, waiting } = useStore(), wait = waiting.has(card.id);
   const button = "w-9 rounded-full hover:text-primary";
   return (
     <span className="counter -mr-2 flex shrink-0 items-center">
       {copies > 0 && <>
         <Button variant="ghost" size="icon" className={button} aria-label={`Quitar una copia de ${name}`} onClick={() => { if (!quickChange(card, -1, finish)) onOpen(card); }}><Minus size={16} strokeWidth={1.75} /></Button>
-        <b className="copies min-w-5 text-center text-sm font-semibold" aria-label={`Tienes ${copies}`}>{num(copies)}</b>
+        <b className="copies min-w-5 text-center text-sm font-semibold" aria-label={`Tienes ${copies}${wait ? ", sin guardar todavía" : ""}`}>{num(copies)}{wait && <i className="wait mx-auto mt-0.5 block size-1.5 rounded-full bg-primary" title="Sin guardar todavía" />}</b>
       </>}
       <Button variant="ghost" size="icon" className={button} aria-label={`Añadir una copia de ${name}`} onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} /></Button>
     </span>

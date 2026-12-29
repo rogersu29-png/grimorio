@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorText, isNetwork, once, supabase, type Card, type Item } from "./api";
+import type { Entry } from "./outbox";
 import { readSaved, save } from "./saved";
 import { displayName } from "./cards";
 import { FORMAT_LABELS } from "./mtg";
@@ -168,8 +169,8 @@ export function deckText(rows: DeckRow[], count: (r: DeckRow) => number = (r) =>
   return ([["commander", "Commander"], ["main", "Deck"], ["side", "Sideboard"]] as const).flatMap(([b, title]) => { const l = lines(b); return l.length ? [[title, ...l].join("\n")] : []; }).join("\n\n");
 }
 
-export async function searchDeckCards(q: string): Promise<Card[]> {
-  const { data, error } = await supabase.rpc("search_deck_cards", { q, max_rows: 40 }, { get: true });
+export async function searchDeckCards(q: string, signal: AbortSignal = new AbortController().signal): Promise<Card[]> {
+  const { data, error } = await supabase.rpc("search_deck_cards", { q, max_rows: 40 }, { get: true }).abortSignal(signal);
   if (error) throw error;
   return data as Card[];
 }
@@ -211,9 +212,27 @@ async function fetchDecks(id?: string): Promise<Deck[]> {
   return data as Deck[];
 }
 
+/** Los mazos como quedarán cuando se guarde lo pendiente. Mismas reglas que set_deck_card en la base de datos. */
+function withDeckPending(decks: Deck[], entries: Entry[]): Deck[] {
+  let out = decks;
+  for (const { op, p, card } of entries) {
+    if (op !== "set_deck_card") continue;
+    const board = p.board as Board, delta = Number(p.delta);
+    out = out.map((d) => {
+      if (d.id !== p.deck) return d;
+      const row = d.cards.find((r) => r.board === board && r.card.id === card.id) ?? d.cards.find((r) => r.board === board && !r.pinned && cardKey(r.card) === cardKey(card));
+      if (!row) return delta <= 0 ? d : { ...d, cards: [...d.cards, { id: `nueva-${board}-${card.id}`, board, quantity: delta, pinned: false, legal: null, identity: [], copies: null, low: card.eur_min, card: { ...card, cmc: (card as DeckCardData).cmc ?? null } }] };
+      return { ...d, cards: d.cards.flatMap((r) => (r !== row ? [r] : r.quantity + delta <= 0 ? [] : [{ ...r, quantity: r.quantity + delta }])) };
+    });
+  }
+  return out;
+}
+
 export function DecksProvider({ children }: { children: React.ReactNode }) {
-  const { items, prefs, userId, stamp } = useStore();
-  const [decks, setDecks] = useState<Deck[] | null>(null);
+  const { items, prefs, userId, stamp, pending: waiting, push, flush, unsure, onDeckSaved } = useStore();
+  // Lo que dice el servidor; encima van los cambios pendientes de guardar.
+  const [base, setDecks] = useState<Deck[] | null>(null);
+  const decks = useMemo(() => base && withDeckPending(base, waiting), [base, waiting]);
   const [error, setError] = useState<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
@@ -224,6 +243,8 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
 
   const reload = useCallback(async () => {
     try {
+      await flush();
+      if (saved.current && unsure()) throw new Error("no contesta");
       const d = await fetchDecks();
       saved.current = d;
       read.current = true;
@@ -233,10 +254,10 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
       read.current = false;
       setError(errorText(e));
     }
-  }, []);
+  }, [flush, unsure]);
   // Cuando el servidor vuelve a contestar, los mazos que no se pudieron leer se piden otra vez.
   useEffect(() => { if (stamp && !read.current) void reload(); }, [stamp, reload]);
-  useEffect(() => { if (!decks || !read.current) return; const t = setTimeout(() => void save(userId, "mazos", decks), 1500); return () => clearTimeout(t); }, [userId, decks]);
+  useEffect(() => { if (!base || !read.current) return; const t = setTimeout(() => void save(userId, "mazos", base), 1500); return () => clearTimeout(t); }, [userId, base]);
   useEffect(() => {
     void readSaved<Deck[]>(userId, "mazos").then((s) => { if (s && !read.current && !saved.current) { saved.current = s.data; setDecks(s.data); } });
     void reload();
@@ -256,6 +277,7 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
     const task = queue.current.then(async () => {
       let ok = true;
       try {
+        if (!(await flush())) throw new Error(navigator.onLine ? "no contesta" : "Sin conexión");
         const r = await job();
         if (r && typeof r === "object" && r.error) throw r.error;
       } catch (e) {
@@ -277,7 +299,18 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
     });
     queue.current = task;
     return task;
-  }, []);
+  }, [flush]);
+
+  // Al guardarse un cambio de un mazo: si no quedan más de ese mazo, se relee; si quedan, se suma a lo que se ve.
+  useEffect(() => {
+    onDeckSaved.current = async (e, last) => {
+      const id = String(e.p.deck), fresh = last ? await fetchDecks(id).then((l) => l[0] ?? null, () => undefined) : undefined;
+      if (fresh === undefined && last) read.current = false;
+      const put = (old: Deck[] | null) => old && (fresh ? old.map((d) => (d.id === id ? fresh : d)) : fresh === null ? old.filter((d) => d.id !== id) : withDeckPending(old, [e]));
+      return () => { saved.current = put(saved.current); setDecks(put); };
+    };
+    return () => { onDeckSaved.current = null; };
+  }, [onDeckSaved]);
 
   const patchDeck = useCallback((id: string, f: (d: Deck) => Deck) => setDecks((old) => old && old.map((d) => (d.id === id ? f(d) : d))), []);
 
@@ -296,31 +329,23 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
 
   const duplicate = useCallback(async (id: string) => {
     try {
+      if (!(await flush())) throw new Error(navigator.onLine ? "no contesta" : "Sin conexión");
       const copy = await once("copy_deck", { deck: id });
       await reload();
       return copy;
     } catch (e) { toast.error(errorText(e)); if (isNetwork(e)) read.current = false; return null; }
-  }, [reload]);
+  }, [flush, reload]);
 
   const remove = useCallback(async (id: string) => {
+    if (!(await flush())) { toast.error(errorText(new Error(navigator.onLine ? "no contesta" : "Sin conexión"))); return false; }
     const { error: e } = await supabase.from("decks").delete().eq("id", id);
     if (e) { toast.error(errorText(e)); return false; }
     saved.current = saved.current && saved.current.filter((d) => d.id !== id);
     setDecks((old) => old && old.filter((d) => d.id !== id));
     return true;
-  }, []);
+  }, [flush]);
 
-  const changeCard = useCallback((id: string, card: Card, board: Board, delta: number) => {
-    patchDeck(id, (d) => {
-      const row = d.cards.find((r) => r.board === board && r.card.id === card.id) ?? d.cards.find((r) => r.board === board && !r.pinned && cardKey(r.card) === cardKey(card));
-      if (!row) {
-        if (delta <= 0) return d;
-        return { ...d, cards: [...d.cards, { id: `nueva-${board}-${card.id}`, board, quantity: delta, pinned: false, legal: null, identity: [], copies: null, low: card.eur_min, card: { ...card, cmc: (card as DeckCardData).cmc ?? null } }] };
-      }
-      return { ...d, cards: d.cards.flatMap((r) => (r !== row ? [r] : r.quantity + delta <= 0 ? [] : [{ ...r, quantity: r.quantity + delta }])) };
-    });
-    void enqueue(id, () => once("set_deck_card", { deck: id, card: card.id, board, delta }));
-  }, [enqueue, patchDeck]);
+  const changeCard = useCallback((deck: string, card: Card, board: Board, delta: number) => void push("set_deck_card", { deck, card: card.id, board, delta }, card), [push]);
 
   const editCard = useCallback((id: string, row: string, patch: { board?: Board; card?: string; pinned?: boolean }) =>
     enqueue(id, () => supabase.rpc("edit_deck_card", { p_row: row, p_board: patch.board ?? null, p_card: patch.card ?? null, p_pinned: patch.pinned ?? null })), [enqueue]);

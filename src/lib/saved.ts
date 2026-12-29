@@ -16,5 +16,12 @@ export async function save(user: string, key: string, data: unknown) {
   // Sin sitio o en una ventana privada, la app sigue igual: solo pierde lo guardado.
   try { await (await caches.open(CACHE)).put(place(user, key), new Response(JSON.stringify({ v: VERSION, at: new Date().toISOString(), data }))); } catch { /* */ }
 }
+/** Al entrar con una cuenta se borra lo guardado de cualquier otra que usara antes este dispositivo. */
+export async function forgetOthers(user: string) {
+  try {
+    const c = await caches.open(CACHE), mine = place(user, "");
+    for (const r of await c.keys()) if (!r.url.startsWith(mine)) await c.delete(r);
+  } catch { /* */ }
+}
 /** Al cerrar sesión no queda nada de la cuenta en el dispositivo. */
 export const forget = () => Promise.all([CACHE, "datos"].map((c) => caches.delete(c))).catch(() => undefined);

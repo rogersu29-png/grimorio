@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Download, LogOut } from "lucide-react";
+import { forgetOutbox } from "../lib/outbox";
 import { forget } from "../lib/saved";
+import { forgetScans, useScans } from "../lib/scan/list";
 import { auth } from "../lib/session";
 import { useStore } from "../lib/store";
-import { num, pricesLate, shortDate } from "../lib/cards";
+import { num, plural, pricesLate, shortDate } from "../lib/cards";
 import { forgetTalks } from "../lib/archivist/talk";
 import { PALETTES } from "../lib/uiPrefs";
 import { Button } from "../components/ui/button";
 import { SelectField, SwitchField } from "../components/ui/fields";
 import { VersionField, ViewField } from "../components/FilterBar";
 import { BackupSection } from "../components/BackupSection";
+import { SyncSection } from "../components/SyncSection";
 
 interface InstallEvent extends Event { prompt: () => Promise<void> }
 let installEvent: InstallEvent | null = null;
@@ -19,8 +22,9 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   <section className="flex flex-col gap-4 border-t pt-6"><h2 className="section">{title}</h2>{children}</section>
 );
 
-export function SettingsView({ email }: { email: string }) {
-  const { prefs, setPrefs, sets, sync } = useStore();
+export function SettingsView({ email, userId }: { email: string; userId: string }) {
+  const { prefs, setPrefs, sets, sync, pending } = useStore(), { scans } = useScans();
+  const [leaving, setLeaving] = useState(false), lose = [pending.length && plural(pending.length, "cambio sin guardar", "cambios sin guardar"), scans.length && plural(scans.length, "carta escaneada sin añadir", "cartas escaneadas sin añadir")].filter(Boolean).join(" y ");
   const [canInstall, setCanInstall] = useState(installEvent !== null);
   useEffect(() => {
     const f = () => setCanInstall(true);
@@ -29,9 +33,14 @@ export function SettingsView({ email }: { email: string }) {
   }, []);
   const ready = sets.filter((s) => s.cards_synced_at).length;
   const logout = async () => {
-    await forget();
-    forgetTalks();
     await auth.signOut({ scope: "local" });
+    forgetTalks();
+    forgetOutbox(userId);
+    forgetScans(userId);
+    await forget();
+    // Se empieza de cero: búsquedas, filtros y pruebas a medias también eran de esta cuenta.
+    window.location.hash = "";
+    window.location.reload();
   };
   return (
     <div className="flex max-w-xl flex-col gap-6">
@@ -67,9 +76,11 @@ export function SettingsView({ email }: { email: string }) {
           {sync?.last_error && <> Último aviso: {sync.last_error}</>}
         </p>
       </Section>
+      <Section title="Sincronización"><SyncSection /></Section>
       <Section title="Copia de seguridad"><BackupSection /></Section>
       <Section title="Cuenta">
-        <div className="flex flex-wrap items-center justify-between gap-4"><span className="min-w-0 truncate text-sm">{email}</span><Button variant="outline" onClick={() => void logout()}><LogOut size={18} strokeWidth={1.75} />Cerrar sesión</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-4"><span className="min-w-0 truncate text-sm">{email}</span><Button variant="outline" onClick={() => (lose ? setLeaving(true) : void logout())}><LogOut size={18} strokeWidth={1.75} />Cerrar sesión</Button></div>
+        {leaving && <div className="leaving flex flex-col gap-3 rounded-lg border border-destructive/50 p-4 text-sm"><p>Tienes {lose}. Si cierras sesión ahora, se pierden.</p><div className="flex flex-wrap gap-2"><Button variant="destructive" onClick={() => void logout()}>Sí, cerrar y perderlos</Button><Button variant="ghost" onClick={() => setLeaving(false)}>Cancelar</Button></div></div>}
       </Section>
       <p className="border-t pt-6 text-xs text-muted-foreground">Precios de Cardmarket. Datos e imágenes de Scryfall; histórico anterior al 28 dic 2026, de MTGJSON. El escáner usa modelos de dhvazquez (MIT), un índice con datos de maxhille (CC-BY 4.0) y el lector PaddleOCR (Apache 2.0). Ilustraciones, textos y símbolos de las cartas © Wizards of the Coast; el autor de cada ilustración figura en su carta. Grimorio es contenido de aficionado no oficial: Wizards ni lo aprueba ni lo respalda.</p>
     </div>

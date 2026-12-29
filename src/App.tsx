@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Toaster } from "sonner";
 import { auth, storedUser, type User } from "./lib/session";
 import { StoreProvider, useStore } from "./lib/store";
@@ -16,7 +16,7 @@ import { ScansProvider } from "./lib/scan/list";
 import { SimulationView } from "./views/SimulationView";
 import { DeckView } from "./views/DeckView";
 import { SettingsView } from "./views/SettingsView";
-import { dateTime, shortDate } from "./lib/cards";
+import { dateTime, num, plural, shortDate } from "./lib/cards";
 import { later } from "./lib/later";
 
 const ValueView = later(() => import("./views/ValueView").then((m) => ({ default: m.ValueView })));
@@ -68,13 +68,16 @@ function useOpened(ready: boolean) {
 export function App() {
   // Se entra con la sesión de este dispositivo sin esperar a renovarla: sin conexión también se abre.
   const [user, setUser] = useState<User | null>(storedUser);
-  const [recovering, setRecovering] = useState(false);
+  const [recovering, setRecovering] = useState(false), last = useRef(user?.id);
 
   useEffect(() => {
     const { data } = auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
       // Si no se ha podido renovar por falta de red, la sesión sigue guardada. Solo se sale cuando deja de estarlo.
       const now = storedUser();
+      // Entra otra cuenta sin haber cerrado la app: se empieza de cero, sin búsquedas ni filtros de la anterior.
+      if (now && last.current && now.id !== last.current) return window.location.reload();
+      last.current = now?.id ?? last.current;
       setUser((old) => (old?.id === now?.id && old?.email === now?.email ? old : now));
     });
     return () => data.subscription.unsubscribe();
@@ -91,7 +94,7 @@ export function App() {
 }
 
 function Main({ email, userId }: { email: string; userId: string }) {
-  const { loading, error, freshness, sets, sync, reload, prefs } = useStore(), { news } = useFollows();
+  const { loading, error, freshness, sets, sync, reload, prefs, pending, refused, stuck } = useStore(), { news } = useFollows();
   const [{ route, param }, setLoc] = useState(() => parse(hash));
   const [online, setOnline] = useState(navigator.onLine);
   // Si el servidor tarda, se quita la portada y se dice qué se está viendo.
@@ -124,12 +127,14 @@ function Main({ email, userId }: { email: string; userId: string }) {
   }, []);
 
   const at = freshness.at && new Date(freshness.at), seen = !at ? "" : `Ves lo guardado ${at.toDateString() === new Date().toDateString() ? `hoy a las ${at.toLocaleTimeString("es-ES", { hour: "numeric", minute: "2-digit" })}` : `el ${dateTime(at.toISOString())}`}.`;
-  const status = !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
+  const queued = pending.length ? `${plural(pending.length, "cambio sin guardar: se guardará solo", "cambios sin guardar: se guardarán solos")}.` : "";
+  const status = pending.length && (stuck || !online) ? plural(pending.length, "cambio sin guardar", "cambios sin guardar") : !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
   return (
     <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
-      {(!online || error || slow) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} No se pueden guardar cambios.` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""}` : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
+      {(!online || error || slow || stuck) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} ${queued || "Puedes sumar y quitar cartas: se guardarán al volver."}` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""} ${queued}` : stuck ? `El servidor tarda en contestar. ${queued}` : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
         {online && <Button variant="outline" onClick={() => void reload()}>Reintentar</Button>}</Notice></div>}
+      {refused.length > 0 && route !== "settings" && <div className="refused-notice mb-4"><Notice>{refused.length === 1 ? "Un cambio no se ha podido guardar." : `${num(refused.length)} cambios no se han podido guardar.`}<Button asChild variant="outline"><a href="#/ajustes">Ver cuál{refused.length > 1 && "es"}</a></Button></Notice></div>}
       {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (
         <Suspense fallback={<RowsSkeleton />}>
           {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas", "mazos"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
@@ -141,7 +146,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "scan" && <ScanView part={param} />}
-          {route === "settings" && <SettingsView email={email} />}
+          {route === "settings" && <SettingsView email={email} userId={userId} />}
         </Suspense>
       )}
       <Toaster theme={prefs.theme === "claro" ? "light" : "dark"} position="bottom-center" mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}

@@ -3,6 +3,7 @@ import { Bookmark, ChevronDown, Search, SearchX } from "lucide-react";
 import { SEARCH_LIMIT, errorText, searchCards, type Card, type Finish, type Follow, type MarketCard, type Quote } from "../lib/api";
 import { copiesOf, displayName, eur, finishLabel, matchesPicks, missingSince, normalize, num, plural, priceFor, variation } from "../lib/cards";
 import { cn } from "../lib/cn";
+import { findHere, isShort } from "../lib/find";
 import { reached, useFollows } from "../lib/follows";
 import { quoteFor } from "../lib/market";
 import { useStore } from "../lib/store";
@@ -70,22 +71,33 @@ export function MarketView({ following }: { following: boolean }) {
 /** Todas las versiones de una carta, cada una con su precio. Normal y foil nunca se mezclan. */
 function Finder({ onOpen }: { onOpen: Open }) {
   const { byCard, setMap, prefs, setPrefs } = useStore();
-  const [f, setF] = useState(kept), [cards, setCards] = useState<MarketCard[] | null>(null), [busy, setBusy] = useState(f.q.trim().length >= 2), [error, setError] = useState<string | null>(null), [limit, setLimit] = useState(PAGE);
+  const [f, setF] = useState(kept), [found, setFound] = useState<{ q: string; cards: MarketCard[] } | null>(null), [busy, setBusy] = useState(f.q.trim().length > 0), [error, setError] = useState<string | null>(null), [limit, setLimit] = useState(PAGE);
+  const { items } = useStore(), text = f.q.trim();
+  // Lo tuyo sale al momento, también sin conexión. Mientras llega lo demás, se quedan los resultados de antes que siguen valiendo.
+  const own = useMemo(() => [...new Map(items.map((i) => [i.card_id, i.card])).values()], [items]);
+  const fresh = found?.q === text, few = text !== "" && isShort(text);
+  const cards = useMemo<(Card & { quote?: Quote | null })[] | null>(() => {
+    if (!text) return null;
+    const got = found?.cards ?? [];
+    if (fresh && !few) return got;
+    const list = fresh ? got : findHere(got, text), has = new Set(list.map((c) => c.id)), all = [...list, ...findHere(own, text).filter((c) => !has.has(c.id))];
+    return fresh || all.length ? all : null;
+  }, [text, found, fresh, few, own]);
   const upd = (p: Partial<Filters>) => { setLimit(PAGE); setF((old) => (kept = { ...old, ...p })); };
 
   useEffect(() => {
-    const text = f.q.trim();
-    if (text.length < 2) { setCards(null); setBusy(false); setError(null); return; }
+    if (!text) { setFound(null); setBusy(false); setError(null); return; }
     let live = true;
+    const stop = new AbortController();
     setBusy(true);
     const t = setTimeout(() => {
-      searchCards(text)
-        .then((c) => { if (live) { setCards(c); setError(null); } })
+      searchCards(text, stop.signal)
+        .then((c) => { if (live) { setFound({ q: text, cards: c }); setError(null); } })
         .catch((e) => live && setError(errorText(e)))
         .finally(() => live && setBusy(false));
     }, 300);
-    return () => { live = false; clearTimeout(t); };
-  }, [f.q]);
+    return () => { live = false; stop.abort(); clearTimeout(t); };
+  }, [text]);
 
   const all = cards ?? [], finishes = FINISHES.filter((x) => all.some((c) => c.finishes.includes(x)));
   const finish = finishes.includes(f.finish) ? f.finish : finishes[0] ?? "nonfoil";
@@ -105,12 +117,14 @@ function Finder({ onOpen }: { onOpen: Open }) {
   }, [cards, f, finish, set, byCard, setMap, prefs.language]);
 
   const total = exact.length + rest.length, active = Number(!!set) + Number(f.owned) + Number(f.colors.length > 0) + Number(f.rarities.length > 0), grid = prefs.marketView === "grid";
-  const list = (l: MarketCard[], from: number) => {
+  // De las cartas que salen de tu colección no se han pedido las ofertas.
+  const offers = busy && navigator.onLine ? "Buscando ofertas" : busy || error ? "Ofertas no disponibles" : "Toca para ver ofertas";
+  const list = (l: (Card & { quote?: Quote | null })[], from: number) => {
     const part = l.slice(0, Math.max(0, limit - from));
     if (!part.length) return null;
     return grid
       ? <CardList cards={part} view="grid" finish={finish} copies={(id) => copiesOf((byCard.get(id) ?? []).filter((i) => i.finish === finish))} onOpen={(c) => onOpen(c, finish)} showSet lit />
-      : <ul className="-mt-2">{part.map((c) => <MarketRow key={c.id} card={c} finish={finish} quote={c.quote} onOpen={onOpen} />)}</ul>;
+      : <ul className="-mt-2">{part.map((c) => <MarketRow key={c.id} card={c} finish={finish} quote={c.quote} note={c.quote === undefined ? offers : undefined} onOpen={onOpen} />)}</ul>;
   };
   return (
     <>
@@ -126,12 +140,12 @@ function Finder({ onOpen }: { onOpen: Open }) {
       {error && <Notice>{error}</Notice>}
       {busy && !cards && <RowsSkeleton />}
       {!busy && !cards && !error && <Empty icon={<Search size={32} strokeWidth={1.5} />} title="Busca cualquier carta" text="Escribe su nombre en español o en inglés. Verás todas sus versiones y lo que vale cada una." />}
-      {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title={f.q.trim().length < 3 ? "Sigue escribiendo" : "No hay ninguna carta con ese nombre"} text={f.q.trim().length < 3 ? "Con dos letras solo salen las cartas que se llaman justo así." : "Revisa cómo está escrito o prueba con menos letras."} />}
+      {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No hay ninguna carta con ese nombre" text="Revisa cómo está escrito o prueba con menos letras." />}
       {all.length > 0 && (
         <div className="results flex flex-col gap-4" aria-busy={busy}>
           {finishes.length > 1 && <Segmented label="Acabado" className="md:max-w-sm" value={finish} onValue={(v) => upd({ finish: v })} options={finishes.map((id) => ({ id, label: finishLabel(id) }))} />}
           <div className="flex min-h-11 items-center justify-between gap-4 text-sm text-muted-foreground">
-            <p role="status">{plural(total, "versión", "versiones")}{all.length >= SEARCH_LIMIT && ". Escribe más para afinar"}</p>
+            <p role="status">{few ? `Las más jugadas que empiezan por «${text}», una versión de cada una. Escribe más para verlas todas.` : <>{plural(total, "versión", "versiones")}{all.length >= SEARCH_LIMIT && ". Escribe más para afinar"}</>}</p>
             <span className="relative">
               <select aria-label="Ordenar por" value={f.order} onChange={(e) => upd({ order: e.target.value as Order })} className="h-11 cursor-pointer appearance-none rounded-md bg-transparent pr-6 text-right transition-colors hover:text-foreground [&_option]:bg-card [&_option]:text-foreground">
                 {ORDERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}

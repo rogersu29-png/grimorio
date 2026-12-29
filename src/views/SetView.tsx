@@ -45,8 +45,6 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
   const [open, setOpen] = useState<Card | null>(null);
   const known = useSetCount(set);
   const [marking, setMarking] = useState(false);
-  // Lo que acabas de marcar se ve al momento, sin esperar a que se guarde.
-  const [marked, setMarked] = useState<Map<string, number>>(new Map());
   const cover = coverUrl(set);
 
   useEffect(() => {
@@ -55,18 +53,16 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
     return () => { live = false; };
   }, [set.code]);
 
-  const copies = (id: string) => marked.get(id) ?? copiesOf(byCard.get(id));
+  const copies = (id: string) => copiesOf(byCard.get(id));
   const mark = (card: Card) => {
     const n = copies(card.id), mine = byCard.get(card.id) ?? [], one = mine[0];
     // Quitar de un toque solo si es una copia suelta: con varias, o con coste, sitio o notas, se decide en la ficha.
     if (n > 1 || (n === 1 && one && (one.purchase_price !== null || one.location || one.notes))) { setOpen(card); return; }
-    const d = defaults(card, prefs.language), next = n ? 0 : 1;
-    setMarked((m) => new Map(m).set(card.id, next));
-    void (n && one ? change(card, -1, one.finish, one.language, one.condition) : change(card, n ? -1 : 1, d.finish, d.language))
-      .then(() => setMarked((m) => { if (m.get(card.id) !== next) return m; const c = new Map(m); c.delete(card.id); return c; }));
+    const d = defaults(card, prefs.language);
+    void (n && one ? change(card, -1, one.finish, one.language, one.condition) : change(card, 1, d.finish, d.language));
   };
   const scope = useMemo(() => (cards ?? []).filter((c) => !prefs.baseOnly || c.is_base), [cards, prefs.baseOnly]);
-  const counts = useMemo(() => tallySet(scope, copies), [scope, byCard, marked]);
+  const counts = useMemo(() => tallySet(scope, copies), [scope, byCard]);
 
   const shown = useMemo(() => {
     const text = normalize(q);
@@ -79,7 +75,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       return !text || normalize(`${c.name} ${c.name_es ?? ""}`).includes(text) || c.collector_number === text;
     });
     return list.sort(compareCards(sort, dir, prefs.language, (c) => c.eur_min));
-  }, [scope, byCard, marked, tab, q, colors, rarities, sort, dir, prefs.language]);
+  }, [scope, byCard, tab, q, colors, rarities, sort, dir, prefs.language]);
 
   const owned = cards ? counts.own : known.owned, total = cards ? scope.length : known.total;
   const missing = scope.length - counts.own;
