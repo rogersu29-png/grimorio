@@ -1,5 +1,6 @@
 import { eur, shortDate, type Variation } from "../lib/cards";
 import { cn } from "../lib/cn";
+import type { Move } from "../lib/value";
 
 const pct = new Intl.NumberFormat("es-ES", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
 export const money = (v: number) => `${v > 0.0049 ? "+" : v < -0.0049 ? "−" : ""}${eur(Math.abs(v))}`;
@@ -14,7 +15,20 @@ export function Percent({ value, className, title }: { value: number; className?
   );
 }
 
-/** Subida o bajada frente al precio anterior. */
-export function Change({ v, className }: { v: Variation | null; className?: string }) {
+/** Subida o bajada frente al precio anterior. Con «old», el precio es el último conocido y se dice en vez de dar un cambio. */
+export function Change({ v, old, long, className }: { v: Variation | null; old?: string | null; long?: boolean; className?: string }) {
+  if (old) return <span className={cn("old-price text-xs whitespace-nowrap text-muted-foreground", className)} title={`Último precio conocido. Cardmarket no da otro desde el ${shortDate(old)}.`}>{long ? "Último conocido" : "Antiguo"}</span>;
   return v && <Percent value={Math.abs(v.now - v.prev) > 0.0049 ? v.now / v.prev - 1 : 0} className={cn("text-xs", className)} title={`${eur(v.prev)} el ${shortDate(v.since)}`} />;
+}
+
+/** El cambio en varios plazos a la vez. Sin dato de un plazo, se dice. */
+export function Moves({ cells, amounts }: { cells: { name: string; move: Move | null }[]; amounts?: boolean }) {
+  return (
+    <ul className="moves grid auto-cols-fr grid-flow-col gap-2 text-center">{cells.map(({ name, move }) => (
+      <li key={name} className="flex min-w-0 flex-col gap-1 rounded-lg bg-(--glass) px-1 py-3">
+        <span className="text-xs text-muted-foreground">{name}</span>
+        {move ? <Percent value={move.pct} className="text-sm" /> : <span className="text-xs leading-5 text-muted-foreground">Sin datos</span>}
+        {amounts && <span className="text-xs text-muted-foreground">{move ? money(move.diff) : "—"}</span>}
+      </li>))}</ul>
+  );
 }

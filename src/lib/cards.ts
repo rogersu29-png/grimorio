@@ -11,6 +11,8 @@ export const percent = (n: number, total: number) => (total ? `${n >= total ? 10
 export const shortDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "sin fecha";
 
+export const dateTime = (iso: string) => new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+
 /** Con más de dos días sin lectura, los precios se señalan como atrasados. */
 export const pricesLate = (day: string | null | undefined) => !!day && Date.now() - Date.parse(day) > 3 * 864e5;
 
@@ -24,6 +26,8 @@ export function priceFor(card: Card, finish: Finish): number | null {
   if (finish === "etched") return card.eur_etched ?? card.eur_foil;
   return card.eur;
 }
+/** Desde cuándo Cardmarket no da precio de este acabado. Si hay fecha, el que se enseña es el último conocido. */
+export const missingSince = (card: Card, finish: Finish) => (priceFor(card, finish) === null ? null : finish === "nonfoil" ? card.eur_missing : card.foil_missing);
 export const itemValue = (i: Item) => (priceFor(i.card, i.finish) ?? 0) * i.quantity;
 
 export interface Variation { now: number; prev: number; since: string }

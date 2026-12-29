@@ -71,6 +71,8 @@ export interface Item {
 export interface SyncState {
   /** Día de la última lectura de precios. */
   prices_day: string | null;
+  /** Cuándo publicó Cardmarket esos precios. */
+  prices_at: string | null;
   /** Tamaño de la base de datos, en MB. El plan gratuito admite 500. */
   db_mb: number | null;
   last_run_at: string | null;
@@ -166,9 +168,12 @@ export async function searchCards(q: string): Promise<Card[]> {
 }
 
 export async function fetchSync(): Promise<SyncState> {
-  const { data, error } = await supabase.from("sync_state").select("prices_day,db_mb,last_run_at,last_error").single();
+  const [{ data, error }, read] = await Promise.all([
+    supabase.from("sync_state").select("prices_day,db_mb,last_run_at,last_error").single(),
+    supabase.from("price_readings").select("file_at").order("day", { ascending: false }).limit(1)
+  ]);
   if (error) throw error;
-  return data as SyncState;
+  return { ...data, prices_at: read.data?.[0]?.file_at ?? null } as SyncState;
 }
 
 export const fetchValuation = () => all<DayValue>((a, b) => supabase.rpc("my_valuation", {}, { get: true }).range(a, b));

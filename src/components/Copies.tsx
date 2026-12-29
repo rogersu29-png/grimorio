@@ -3,7 +3,7 @@ import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeItem, deleteItem, editCopies, errorText, type Card, type Finish, type Item, type ItemPatch } from "../lib/api";
 import { useStore } from "../lib/store";
-import { conditionLabel, displayName, eur, finishLabel, langLabel, num, priceFor, variation } from "../lib/cards";
+import { conditionLabel, displayName, eur, finishLabel, langLabel, num, priceFor, variation, missingSince } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES } from "../lib/mtg";
 import { Change } from "./Change";
 import { CardImage } from "./CardList";
@@ -113,7 +113,7 @@ export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen
           <span className="block"><span className="text-muted-foreground">Copia {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code}`}</span></span>
           <span className="block">{about(item)}, <span className="text-muted-foreground">{extra(item).replace(/^./, (c) => c.toLowerCase())}</span></span>
         </span>
-        <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(priceFor(item.card, item.finish))}<Change v={variation(item.card, item.finish, refs.get(item.card_id))} /></span>
+        <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(priceFor(item.card, item.finish))}<Change v={variation(item.card, item.finish, refs.get(item.card_id))} old={missingSince(item.card, item.finish)} /></span>
         <span className="flex shrink-0">
           <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Editar la copia ${n} de ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}><Pencil size={18} strokeWidth={1.75} /></Button>
           <Button variant="ghost" size="icon" className="w-9 sm:w-11" aria-label={`Quitar la copia ${n} de ${name}`} disabled={busy} onClick={() => void run(() => changeItem(item.id, -1))}><Trash2 size={18} strokeWidth={1.75} /></Button>

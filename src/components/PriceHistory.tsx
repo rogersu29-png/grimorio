@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { Card, Finish, PricePoint } from "../lib/api";
-import { eur, finishLabel, pricesLate, shortDate } from "../lib/cards";
+import { dateTime, eur, finishLabel, missingSince, pricesLate, shortDate } from "../lib/cards";
 import { PERIODS, changeSince, inPeriod, type Period, type Point } from "../lib/value";
 import { useStore } from "../lib/store";
-import { Percent } from "./Change";
+import { Moves, Percent } from "./Change";
 import { HistoryChart } from "./HistoryChart";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/display";
@@ -25,14 +25,11 @@ export function PriceHistory({ card, finish, history, market }: { card: Card; fi
 
   const shown = inPeriod(points, period).points, last = points[points.length - 1];
   const high = points.reduce((a, p) => (p.value > a.value ? p : a)), low = points.reduce((a, p) => (p.value < a.value ? p : a));
-  const missing = finish === "nonfoil" ? card.eur_missing : card.foil_missing;
+  const missing = missingSince(card, finish);
   const old = history.filter((h) => h.source === MTGJSON).pop();
   return (
     <div className="price-history flex flex-col gap-6">
-      <ul className="grid grid-cols-4 gap-2 text-center">{SPANS.map(([name, days]) => {
-        const m = changeSince(points, days);
-        return <li key={name} className="flex min-w-0 flex-col gap-1 rounded-lg bg-(--glass) px-1 py-3"><span className="text-xs text-muted-foreground">{name}</span>{m ? <Percent value={m.pct} className="text-sm" /> : <span className="text-xs leading-5 text-muted-foreground">Sin datos</span>}</li>;
-      })}</ul>
+      <Moves cells={SPANS.map(([name, days]) => ({ name, move: changeSince(points, days) }))} />
       <Segmented label="Periodo" value={period} onValue={setPeriod} options={PERIODS} />
       <HistoryChart points={shown} height={192} title={`Precio en ${finishLabel(finish).toLowerCase()}`} />
       {missing && <p className="text-sm text-muted-foreground">Cardmarket no da precio desde el {shortDate(missing)}. Este es el último que dio.</p>}
@@ -41,7 +38,7 @@ export function PriceHistory({ card, finish, history, market }: { card: Card; fi
         <dt>Mínimo</dt><dd>{eur(low.value)}, {shortDate(low.day)}</dd>
         <dt>Fuente</dt><dd>Cardmarket, tendencia</dd>
         <dt>Moneda</dt><dd>Euro</dd>
-        <dt>Última lectura</dt><dd className={pricesLate(sync?.prices_day) ? "text-destructive" : undefined}>{shortDate(last.day)}{pricesLate(sync?.prices_day) && " (atrasada)"}</dd>
+        <dt>Última lectura</dt><dd className={pricesLate(sync?.prices_day) ? "text-destructive" : undefined}>{sync?.prices_at && last.day === sync.prices_day ? dateTime(sync.prices_at) : shortDate(last.day)}{pricesLate(sync?.prices_day) && " (atrasada)"}</dd>
       </dl>
       <div className="flex gap-2"><Button variant="outline" className="flex-1" aria-expanded={list} onClick={() => setList(!list)}>{list ? "Ocultar registros" : "Ver cada registro"}</Button>{link}</div>
       {list && (

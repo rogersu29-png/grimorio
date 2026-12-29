@@ -3,7 +3,7 @@ import { Check, Minus, Plus } from "lucide-react";
 import type { Card } from "../lib/api";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { displayName, eur, imageUrl, num, rarityColor, totalVariation, variation, type Variation } from "../lib/cards";
+import { displayName, eur, imageUrl, num, rarityColor, totalVariation, variation, type Variation, missingSince } from "../lib/cards";
 import { Change } from "./Change";
 import { NumberedName } from "./Mana";
 import { Button } from "./ui/button";
@@ -43,9 +43,9 @@ const Mark = ({ on, className }: { on: boolean; className?: string }) => (
   <span className={cn("mark grid size-8 shrink-0 place-items-center rounded-full border-2 transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-white/80 bg-black/60", className)} aria-hidden="true">{on && <Check size={18} strokeWidth={2.5} />}</span>
 );
 
-interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void }
+interface ItemProps { card: Card; copies: number; price: number | null; change: Variation | null; old: string | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void }
 
-const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, lit, mark }: ItemProps) {
+const Tile = memo(function Tile({ card, copies, price, change, old, onOpen, showSet, lit, mark }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -59,7 +59,7 @@ const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, 
       <div className="flex min-h-11 items-center justify-between gap-1">
         <span className="min-w-0">
           <span className="block text-sm font-medium">{eur(price)}</span>
-          <Change v={change} className="block" />
+          <Change v={change} old={old} className="block" />
           {showSet && <span className="block truncate text-xs text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}</span>}
         </span>
         <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
@@ -68,7 +68,7 @@ const Tile = memo(function Tile({ card, copies, price, change, onOpen, showSet, 
   );
 });
 
-const Row = memo(function Row({ card, copies, price, change, onOpen, showSet, mark }: ItemProps) {
+const Row = memo(function Row({ card, copies, price, change, old, onOpen, showSet, mark }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -79,7 +79,7 @@ const Row = memo(function Row({ card, copies, price, change, onOpen, showSet, ma
           <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}><NumberedName card={card} /></span>
           <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />{showSet && `, ${setMap.get(card.set_code)?.name ?? card.set_code}`}</span>
         </span>
-        <span className="flex w-18 shrink-0 flex-col items-end text-sm">{eur(price)}<Change v={change} /></span>
+        <span className="flex w-18 shrink-0 flex-col items-end text-sm">{eur(price)}<Change v={change} old={old} /></span>
       </button>
       <Counter card={card} copies={copies} name={name} onOpen={onOpen} />
     </li>
@@ -96,8 +96,13 @@ export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark }:
   const grid = prefs.view === "grid";
   // Con «priceOf» el precio es el de todas mis copias; si no, el de una copia normal o, si no existe, foil.
   const changeOf = (c: Card) => priceOf ? totalVariation(byCard.get(c.id) ?? [], refs) : variation(c, c.eur !== null ? "nonfoil" : "foil", refs.get(c.id));
+  const oldOf = (c: Card) => {
+    if (!priceOf) return missingSince(c, c.eur !== null ? "nonfoil" : "foil");
+    const dates = (byCard.get(c.id) ?? []).map((i) => missingSince(i.card, i.finish));
+    return dates.length && dates.every(Boolean) ? dates[0] : null;
+  };
   const Item = grid ? Tile : Row;
-  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} change={changeOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} />);
+  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : c.eur ?? c.eur_min} change={changeOf(c)} old={oldOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} />);
   return (
     <>
       {grid ? <div className={CARD_GRID}>{list}</div> : <ul>{list}</ul>}

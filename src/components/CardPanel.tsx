@@ -5,7 +5,7 @@ import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, ty
 import { cardKey, useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
-import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, variation } from "../lib/cards";
+import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, num, priceFor, rarityColor, variation, missingSince } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
 import { Button } from "./ui/button";
 import { Rarity } from "./ui/display";
@@ -73,7 +73,7 @@ export function CardPanel({ card, onClose }: { card: Card; onClose: () => void }
           <RadioGroup.Root aria-label="Acabado" value={finish} onValueChange={(v) => setFinish(v as Finish)} className="variants flex gap-2">
             {card.finishes.map((f) => (
               <RadioGroup.Item key={f} value={f} className="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-lg border border-border bg-(--glass) px-4 py-3 text-left transition-colors hover:border-input active:bg-muted data-[state=checked]:border-primary">
-                <span className="text-xs text-muted-foreground">{finishLabel(f)}</span><span className="text-lg leading-6 font-semibold">{eur(priceFor(card, f))}</span><Change v={variation(card, f, ref)} />
+                <span className="text-xs text-muted-foreground">{finishLabel(f)}</span><span className="text-lg leading-6 font-semibold">{eur(priceFor(card, f))}</span><Change v={variation(card, f, ref)} old={missingSince(card, f)} long />
               </RadioGroup.Item>
             ))}
           </RadioGroup.Root>

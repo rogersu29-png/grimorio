@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { errorText, fetchPriceRefs, type Card, type Finish, type PriceRef } from "../lib/api";
 import { useStore } from "../lib/store";
-import { eur, finishLabel, itemValue, num, percent, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
-import { PERIODS, daysBetween, inPeriod, moveOf, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
+import { copiesOf, dateTime, eur, finishLabel, itemValue, missingSince, num, percent, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
+import { PERIODS, daysBetween, inPeriod, madridToday, moveOf, moveSince, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
 import { CardImage } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
-import { Change, Percent, money } from "../components/Change";
+import { Change, Moves, Percent, money } from "../components/Change";
 import { NumberedName } from "../components/Mana";
 import { HistoryChart } from "../components/HistoryChart";
 import { ValueRing } from "../components/ValueRing";
@@ -46,9 +46,13 @@ export function ValueView() {
   const move = moveOf(points), before = periodBefore(valuation, period), beforeMove = before && moveOf(before);
   const first = valuation[0]?.day, since = points[0]?.day;
   // El primer día aún no hay histórico propio, pero sí el precio que tenían ayer estas mismas cartas.
-  const daily = move ? null : totalVariation(items, yesterday);
+  const lastDay = totalVariation(items, yesterday), daily = move ? null : lastDay;
+  // El día es el de la última lectura: de madrugada, antes de la de hoy, un 0 % no diría nada. Si la víspera no se leyó, no hay dato.
+  const day = lastDay && sync?.prices_day && daysBetween(lastDay.since, sync.prices_day) === 1 ? { pct: lastDay.now / lastDay.prev - 1, diff: lastDay.now - lastDay.prev, flow: 0 } : null;
   const ringMove = move ?? (daily && { pct: daily.now / daily.prev - 1, diff: daily.now - daily.prev, flow: 0 });
   const note = move ? (full && period !== "all" ? (period === "365" ? "en un año" : `en ${p.long}`) : `desde el ${shortDate(since)}`) : daily ? `desde el ${shortDate(daily.since)}` : historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico";
+
+  const best = valuation.reduce<(typeof valuation)[0] | null>((a, x) => (!a || x.value > a.value ? x : a), null);
 
   const refDays = period === "all" ? Math.max(1, first ? daysBetween(first, valuation[valuation.length - 1].day) : 1) : p.days;
   const past = useRefs(refDays, sync?.prices_day);
@@ -76,6 +80,7 @@ export function ValueView() {
     return rest.length ? [...l.slice(0, 6), { id: "", name: `Otras ${num(rest.length)}`, value: rest.reduce((n, x) => n + x.value, 0) }] : l;
   }, [progress, setMap]);
   const unpriced = lines.filter((l) => l.price === null).reduce((n, l) => n + l.copies, 0);
+  const old = items.reduce((n, i) => n + (missingSince(i.card, i.finish) ? i.quantity : 0), 0);
   const bought = items.filter((i) => i.purchase_price !== null);
   const paid = bought.reduce((n, i) => n + i.purchase_price! * i.quantity, 0), now = bought.reduce((n, i) => n + itemValue(i), 0);
   const colors = useMemo(() => {
@@ -97,8 +102,9 @@ export function ValueView() {
         <Segmented label="Periodo" value={period} onValue={setPeriod} options={PERIODS} className="max-w-xl" />
       </header>
 
-      <section className="grid items-center gap-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
-        <div className="flex justify-center"><ValueRing big index={priceIndex(points)} total={total} move={ringMove} note={note} /></div>
+      <section className="grid items-center gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12">
+        <div className="flex justify-center lg:row-span-2"><ValueRing big index={priceIndex(points)} total={total} move={ringMove} note={note} /></div>
+        <Moves amounts cells={[{ name: "Día", move: day }, { name: "Semana", move: moveSince(valuation, 7) }, { name: "Mes", move: moveSince(valuation, 30) }]} />
         <div className="flex min-w-0 flex-col gap-2">
           {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} title="Valor de la colección" />
             : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu colección empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Evolución».</p>}
@@ -106,11 +112,13 @@ export function ValueView() {
         </div>
       </section>
 
-      <dl className="facts glass grid grid-cols-2 overflow-hidden rounded-xl lg:grid-cols-4 [&>div]:flex [&>div]:flex-col [&>div]:gap-1 [&>div]:p-4 [&_dd]:font-semibold [&_dt]:text-xs [&_dt]:text-muted-foreground">
+      <dl className="facts glass grid grid-cols-2 overflow-hidden rounded-xl lg:grid-cols-3 [&>div]:flex [&>div]:flex-col [&>div]:gap-1 [&>div]:p-4 [&_dd]:font-semibold [&_dt]:text-xs [&_dt]:text-muted-foreground">
+        <div><dt>Cartas</dt><dd>{num(copiesOf(items))}</dd><dd className="text-xs font-normal! text-muted-foreground">{num(new Set(items.map((i) => i.card_id)).size)} distintas</dd></div>
+        <div><dt>Máximo histórico</dt><dd>{best ? eur(best.value) : "Sin datos"}</dd>{best && <dd className="text-xs font-normal! text-muted-foreground">{best.day === madridToday() ? "Hoy" : shortDate(best.day)}</dd>}</div>
         <div><dt>Por precios</dt><dd className={!ringMove ? "text-muted-foreground" : ringMove.diff > 0.0049 ? "text-(--up)" : ringMove.diff < -0.0049 ? "text-(--down)" : undefined}>{ringMove ? money(ringMove.diff) : "Sin datos"}</dd></div>
         <div><dt>Por altas y bajas</dt><dd>{move ? money(move.flow) : "—"}</dd></div>
         <div><dt>{period === "all" ? "Primer día guardado" : `${p.long === "1 año" ? "Año" : p.long} ${p.long === "1 año" ? "anterior" : "anteriores"}`}</dt><dd>{period === "all" ? shortDate(first) : beforeMove ? <Percent value={beforeMove.pct} className="font-semibold" /> : <span className="text-muted-foreground">Sin datos</span>}</dd></div>
-        <div><dt>Precios de Cardmarket</dt><dd className={late ? "text-destructive" : undefined}>{shortDate(sync?.prices_day)}{late && " (atrasados)"}</dd></div>
+        <div><dt>Precios de Cardmarket</dt><dd className={late ? "text-destructive" : undefined}>{sync?.prices_at ? dateTime(sync.prices_at) : shortDate(sync?.prices_day)}{late && " (atrasados)"}</dd></div>
       </dl>
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
@@ -136,7 +144,7 @@ export function ValueView() {
       </div>
       <p className="max-w-prose text-sm text-muted-foreground">
         El porcentaje mide solo el cambio de precio: añadir o quitar cartas cambia el total, pero no cuenta como subida ni bajada. {paid > 0 && <>Las cartas con precio de compra te costaron {eur(paid)} y ahora valen {eur(now)}. </>}
-        {unpriced > 0 && <>{num(unpriced)} {unpriced === 1 ? "copia no tiene precio y no suma" : "copias no tienen precio y no suman"}. </>}Precios orientativos, iguales para todos los idiomas y estados.
+        {unpriced > 0 && <>{num(unpriced)} {unpriced === 1 ? "copia no tiene precio y no suma" : "copias no tienen precio y no suman"}. </>}{old > 0 && <>{num(old)} {old === 1 ? "copia cuenta" : "copias cuentan"} con el último precio conocido, porque Cardmarket no da otro. </>}Precios orientativos, iguales para todos los idiomas y estados.
       </p>
       {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
     </div>
