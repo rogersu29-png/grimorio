@@ -92,7 +92,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
     <div className="flex flex-col gap-4 sm:gap-6">
       <header className="flex flex-col gap-4 sm:gap-6">
         <a href={back} className="-ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted">
-          <ChevronLeft size={20} strokeWidth={1.75} />{back.includes("coleccion") ? "Colección" : "Expansiones"}
+          <ChevronLeft size={20} strokeWidth={1.75} />Colección
         </a>
         <div className="flex items-center gap-4">
           <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted md:h-32 md:w-48">
