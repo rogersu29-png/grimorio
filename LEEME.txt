@@ -1,0 +1,5 @@
+Datos del escáner de Grimorio. Los prepara .github/workflows/escaner.yml.
+
+Modelos de bordes e ilustración: dhvazquez (Hugging Face), licencia MIT.
+Lector de texto: PP-OCRv3 de PaddleOCR, por RapidOCR, licencia Apache 2.0.
+Parte del índice procede de maxhille/mtg-gallery-creator (Hugging Face), licencia CC-BY 4.0; el resto se ha calculado con las imágenes de Scryfall.
