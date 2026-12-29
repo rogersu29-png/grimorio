@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { errorText, fetchPriceRefs, type Card, type Finish, type PriceRef } from "../lib/api";
 import { useStore } from "../lib/store";
-import { copiesOf, dateTime, eur, finishLabel, itemValue, missingSince, num, percent, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
+import { copiesOf, dateTime, eur, finishLabel, itemValue, missingSince, num, percent, plural, priceFor, pricesLate, shortDate, totalVariation, variation, type Variation } from "../lib/cards";
 import { MIN_PRICE, byPrice, collectionMoves, linesOf, movers } from "../lib/ranking";
 import { PERIODS, daysBetween, inPeriod, madridToday, moveOf, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
 import { CardImage } from "../components/CardList";
@@ -90,13 +90,13 @@ export function ValueView() {
         <Moves amounts cells={collectionMoves(items, yesterday, valuation, sync)} />
         <div className="flex min-w-0 flex-col gap-2">
           {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} title="Valor de la colección" />
-            : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu colección empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Evolución».</p>}
+            : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu colección empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Precio».</p>}
           {before && <SwitchField label="Comparar con el periodo anterior" checked={compare} onChecked={setCompare} />}
         </div>
       </section>
 
       <dl className="facts glass grid grid-cols-2 overflow-hidden rounded-xl lg:grid-cols-3 [&>div]:flex [&>div]:flex-col [&>div]:gap-1 [&>div]:p-4 [&_dd]:font-semibold [&_dt]:text-xs [&_dt]:text-muted-foreground">
-        <div><dt>Cartas</dt><dd>{num(copiesOf(items))}</dd><dd className="text-xs font-normal! text-muted-foreground">{num(new Set(items.map((i) => i.card_id)).size)} distintas</dd></div>
+        <div><dt>Cartas</dt><dd>{num(copiesOf(items))}</dd><dd className="text-xs font-normal! text-muted-foreground">{plural(new Set(items.map((i) => i.card_id)).size, "distinta", "distintas")}</dd></div>
         <div><dt>Máximo histórico</dt><dd>{best ? eur(best.value) : "Sin datos"}</dd>{best && <dd className="text-xs font-normal! text-muted-foreground">{best.day === madridToday() ? "Hoy" : shortDate(best.day)}</dd>}</div>
         <div><dt>Por precios</dt><dd className={!ringMove ? "text-muted-foreground" : ringMove.diff > 0.0049 ? "text-(--up)" : ringMove.diff < -0.0049 ? "text-(--down)" : undefined}>{ringMove ? money(ringMove.diff) : "Sin datos"}</dd></div>
         <div><dt>Por altas y bajas</dt><dd>{move ? money(move.flow) : "—"}</dd></div>

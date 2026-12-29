@@ -143,7 +143,7 @@ function Finder({ onOpen }: { onOpen: Open }) {
       {cards?.length === 0 && !busy && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No hay ninguna carta con ese nombre" text="Revisa cómo está escrito o prueba con menos letras." />}
       {all.length > 0 && (
         <div className="results flex flex-col gap-4" aria-busy={busy}>
-          {finishes.length > 1 && <Segmented label="Acabado" className="md:max-w-sm" value={finish} onValue={(v) => upd({ finish: v })} options={finishes.map((id) => ({ id, label: finishLabel(id) }))} />}
+          {finishes.length > 1 && <Segmented label="Acabado" className="md:max-w-sm" value={finish} onValue={(v) => upd({ finish: v })} options={finishes.map((id) => ({ id, label: id === "etched" ? "Etched" : finishLabel(id) }))} />}
           <div className="flex min-h-11 items-center justify-between gap-4 text-sm text-muted-foreground">
             <p role="status">{few ? `Las más jugadas que empiezan por «${text}», una versión de cada una. Escribe más para verlas todas.` : <>{plural(total, "versión", "versiones")}{all.length >= SEARCH_LIMIT && ". Escribe más para afinar"}</>}</p>
             <span className="relative">
