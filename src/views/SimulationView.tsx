@@ -15,7 +15,7 @@ export function SimulationView() {
   return (
     <div className="simulation flex flex-col gap-6">
       <div className="flex items-center justify-between"><h1>Simulación</h1><TopActions /></div>
-      <a href="#/partida" className="play-app flex min-h-20 items-center gap-4 rounded-lg border bg-(--glass) p-4 transition-colors hover:border-input active:bg-muted">
+      <a href="#/partida" className="play-app flex min-h-20 items-center gap-4 rounded-xl border bg-(--glass) px-4 py-3 transition-colors hover:border-input active:bg-muted">
         <span className="grid size-12 shrink-0 place-items-center rounded-md bg-muted text-primary"><Swords size={20} strokeWidth={1.75} aria-hidden="true" /></span>
         <span className="min-w-0 flex-1"><strong className="block font-medium">Jugar contra Grimorio</strong><span className="block text-sm text-muted-foreground">Una partida entera contra la app, con tus mazos o con los suyos. En pruebas: solo nivel Principiante.</span></span>
         <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" /></a>
