@@ -31,13 +31,13 @@ jobs:
       - run: pip install -q numpy opencv-python-headless playwright==1.63.0 pillow && playwright install chromium
       # Solo aquí: deja a la vista lo que ha leído la pantalla «Caja».
       - run: python parche.py app && cd app && npm ci --no-audit --no-fund && npm run build
-      - run: python prueba.py > registro_completo.txt 2>&1 || true
-      - run: python analiza.py >> registro_completo.txt 2>&1 || true
+      # «que.txt» dice qué se mide esta vez.
+      - run: pip install -q onnxruntime && bash que.txt > registro_completo.txt 2>&1 || true
       - name: Añadir el resultado a la rama temporal, sin borrar lo que hay
         if: always()
         run: |
           git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
-          mkdir -p fuera/caja salida && tail -c 60000 registro_completo.txt > fuera/caja/registro.txt && (cp salida/caja.json.gz fuera/caja/ || true) && cd fuera
+          mkdir -p fuera/caja salida && tail -c 60000 registro_completo.txt > fuera/caja/registro-$(cat nombre.txt).txt && (cp salida/*.json.gz fuera/caja/ || true) && cd fuera
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add caja && git commit -qm "Medición de Caja (temporal)" && git push -q origin datos-temporales
