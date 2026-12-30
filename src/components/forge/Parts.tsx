@@ -39,8 +39,8 @@ export function Start({ shape: s, before: b }: { shape: Shape; before?: Shape })
   return (
     <section className="start flex flex-col gap-4"><h2>Cómo arranca</h2>
       {!b && <Curve values={s.curve} labels={["0-1", "2", "3", "4", "5", "6+"]} />}
-      <table className="w-full text-sm">{b && <thead><tr className="text-muted-foreground"><th scope="col" className="sr-only">Dato</th><th scope="col" className="pb-2 text-right font-normal" colSpan={2}>Antes</th><th scope="col" className="pb-2 text-right font-normal">Después</th></tr></thead>}
-        <tbody>{rows.map(([name, f]) => <tr key={name} className="border-t first:border-0"><th scope="row" className="py-2 text-left font-normal">{name}</th>{b && <td className="py-2 text-right text-muted-foreground">{f(b)}</td>}<td className="w-20 py-2 text-right font-semibold">{f(s)}</td></tr>)}</tbody></table>
+      <table className="w-full text-sm">{b && <thead><tr className="text-muted-foreground"><th scope="col"><span className="sr-only">Dato</span></th><th scope="col" className="w-20 pb-2 text-right font-normal">Antes</th><th scope="col" className="pb-2 text-right font-normal">Después</th></tr></thead>}
+        <tbody>{rows.map(([name, f]) => <tr key={name} className="border-t first:border-0"><th scope="row" className="py-2 text-left font-normal">{name}</th>{b && <td className="w-20 py-2 text-right text-muted-foreground">{f(b)}</td>}<td className="w-20 py-2 text-right font-semibold">{f(s)}</td></tr>)}</tbody></table>
       <p className="text-xs text-muted-foreground">Medido en {num(s.start.manos)} partidas en solitario. No dice cuánto ganarás contra otros.</p>
     </section>
   );
@@ -50,9 +50,9 @@ export function Start({ shape: s, before: b }: { shape: Shape; before?: Shape })
 export function PieceRow({ piece, note, side, copies = 1, card, onOpen, faded }: { piece: Piece; note?: string; side: React.ReactNode; copies?: number; card?: Card; onOpen: () => void; faded?: boolean }) {
   const name = useName()(piece), { prefs } = useStore();
   return (
-    <button type="button" className={cn("piece flex min-h-16 w-full items-center gap-3 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted", faded && "opacity-60")} onClick={onOpen}>
-      <span className="w-10 shrink-0">{card ? <CardImage card={card} lang={prefs.language} size="small" /> : <span className="block aspect-[63/88] w-full rounded-[4.75%/3.4%] bg-muted" />}</span>
-      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{copies > 1 && `${copies} × `}{name}</span>{note && <span className="line-clamp-2 text-xs text-muted-foreground">{note}</span>}</span>
+    <button type="button" className={cn("piece flex min-h-16 w-full items-center gap-3 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted")} onClick={onOpen}>
+      <span className={cn("w-10 shrink-0", faded && "opacity-50")}>{card ? <CardImage card={card} lang={prefs.language} size="small" /> : <span className="block aspect-[63/88] w-full rounded-[4.75%/3.4%] bg-muted" />}</span>
+      <span className="min-w-0 flex-1"><span className={cn("block truncate font-medium", faded && "text-muted-foreground")}>{copies > 1 && `${copies} × `}{name}</span>{note && <span className="line-clamp-2 text-xs text-muted-foreground">{note}</span>}</span>
       <span className="shrink-0 text-right text-sm">{side}</span>
     </button>
   );
@@ -64,7 +64,7 @@ export function PieceGroups({ list, cards, onOpen, mark }: { list: Placed[]; car
   const of = (use: string) => list.filter((x) => x.use === use).sort((a, b) => a.mv - b.mv || b.worth - a.worth);
   return <>{([["comandante", "Comandante"], ["eje", "El corazón del mazo"], ...USES, ["otra", "Otras que ayudan"], ["tierra", "Tierras"]] as [string, string][]).map(([use, title]) => { const l = of(use); return l.length > 0 && (
     <section key={use} className="group flex flex-col gap-1"><h2 className="flex items-baseline gap-2">{title}<span className="text-sm font-normal text-muted-foreground">{l.reduce((n, x) => n + x.copies, 0)}</span></h2>
-      <ul className="lg:grid lg:grid-cols-2 lg:gap-x-8">{l.map((p) => <li key={p.i} className="border-b"><PieceRow piece={p} copies={p.copies} card={cards.get(p.n)} note={use === "comandante" ? undefined : p.why.join(". ")} side={mark(p)} onOpen={() => onOpen(p)} /></li>)}</ul></section>); })}</>;
+      <ul className="lg:grid lg:grid-cols-2 lg:gap-x-8">{l.map((p) => <li key={p.i} className="border-b"><PieceRow piece={p} copies={p.copies} card={cards.get(p.n)} note={use === "comandante" ? undefined : p.why.filter((w) => w !== title).join(". ")} side={mark(p)} onOpen={() => onOpen(p)} /></li>)}</ul></section>); })}</>;
 }
 
 const RULES = "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026";

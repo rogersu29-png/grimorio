@@ -72,7 +72,7 @@ function Improve({ deck }: { deck: Deck }) {
     <div className="improve flex flex-col gap-6">
       <BackLink href={`#/mazos/${deck.id}`}>{deck.name}</BackLink>
       <header className="flex flex-col gap-2"><h1>Mejorar el mazo</h1><p className="max-w-prose text-sm text-muted-foreground">Miro si le falta o le sobra algo, si lleva las tierras que necesita y qué cartas rinden menos. No cambio nada hasta que tú lo digas.</p></header>
-      {!ready || !forge ? <Opening bytes={bytes} error={error} retry={retry} /> : <div className="lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:items-start lg:gap-12">
+      {!ready || !forge ? <Opening bytes={bytes} error={error} retry={retry} /> : <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-12">
         <form className="mb-8 flex flex-col gap-6 lg:mb-0" onSubmit={(e) => { e.preventDefault(); if (!busy) void compute(tweak); }}>
           <StyleField value={style} onValue={setStyle} />
           <SwitchField label="Solo con cartas que tengo" checked={onlyMine} onChecked={setOnlyMine} />

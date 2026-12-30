@@ -94,7 +94,7 @@ export function ForgeView({ part }: { part: string | null }) {
       {at && <BackLink href="#/crear" className="-mb-2 lg:hidden">Cambiar lo que pido</BackLink>}
       <header className={cn("flex flex-col gap-2", at && "max-lg:hidden")}><h1>Crear un mazo</h1><p className="max-w-prose text-sm text-muted-foreground">Commander, cien cartas. {ready && !ready.fresh && `No he podido leer los precios de hoy: uso los del ${shortDate(CARDS_DAY)}. `}Las cartas que han salido después del {shortDate(CARDS_DAY)} no se proponen.</p></header>
       {!ready || !forge ? <Opening bytes={bytes} error={error} retry={retry} /> : (
-        <div className="lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:items-start lg:gap-12">
+        <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-12">
           <div className={cn(at && "hidden lg:block")}><ForgeForm order={order} onOrder={(p) => setOrder((o) => ({ ...o, ...p }))} ready={ready} forge={forge} free={free} busy={busy} understood={understood} onUnderstood={setUnderstood} onSubmit={() => void submit()} /></div>
           <div className={cn("min-w-0", !at && "hidden lg:block")}>
             {failed && <Notice>{failed}<Button variant="outline" onClick={() => void submit()}>Reintentar</Button></Notice>}

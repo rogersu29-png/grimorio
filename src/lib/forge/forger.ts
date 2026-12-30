@@ -39,11 +39,14 @@ function make({ lead, wish, owned: l }: Api["make"]["with"]): Made {
   }
   const have = new Set(z.cartas.map((x) => x.carta)), ident = m.cartas[lead].ident, mine = (i: number) => p.coleccion.has(i);
   const fits = (i: number) => { const c = m.cartas[i]; return (c.ident & ~ident) === 0 && !wish.no.includes(i) && (mine(i) || (!wish.onlyMine && c.precio >= 0 && (wish.cardMax === null || c.precio <= wish.cardMax) && (wish.budget === null || c.precio <= wish.budget))); };
+  // Sin el comandante no se juega: es lo primero. Después, el orden del motor.
+  let sum = 0;
+  const shopping = [...z.compra].sort((a, b) => Number(b.carta === lead) - Number(a.carta === lead)).map((x) => ({ ...piece(x.carta), sum: (sum += Math.max(0, x.precio)), meanwhile: x.mientras === null || x.carta === lead ? null : piece(x.mientras) }));
   return {
     kind: "made", chiefs: [piece(lead)], themes: themes(z.ejes), goals: z.metas, cards: placed(z.cartas), warnings: z.avisos, missing: z.falta, total: z.total,
     more: themes(buscarEjes(m, lead, [], 9)).filter((t) => !z.ejes.some((e) => e.clave === t.key)).slice(0, 5),
     shape: { lands: z.tierras, uses: z.usos, curve: z.curva, average: z.medio, start: arranque(m, z, 1200) },
-    shopping: z.compra.map((x) => ({ ...piece(x.carta), sum: x.suma, meanwhile: x.mientras === null ? null : piece(x.mientras) })),
+    shopping,
     combos: found.map(combo), near: wish.noCombos ? [] : aUnaCarta(m, recipes, have, fits, (i) => (mine(i) ? 0 : Math.max(0, m.cartas[i].precio)), mine).map(combo)
   };
 }

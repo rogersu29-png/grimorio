@@ -107,7 +107,7 @@ def api(r):
             if l: out.append(dict(i=x['i'],exact=bool(e),card=MINI((e or l)[0])))
         return J(out)
     if p.endswith('/create_deck'):
-        b=q.post_data_json; d=dict(id=str(uuid.uuid4()),name=b['p_name'],description='',format=b['p_format'],built_at=None,created_at=datetime.datetime.now().isoformat()); decks.append(d)
+        b=q.post_data_json; d=dict(id=str(uuid.uuid4()),name=b['p_name'],description=b.get('p_about') or '',plan=b.get('p_plan') or 'want',format=b['p_format'],built_at=None,created_at=datetime.datetime.now().isoformat()); decks.append(d)
         for x in b['p_cards']: rows.append(dict(id=str(uuid.uuid4()),deck=d['id'],card=x['card'],board=x['board'],quantity=x['quantity'],pinned=x['pinned']))
         LOG.append(('create',b['p_cards'])); return J(d['id'])
     if p.endswith('/copy_deck'):
@@ -288,7 +288,7 @@ spells=[c['collector_number'] for c in hob[:8]]; ROJA=next(c['collector_number']
 # apply_once: traduce al simulacro de cada cambio y no aplica dos veces la misma clave, como la base de datos.
 import json as _j
 HECHO={}; DE=[]
-NOMBRES={'change_quantity':dict(card='p_card',delta='p_delta',finish='p_finish',language='p_language',condition='p_condition'),'change_item':dict(item='p_item',delta='p_delta'),'edit_copies':dict(item='p_item',patch='p_patch',count='p_count'),'set_deck_card':dict(deck='p_deck',card='p_card',board='p_board',delta='p_delta'),'create_deck':dict(name='p_name',format='p_format',cards='p_cards'),'copy_deck':dict(deck='p_deck')}
+NOMBRES={'change_quantity':dict(card='p_card',delta='p_delta',finish='p_finish',language='p_language',condition='p_condition'),'change_item':dict(item='p_item',delta='p_delta'),'edit_copies':dict(item='p_item',patch='p_patch',count='p_count'),'set_deck_card':dict(deck='p_deck',card='p_card',board='p_board',delta='p_delta'),'create_deck':dict(name='p_name',format='p_format',cards='p_cards',plan='p_plan',about='p_about'),'copy_deck':dict(deck='p_deck')}
 class Pide:
     def __init__(s,q,op,b): s.method='POST'; s.url=q.url.replace('/apply_once','/'+op); s.headers=q.headers; s.post_data_json=b; s.post_data=_j.dumps(b)
 class Ruta:

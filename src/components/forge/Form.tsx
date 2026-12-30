@@ -79,7 +79,7 @@ export function ForgeForm({ order: o, onOrder, ready, forge, free, busy, underst
   const shop = o.mode === "shop", precon = ready.precons.find((p) => p.name === o.precon) ?? ready.precons[0], none = o.mode === "mine" && !owned.length;
   return (
     <form className="forge-form flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!busy && !none) onSubmit(); }}>
-      <div className="flex flex-col gap-2"><Segmented className="modes" label="Qué mazo quieres" value={o.mode} onValue={(mode) => onOrder({ mode })} options={(Object.keys(MODES) as Mode[]).map((id) => ({ id, label: MODES[id].label }))} /><p className="text-sm text-muted-foreground">{MODES[o.mode].about}</p></div>
+      <div className="flex flex-col gap-2"><Segmented className="modes max-[359px]:[&_button]:text-xs" label="Qué mazo quieres" value={o.mode} onValue={(mode) => onOrder({ mode })} options={(Object.keys(MODES) as Mode[]).map((id) => ({ id, label: MODES[id].label }))} /><p className="text-sm text-muted-foreground">{MODES[o.mode].about}</p></div>
       {none && <Notice good><p>Entre tus cartas libres no hay ningún comandante. Prueba con «Uno que quiero».</p></Notice>}
       {shop ? <SelectField label="Mazo de tienda" value={precon?.name ?? ""} onValue={(v) => onOrder({ precon: v })} options={ready.precons.map((p) => ({ code: p.name, label: `${p.name} (${p.year}), ${p.lead}` }))} /> : <>
         <div className="flex flex-col gap-2">

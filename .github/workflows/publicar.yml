@@ -31,6 +31,7 @@ jobs:
       - run: node --experimental-strip-types pruebas/escaner.test.ts
       - run: node --experimental-strip-types pruebas/caja.test.ts
       - run: node --experimental-strip-types pruebas/partida.test.ts
+      - run: node --experimental-strip-types pruebas/creador.test.ts
   pantalla:
     name: Pantalla (${{ matrix.pruebas }})
     runs-on: ubuntu-latest
@@ -38,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pruebas: ["menu mercado buscar expansiones", "ficha propios", "simulador", "escaner caja", "conexion copias", "cola"]
+        pruebas: ["menu mercado buscar expansiones", "ficha propios", "simulador", "escaner caja", "conexion copias", "cola", "creador"]
     services:
       postgres:
         image: postgres:17
