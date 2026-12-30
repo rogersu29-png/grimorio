@@ -32,19 +32,21 @@ def lee(img, q, regs):
     return out
 PASOS = [round(-.045 + .009 * k, 4) for k in range(11)]
 def uno(z):
-    f, foto_, pares = z; W, H, niv = FOTOS[foto_]; random.seed(f); np.random.seed(f); img, gt = pagina([p for _, p in pares], W, H, niv); img = cv2.imdecode(cv2.imencode(".jpg", img, [1, 92])[1], 1); out = []
+    f, foto_, pares = z; W, H, niv = FOTOS[foto_]; random.seed(f + 1000 * N.get("semilla", 7)); np.random.seed(f + 1000 * N.get("semilla", 7)); img, gt = pagina([p for _, p in pares], W, H, niv); img = cv2.imdecode(cv2.imencode(".jpg", img, [1, 92])[1], 1); out = []
     for k, q in gt:
         w, h = med(q); c = q.mean(0); q0, s0 = mira(img, *c, w * 1.45, h * 1.45); w0, h0 = med(q0); r = dict(id=pares[k][0], foto=foto_, an=round(w)); e = lambda a: [[round(float(v), 4) for v in d] for d in (a - q) / w]
         if s0 < -1.5: out.append(r); continue
         q1, s1 = mira(img, *q0.mean(0), w0 * 1.12, h0 * 1.12); q2, s2 = mira(img, *q1.mean(0), med(q1)[0] * 1.25, med(q1)[1] * 1.25); q3 = (q0 + q1 + q2) / 3
         r["e"] = {n: e(a) for n, a in dict(q0=q0, q1=q1, q2=q2, q3=q3).items()}; r["s"] = [round(s, 2) for s in (s0, s1, s2)]
         r["t"] = {n: lee(img, a, LINEAS) for n, a in dict(gt=q, q0=q0, q1=q1, q2=q2, q3=q3).items()}
-        # Barrido: ventanas de una línea de alto, corridas hacia arriba y hacia abajo.
-        for n, a in dict(b0=q0, b1=q1).items(): r["t"][n] = lee(img, a, [[.01, .942 + d - .016, .43, .942 + d + .016] for d in PASOS + [.054, .063, .072]])
+        # Barrido: ventanas de una línea de alto, corridas hacia arriba y hacia abajo. Anchas y estrechas, justas y con aire.
+        for n, (u, m) in dict(b0=(.43, .016), e0=(.28, .016), m0=(.34, .016), a0=(.28, .019)).items(): r["t"][n] = lee(img, q0, [[.01, .942 + d - m, u, .942 + d + m] for d in PASOS])
+        # Lo que contrasta cada fila: ¿se puede saber dónde está el texto sin leer?
+        z = cv2.warpPerspective(img, cv2.getPerspectiveTransform(np.asarray(q0, np.float32), np.array([[-10, -870], [735, -870], [735, 170], [-10, 170]], np.float32)), (200, 190), flags=cv2.INTER_AREA); r["fila"] = np.abs(np.diff(cv2.cvtColor(z, cv2.COLOR_BGR2GRAY).astype(np.float32), axis=1)).mean(1).round(1).tolist()
         out.append(r)
     return out
 if __name__ == "__main__":
-    C, X, G, sets = catalogo(); T = []; n = 0; NOM = {}
+    C, X, G, sets = catalogo(); random.seed(N.get("semilla", 7)); T = []; n = 0; NOM = {}
     for g in ("moderna en", "especial en", "moderna es"):
         for foto_ in ("foto grande", "vídeo"):
             for _ in range(N["texto"]):
