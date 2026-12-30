@@ -46,29 +46,36 @@ def foto(card, nivel, vuelta=0):
 def enderezar(img, q, w=CW, h=CH):
     return cv2.warpPerspective(img, cv2.getPerspectiveTransform(np.asarray(q, np.float32), np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)), (w, h), flags=cv2.INTER_AREA if w < CW else cv2.INTER_CUBIC)
 
-# ---------- Línea inferior ----------
-def leer_linea(card):
-    """Lee la esquina inferior izquierda. Devuelve el texto en bruto de dos preparaciones."""
-    y0, y1, x0, x1 = int(.922 * CH), int(.992 * CH), int(.035 * CW), int(.47 * CW); out = []
-    g = cv2.cvtColor(card[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY); g = cv2.resize(g, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
-    if np.median(g) < 128: g = 255 - g
-    n = cv2.createCLAHE(3, (4, 4)).apply(g)
-    for v in (n, cv2.threshold(cv2.GaussianBlur(g, (0, 0), 2), 0, 255, cv2.THRESH_OTSU)[1]):
-        v = cv2.copyMakeBorder(v, 20, 20, 20, 20, cv2.BORDER_REPLICATE); r = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6", "-l", "eng"], input=cv2.imencode(".png", v)[1].tobytes(), capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
-        out.append(r.stdout.decode("utf8", "ignore"))
-    return out
 
-MAL = str.maketrans({"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "|": "1", "S": "5", "B": "8", "Z": "2", "G": "6"})
-def pistas(textos):
-    """Números y códigos de edición que se han leído, sin decidir nada."""
-    nums, codes = collections.Counter(), collections.Counter()
-    for t in textos:
-        for line in t.upper().split("\n"):
-            for w in re.findall(r"[A-Z0-9|]{1,6}(?:/[A-Z0-9|]{2,4})?", line):
-                a = w.split("/")[0]; d = a.translate(MAL)
-                if re.fullmatch(r"\d{2,4}", d) and sum(ch.isdigit() for ch in a) >= len(a) / 2: nums[str(int(d))] += 1
-                if 3 <= len(a) <= 5: codes[a] += 1
-    return nums, codes
-def igual_codigo(leido, code): return leido == code or leido.translate(MAL) == code.translate(MAL)
-def encaja(nums, codes, code, number):
-    n = re.sub(r"\D", "", number); return (n and str(int(n)) in nums) * 1 + any(igual_codigo(c, code.upper()) for c in codes) * 2
+
+# ---------- Página de nueve ----------
+NIVEL["mano"] = dict(persp=.06, giro=10, blur=.9, mov=0, brillo=.15, luz=.2, funda=.04, ruido=5)
+def lee_carta(ruta, base):
+    im = cv2.imread(ruta, cv2.IMREAD_UNCHANGED)
+    if im is None: return None
+    im = cv2.resize(im, (CW, CH), interpolation=cv2.INTER_AREA if im.shape[1] > CW else cv2.INTER_CUBIC).astype(np.float32)
+    if im.shape[2] == 4: a = im[..., 3:] / 255; im = im[..., :3] * a + base * (1 - a)  # esquinas redondas
+    return im
+def pagina(rutas, W, H, nivel, cols=3, rows=3, lleno=.92, gap=.05, desv=.02):
+    """Página de archivador en la mano. Devuelve la foto y las esquinas de cada carta."""
+    p = NIVEL[nivel]; g = int(CW * gap); PW = cols * CW + (cols + 1) * g; PH = rows * CH + (rows + 1) * g; base = np.array([random.randint(20, 120)] * 3, np.float32)
+    hoja = np.ones((PH, PW, 3), np.float32) * base + np.random.normal(0, 4, (PH, PW, 1)).astype(np.float32); qs = []
+    for k, f in enumerate(rutas):
+        im = lee_carta(f, base) if f else None
+        if im is None: continue
+        r, c = divmod(k, cols); x, y = g + c * (CW + g), g + r * (CH + g); M = cv2.getRotationMatrix2D((CW / 2, CH / 2), random.uniform(-1.5, 1.5), 1)
+        hoja[y:y + CH, x:x + CW] = cv2.warpAffine(im, M, (CW, CH), borderMode=cv2.BORDER_REPLICATE); qs.append((k, np.array([[x, y], [x + CW, y], [x + CW, y + CH], [x, y + CH]], np.float32)))
+    if p["funda"]: hoja = hoja * (1 - p["funda"]) + 235 * p["funda"]
+    if p["brillo"]:
+        yy, xx = np.mgrid[0:PH, 0:PW].astype(np.float32); m = 0
+        for _ in range(3): m = m + np.exp(-(((xx - random.random() * PW) / (CW * .35)) ** 2 + ((yy - random.random() * PH) / (CW * .35)) ** 2)) * .7
+        hoja = hoja + (255 - hoja) * np.clip(m * p["brillo"], 0, .9)[..., None]
+    e = min(W / PW, H / PH) * lleno; w, h = PW * e, PH * e; q = np.array([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], np.float32)
+    q += np.random.uniform(-p["persp"] / 3, p["persp"] / 3, (4, 2)) * w; a = math.radians(random.uniform(-p["giro"], p["giro"]) / 3)
+    q = (q @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]], np.float32) + [W / 2 + random.uniform(-desv, desv) * W, H / 2 + random.uniform(-desv, desv) * H]).astype(np.float32)
+    M = cv2.getPerspectiveTransform(np.array([[0, 0], [PW, 0], [PW, PH], [0, PH]], np.float32), q); img = fondo(W, H).astype(np.float32); m = cv2.warpPerspective(np.full((PH, PW), 255, np.uint8), M, (W, H), flags=cv2.INTER_AREA)[..., None] / 255.
+    s = max(1, int(round(1 / e))); hoja = cv2.blur(hoja, (s, s)) if s > 1 else hoja
+    img = img * (1 - m) + cv2.warpPerspective(np.clip(hoja, 0, 255), M, (W, H), flags=cv2.INTER_LINEAR) * m
+    # El desenfoque es de la óptica: el mismo en proporción a la foto, sea cual sea su tamaño.
+    img = cv2.GaussianBlur(img, (0, 0), max(.3, p["blur"] * W / 1000 * .7)) + np.random.normal(0, p["ruido"], img.shape)
+    return np.clip(img, 0, 255).astype(np.uint8), [(k, cv2.perspectiveTransform(x[None], M)[0]) for k, x in qs]
