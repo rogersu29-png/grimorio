@@ -1,0 +1,36 @@
+en papel 111154
+moderna es en Scryfall 34260
+antigua es en Scryfall 19236
+{'antigua en': 28050, 'moderna en': 49772, 'especial en': 12226, 'ficha': 3053, 'moderna es': 525, 'antigua es': 175}
+páginas antigua en 3
+páginas moderna en 6
+páginas especial en 9
+páginas ficha 12
+páginas moderna es 15
+páginas antigua es 18
+hilo 1 1 de 6
+hilo 0 1 de 6
+hilo 2 1 de 6
+hilo 1 6 de 6
+hilo 0 6 de 6
+hilo 2 6 de 6
+FIN 18
+antigua en   vídeo          n 9 | exacta 1 | elegir 7 | no vista 1 | 11 s
+moderna en   vídeo          n 9 | exacta 2 | elegir 6 | pregunta 1 | pregunta con la buena 1 | 12 s
+especial en  vídeo          n 9 | exacta 2 | elegir 7 | elegir sin la buena 1 | 9 s
+ficha        vídeo          n 9 | exacta 5 | elegir 4 | 10 s
+moderna es   vídeo          n 9 | exacta 4 | elegir 5 | 8 s
+antigua es   vídeo          n 9 | elegir 9 | 8 s
+antigua en   foto grande    n 9 | exacta 1 | elegir 8 | 9 s
+moderna en   foto grande    n 9 | exacta 3 | elegir 6 | 10 s
+especial en  foto grande    n 9 | exacta 5 | elegir 4 | 9 s
+ficha        foto grande    n 9 | exacta 6 | elegir 3 | 10 s
+moderna es   foto grande    n 9 | exacta 2 | elegir 7 | 8 s
+antigua es   foto grande    n 9 | elegir 8 | otra edición 1 | 9 s
+antigua en   foto mediocre  n 9 | exacta 1 | elegir 2 | pregunta 4 | pregunta con la buena 4 | none 1 | no vista 1 | 20 s
+moderna en   foto mediocre  n 9 | elegir 4 | pregunta 2 | pregunta con la buena 1 | none 1 | no vista 2 | 13 s
+especial en  foto mediocre  n 9 | exacta 3 | elegir 2 | pregunta 2 | pregunta con la buena 2 | none 2 | 16 s
+ficha        foto mediocre  n 9 | exacta 1 | elegir 3 | pregunta 3 | pregunta con la buena 2 | none 2 | 12 s
+moderna es   foto mediocre  n 9 | exacta 2 | elegir 3 | pregunta 3 | pregunta con la buena 3 | no vista 1 | 8 s
+antigua es   foto mediocre  n 9 | elegir 3 | pregunta 4 | pregunta con la buena 4 | no vista 2 | 10 s
+('edición', ('antigua es', 'foto grande'), ['psal', 'A42', 'Skullsnatcher'], ['psal', 'E19', 'Skullsnatcher'], {'code': None, 'language': None, 'foil': None, 'number': '019920'}, [0.775, 0.453, 0.393])
