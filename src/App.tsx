@@ -135,7 +135,7 @@ function Main({ email, userId }: { email: string; userId: string }) {
   const queued = pending.length ? `${plural(pending.length, "cambio sin guardar: se guardará solo", "cambios sin guardar: se guardarán solos")}.` : "";
   const status = pending.length && (stuck || !online) ? plural(pending.length, "cambio sin guardar", "cambios sin guardar") : !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
-  // La partida ocupa toda la pantalla. Todavía no está en el menú: se abre con su dirección.
+  // La partida ocupa toda la pantalla. Se abre desde Simulación.
   if (/^#\/?partida(\/|$)/.test(hash) && !loading) return <Suspense fallback={<RowsSkeleton />}><MatchView id={param} /></Suspense>;
   return (
     <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
