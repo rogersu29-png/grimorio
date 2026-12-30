@@ -50,6 +50,8 @@ export function BoxView({ manifest }: { manifest: Manifest }) {
     // Las que no se reconocieron antes se vuelven a intentar con esta foto.
     put(now.current.filter((x) => x.state !== "none" && x.state !== "ask"));
     window.scrollTo(0, 0);
+    // Tras un fallo puede llegar todavía alguna respuesta suelta: ya no cuenta.
+    let over = false;
     try {
       const n = await readBox(scanner.current!, photo, setMap, set, {
         found: (l) => { setFar(l.length > 2 && small(l, w, h)); setShot((s) => s && { ...s, marks: l.map((quad, at) => ({ quad, id: null, at })) }); },
@@ -61,13 +63,13 @@ export function BoxView({ manifest }: { manifest: Manifest }) {
           // Las esquinas pueden haberse afinado: la marca nueva sustituye a la que había en ese sitio.
           setShot((s) => s && { ...s, marks: [...s.marks.filter((m) => m.id || !overlap(m.quad, r.quad, 0.5)), { quad: r.quad, id, at: r.at }] });
         }
-      }, () => run.current !== mine);
+      }, () => over || run.current !== mine);
       if (run.current !== mine) return;
       // Los trozos que al final no eran una carta no se dejan marcados.
       setShot((s) => s && { ...s, marks: s.marks.filter((m) => m.id).sort((a, b) => a.at - b.at) });
       if (!n) setError("No se ve ninguna carta entera. Llena la rejilla con las cartas, con luz y sin reflejos.");
     } catch (e) { if (run.current === mine) setError(errorText(e)); }
-    finally { photo.close(); if (run.current === mine) setStep(null); }
+    finally { over = true; photo.close(); if (run.current === mine) setStep(null); }
   }
 
   // Lo que se vio sin conexión se consulta en cuanto vuelve.
