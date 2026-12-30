@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardCopy, Copy, ExternalLink, Minus, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, ClipboardCopy, Copy, ExternalLink, Minus, Plus, Trash2, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
 import { errorText, type Card, type Item } from "../lib/api";
 import { BOARD_LABELS, boardsOf, cardKey, DECK_FORMATS, deckText, fetchPrintings, isBasic, matchCards, ownText, searchDeckCards, useDecks, type Board, type Deck, type DeckRow, type ListCard } from "../lib/decks";
@@ -89,6 +89,10 @@ export function NewDeckPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="Nuevo mazo" onClose={onClose} footer={<Button className="flex-1" type="submit" form="nuevo-mazo" disabled={blocked}>{busy ? "Un momento…" : missing && missing.found > 0 ? "Crear sin ellas" : "Crear mazo"}</Button>}>
       <form id="nuevo-mazo" className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!blocked) void save(); }}>
+        <a href="#/crear" className="forge-link flex min-h-20 items-center gap-4 rounded-xl border bg-card px-4 py-3 transition-colors hover:border-input active:bg-muted">
+          <span className="grid size-12 shrink-0 place-items-center rounded-md bg-muted text-primary"><WandSparkles size={20} strokeWidth={1.75} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1"><strong className="block font-medium">Que me lo haga Grimorio</strong><span className="block text-sm text-muted-foreground">Un Commander de cien cartas, con las tuyas o con lo que quieras gastar.</span></span>
+          <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" /></a>
         <Field label="Nombre"><Input className="text-foreground" autoFocus maxLength={80} value={name} placeholder={list.name || undefined} onChange={(e) => setName(e.target.value)} /></Field>
         <SelectField label="Formato" value={kind} options={DECK_FORMATS} onValue={setFormat} />
         <div className="flex flex-col gap-2">

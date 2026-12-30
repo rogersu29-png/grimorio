@@ -192,7 +192,7 @@ interface DecksStore extends ReturnType<typeof allocate> {
   decks: Deck[] | null;
   error: string | null;
   reload: () => Promise<void>;
-  create: (name: string, format: string, cards?: ListCard[]) => Promise<string | null>;
+  create: (name: string, format: string, cards?: ListCard[], extra?: { /** Solo con cartas propias o para ir completándolo. */ plan?: "own" | "want"; about?: string }) => Promise<string | null>;
   update: (id: string, patch: Partial<Pick<Deck, "name" | "description" | "format" | "built_at">>) => Promise<boolean>;
   duplicate: (id: string) => Promise<string | null>;
   remove: (id: string) => Promise<boolean>;
@@ -314,9 +314,9 @@ export function DecksProvider({ children }: { children: React.ReactNode }) {
 
   const patchDeck = useCallback((id: string, f: (d: Deck) => Deck) => setDecks((old) => old && old.map((d) => (d.id === id ? f(d) : d))), []);
 
-  const create = useCallback(async (name: string, format: string, cards?: ListCard[]) => {
+  const create = useCallback<DecksStore["create"]>(async (name, format, cards, extra) => {
     try {
-      const id = await once("create_deck", { name: name.trim(), format, cards: cards ?? [] });
+      const id = await once("create_deck", { name: name.trim(), format, cards: cards ?? [], ...extra });
       await reload();
       return id;
     } catch (e) { toast.error(errorText(e)); if (isNetwork(e)) read.current = false; return null; }

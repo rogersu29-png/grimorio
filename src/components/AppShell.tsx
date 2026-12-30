@@ -3,10 +3,10 @@ import { cn } from "../lib/cn";
 import { Emblem, Wordmark } from "./Marca";
 import { NavGlyphIcon, type NavGlyph } from "./NavIcons";
 
-export type NavRoute = "collection" | "expansions" | "decks" | "simulation" | "portal" | "market" | "scan" | "play" | "archivist" | "settings";
+export type NavRoute = "collection" | "expansions" | "decks" | "simulation" | "portal" | "market" | "scan" | "play" | "forge" | "improve" | "archivist" | "settings";
 
 const NAV: { id: NavRoute; href: string; label: string; glyph: NavGlyph; holds: NavRoute[] }[] = [
-  { id: "collection", href: "#/coleccion", label: "Colección", glyph: "collection", holds: ["collection", "expansions", "decks"] },
+  { id: "collection", href: "#/coleccion", label: "Colección", glyph: "collection", holds: ["collection", "expansions", "decks", "forge", "improve"] },
   { id: "simulation", href: "#/simulacion", label: "Simulación", glyph: "play", holds: ["simulation", "play"] },
   { id: "portal", href: "#/portal", label: "Portal", glyph: "portal", holds: ["portal"] },
   { id: "market", href: "#/mercado", label: "Mercado", glyph: "market", holds: ["market"] },

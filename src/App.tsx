@@ -26,9 +26,11 @@ const ValueView = later(() => import("./views/ValueView").then((m) => ({ default
 const ScanView = later(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
 const PlayView = later(() => import("./views/PlayView").then((m) => ({ default: m.PlayView })));
 const MatchView = later(() => import("./views/MatchView").then((m) => ({ default: m.MatchView })));
+const ForgeView = later(() => import("./views/ForgeView").then((m) => ({ default: m.ForgeView })));
+const ImproveView = later(() => import("./views/ImproveView").then((m) => ({ default: m.ImproveView })));
 const ArchivistView = later(() => import("./views/ArchivistView").then((m) => ({ default: m.ArchivistView })));
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play", crear: "forge", mejorar: "improve" };
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
@@ -149,6 +151,8 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "decks" && param && <DeckView key={param} id={param} />}
           {route === "simulation" && <SimulationView />}
           {route === "play" && <PlayView key={param} id={param ?? ""} fromDeck={playFromDeck} />}
+          {route === "forge" && <ForgeView part={param} />}
+          {route === "improve" && param && <ImproveView key={param} id={param} />}
           {route === "portal" && <PortalView />}
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}

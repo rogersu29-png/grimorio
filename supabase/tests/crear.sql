@@ -53,6 +53,9 @@ select prueba.ok('cartas: las que hablan de lo que se busca entran aunque se jue
 select prueba.ok('cartas: los comodines no valen como palabra', pg_temp.names(public.deck_pool(9, '{%%%,___}', 0)) = 'Plains');
 select prueba.ok('cartas: llevan texto, precio, fuerza y colores', (select x->>'x' like 'Other Foxes%' and x->>'l' = '250' and x->>'p' = '3' and x->>'i' = '9' from jsonb_array_elements(public.deck_pool(9, '{}', 1500)) x where x->>'n' = 'Zorro Capitán'));
 select prueba.ok('comandantes: con esos colores justos y primero los del tema', (select string_agg(x->>'n', ',' order by k) from jsonb_array_elements(public.deck_leads(9, '{can be your}')) with ordinality z(x, k) where x->>'o' like 'c0000000%') = 'Paseante,Zorro Capitán' and pg_temp.names(public.deck_leads(1)) is null);
+select prueba.ok('precios de hoy: diez bytes por carta', (select length(b) = 10 * (select count(*) from public.staples) from decode(public.staple_prices(), 'base64') b));
+select prueba.ok('precios de hoy: cada carta con el suyo', (select bool_and(substring(b from (n * 10 + 1)::integer for 6) = decode(left(replace(k.oracle_id::text, '-', ''), 12), 'hex') and ('x' || encode(substring(b from (n * 10 + 7)::integer for 4), 'hex'))::bit(32)::integer = coalesce(k.low, -1))
+  from decode(public.staple_prices(), 'base64') b, (select oracle_id, low, row_number() over (order by oracle_id) - 1 as n from public.staples) k));
 select prueba.ok('una lista suelta: solo lo pedido', jsonb_array_length(public.deck_briefs('{c0000000-0000-0000-0000-0000000000a6,c0000000-0000-0000-0000-0000000000a5}')) = 1);
 
 -- Para qué es cada mazo.

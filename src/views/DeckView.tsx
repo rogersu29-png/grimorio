@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Hand, Plus, SearchX, SquareStack } from "lucide-react";
+import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Hand, Plus, SearchX, SquareStack, WandSparkles } from "lucide-react";
 import { artUrl, deckColors, deckCover, formatLabel, groupRows, manaCurve, ownText, review, shortName, useDecks, cardKey, type Deck, type DeckRow } from "../lib/decks";
 import type { Card } from "../lib/api";
 import { eur, normalize, num, plural, rarityColor, shortDate } from "../lib/cards";
@@ -7,6 +7,7 @@ import { useStore } from "../lib/store";
 import { cn } from "../lib/cn";
 import { AddCardsPanel, DeckCardPanel, DeckOptionsPanel } from "../components/DeckPanels";
 import { CardImage, followPointer } from "../components/CardList";
+import { Curve } from "../components/Curve";
 import { Metrics } from "../components/Metrics";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
@@ -59,19 +60,6 @@ const Line = memo(function Line({ row, have, warning, lang, onOpen, elsewhere, e
   );
 });
 
-function Curve({ values }: { values: number[] }) {
-  const max = Math.max(1, ...values);
-  return (
-    <section className="flex flex-col gap-4">
-      <h2>Curva de maná</h2>
-      <ol className="curve flex h-32 items-end gap-2">{values.map((n, i) => (
-        <li key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1 text-xs text-muted-foreground" aria-label={`Coste ${i === 6 ? "6 o más" : i}: ${plural(n, "carta", "cartas")}`}>
-          <span className="font-medium text-foreground">{n || ""}</span><span className={cn("min-h-0.5 w-full rounded-t-sm bg-primary", !n && "opacity-25")} style={{ height: `${(n / max) * 72}%` }} />{i === 6 ? "6+" : i}
-        </li>))}</ol>
-    </section>
-  );
-}
-
 function DeckContent({ deck }: { deck: Deck }) {
   const { prefs, setPrefs, setMap } = useStore(), own = useOwn();
   const { holds, status } = useDecks();
@@ -121,7 +109,8 @@ function DeckContent({ deck }: { deck: Deck }) {
           { label: "Las tienes", value: `${num(s.owned)} de ${num(s.total)}`, note: missing === 0 ? "Todas" : missing === 1 ? "Falta 1" : `Faltan ${num(missing)}` },
           { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : <>Vale {own.eur(s.value)}</> }
         ]} />
-        {deck.cards.some((r) => r.board === "main") && <Button asChild variant="outline" className="sm:self-start"><a href={`#/probar/${deck.id}`}><Hand size={18} strokeWidth={1.75} />Probar el mazo</a></Button>}
+        {deck.cards.some((r) => r.board === "main") && <div className="flex flex-wrap gap-2"><Button asChild variant="outline" className="grow sm:grow-0"><a href={`#/probar/${deck.id}`}><Hand size={18} strokeWidth={1.75} />Probar el mazo</a></Button>
+          {deck.format === "commander" && !waiting && deck.cards.some((r) => r.board === "commander") && <Button asChild variant="outline" className="improve-link grow sm:grow-0"><a href={`#/mejorar/${deck.id}`}><WandSparkles size={18} strokeWidth={1.75} />Mejorar</a></Button>}</div>}
         {check.problems.length > 0 && <Notice><ul className="problems flex flex-col gap-1">{check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}{check.problems.length > 5 && <li>Y {check.problems.length - 5} avisos más.</li>}</ul></Notice>}
         {check.goal > 0 && !waiting && <p className="legal -mt-1 flex flex-wrap items-center gap-x-2 text-sm">
           {check.unknown > 0 ? <><CircleHelp size={16} strokeWidth={1.75} className="text-muted-foreground" />Sin comprobar: {plural(check.unknown, "carta no tiene", "cartas no tienen")} datos de legalidad.</>
@@ -148,7 +137,7 @@ function DeckContent({ deck }: { deck: Deck }) {
               </section>
             ))}
           </div>
-          <aside aria-label="Curva de maná" className="mt-8 flex flex-col gap-4 lg:mt-0"><Curve values={manaCurve(deck)} /><p className="text-xs text-muted-foreground">«Te falta» cuenta la edición más barata de cada carta.</p></aside>
+          <aside aria-label="Curva de maná" className="mt-8 flex flex-col gap-4 lg:mt-0"><Curve title="Curva de maná" values={manaCurve(deck)} labels={["0", "1", "2", "3", "4", "5", "6+"]} /><p className="text-xs text-muted-foreground">«Te falta» cuenta la edición más barata de cada carta.</p></aside>
         </div>
       </>}
       {panel === "add" && <AddCardsPanel deck={deck} onClose={() => setPanel(null)} />}

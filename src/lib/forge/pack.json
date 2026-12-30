@@ -1,0 +1,23 @@
+{
+ "day": "2026-12-29",
+ "cards": 32653,
+ "files": {
+  "cartas.dat": {
+   "bytes": 1427553,
+   "hash": "795acf1010f5"
+  },
+  "apoyo.dat": {
+   "bytes": 57823,
+   "hash": "d7673493ed9d"
+  },
+  "textos.dat": {
+   "bytes": 495132,
+   "hash": "d0d7ce73bee6"
+  },
+  "claves.dat": {
+   "bytes": 195918,
+   "hash": "baea8bd376ad",
+   "raw": true
+  }
+ }
+}
