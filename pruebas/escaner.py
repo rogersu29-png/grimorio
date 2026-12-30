@@ -5,12 +5,12 @@ AXE=open(RAIZ+'node_modules/axe-core/axe.min.js').read()
 HILO='''let ve=null;const uno=new Uint8Array([255,216,255,217]);new BroadcastChannel("prueba").onmessage=e=>{ve=e.data};
 onmessage=({data:d})=>{const id=d.id;if(d.load)return postMessage({id,ready:1});
  if(d.find){const w=d.find.width,h=d.find.height,q=[[w*.3,h*.2],[w*.7,h*.2],[w*.7,h*.75],[w*.3,h*.75]].map(p=>ve&&ve.ancho?[w/2+(p[0]-w/2)*ve.ancho,p[1]]:p);return setTimeout(()=>postMessage({id,edges:{quad:ve?q:null,score:ve?5:-3},photo:d.find},[d.find]),40)}
- d.read.close();const v=ve||{arts:[],pie:["",""]};setTimeout(()=>postMessage({id,card:{quad:d.quad,arts:v.arts,lines:v.pie.map(text=>({text,sure:.9})),crop:new Blob([uno],{type:"image/jpeg"}),ms:[1,1]}}),40)}'''
+ d.read.close();const v=ve||{arts:[],pie:["",""]};setTimeout(()=>postMessage({id,card:{quad:d.quad,arts:v.arts,lines:[...v.pie,...(d.search&&v.tiras||[])].map(text=>({text,sure:.9})),crop:new Blob([uno],{type:"image/jpeg"}),ms:[1,1]}}),40)}'''
 U=lambda k:'%08d-0000-4000-8000-000000000000'%k
 base=next(c for c in D['cards'] if c['set_code']=='hob')
 NUEVA,VIEJA=[next(s['code'] for s in D['sets'] if f(s['released_at'] or '')) for f in (lambda d:'2015'<d<'2026',lambda d:'1990'<d<'2010')]
 def ficha(k,name,code,num): return {**base,'id':U(k),'oracle_id':U(900+k),'name':name,'name_es':None,'id_es':None,'set_code':code,'collector_number':num,'finishes':['nonfoil','foil'],'type_line':'Artifact'}
-F={c['id']:c for c in (ficha(1,'Carta única',NUEVA,'10'),ficha(2,'Dos ediciones',NUEVA,'20'),ficha(3,'Dos ediciones','hob','30'),ficha(4,'Antigua',VIEJA,'40'),ficha(5,'Antigua',VIEJA,'41'))}
+F={c['id']:c for c in (ficha(1,'Carta única',NUEVA,'10'),ficha(2,'Dos ediciones',NUEVA,'20'),ficha(3,'Dos ediciones','hob','30'),ficha(4,'Antigua',VIEJA,'40'),ficha(5,'Antigua',VIEJA,'41'),ficha(6,'Desviada',NUEVA,'60'),ficha(7,'Desviada','hob','70'))}
 MAL={'v':False}; ENV=[]
 def ap(r):
     q=r.request; u=urlparse(q.url); a={k:v[0] for k,v in parse_qs(u.query).items()}
@@ -51,8 +51,9 @@ with sync_playwright() as pw:
         ver(arte([2,3])); ok('varias ediciones: lee y, si no puede, lo deja para elegir',dice('La ilustración sale en 2 versiones') and lista()[0]==['pick',0,1],lista())
         ver({**arte([2,3]),'pie':['020/280 R',NUEVA.upper()+' • EN']}); g.wait_for_timeout(2500); ok('si luego se lee la edición, se completa sola',lista()[0]==['ready',2,1] and len(lista())==2,lista())
         ver({**arte([2,3]),'pie':['030/280 R','HOB • EN']}); g.wait_for_timeout(3000); ok('misma ilustración, otra edición: entra aparte',lista()[0]==['ready',3,1] and len(lista())==3,lista())
+        ver({**arte([6,7]),'tiras':['nto. Roba una carta.','','070/280 R','HOBOEN','HOB • EN ANA']}); ok('edición fuera de su sitio: insiste y la encuentra',dice('Desviada') and lista()[0]==['ready',7,1],lista())
         ver(arte([4,5])); ok('antigua: no espera a leer lo que no lleva',dice('Antigua') and lista()[0][0]=='pick',lista())
-        ver(arte([1],.41)); ok('borrosa: aconseja',dice('No la veo nítida'),txt(E)); ok('y ofrece buscarla',dice('Buscar por nombre'),txt(E)); desb('con consejo'); ok('borrosa: no apunta nada',len(lista())==4,lista())
+        ver(arte([1],.41)); ok('borrosa: aconseja',dice('No la veo nítida'),txt(E)); ok('y ofrece buscarla',dice('Buscar por nombre'),txt(E)); desb('con consejo'); ok('borrosa: no apunta nada',len(lista())==5,lista())
         ver(arte([1],.41,ancho=2.4)); ok('demasiado cerca',dice('Aleja un poco'),txt(E)); ver(arte([1],.41,ancho=.3)); ok('demasiado lejos',dice('Acerca un poco'),txt(E))
         if name=='movil':
             ver(None); ok('sin ver nada un rato, avisa',dice('¿Hay una carta delante?',12000),txt(E)); g.evaluate(AXE); ver(arte([1],.41)); dice('Buscar por nombre',9000)
