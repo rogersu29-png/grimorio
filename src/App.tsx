@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from "react";
+import { isBroken } from "./lib/outbox";
 import { Toaster } from "sonner";
 import { auth, storedUser, type User } from "./lib/session";
 import { StoreProvider, useStore } from "./lib/store";
@@ -129,12 +130,13 @@ function Main({ email, userId }: { email: string; userId: string }) {
   }, []);
 
   const at = freshness.at && new Date(freshness.at), seen = !at ? "" : `Ves lo guardado ${at.toDateString() === new Date().toDateString() ? `hoy a las ${at.toLocaleTimeString("es-ES", { hour: "numeric", minute: "2-digit" })}` : `el ${dateTime(at.toISOString())}`}.`;
+  const broken = pending.length > 0 && pending.every(isBroken);
   const queued = pending.length ? `${plural(pending.length, "cambio sin guardar: se guardará solo", "cambios sin guardar: se guardarán solos")}.` : "";
   const status = pending.length && (stuck || !online) ? plural(pending.length, "cambio sin guardar", "cambios sin guardar") : !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
   return (
     <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
-      {(!online || error || slow || stuck) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} ${queued || "Puedes sumar y quitar cartas: se guardarán al volver."}` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""} ${queued}` : stuck ? `El servidor tarda en contestar. ${queued}` : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
+      {(!online || error || slow || stuck) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} ${queued || "Puedes sumar y quitar cartas: se guardarán al volver."}` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""} ${queued}` : stuck ? (broken ? `El servidor falla con ${plural(pending.length, "cambio", "cambios")}. Lo demás se guarda con normalidad. Lo tienes en Ajustes.` : `El servidor tarda en contestar. ${queued}`) : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
         {online && <Button variant="outline" onClick={() => void reload()}>Reintentar</Button>}</Notice></div>}
       {refused.length > 0 && route !== "settings" && <div className="refused-notice mb-4"><Notice>{refused.length === 1 ? "Un cambio no se ha podido guardar." : `${num(refused.length)} cambios no se han podido guardar.`}<Button asChild variant="outline"><a href="#/ajustes">Ver cuál{refused.length > 1 && "es"}</a></Button></Notice></div>}
       {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (

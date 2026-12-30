@@ -3,12 +3,20 @@ import type { Card, Finish, Item } from "./api";
 /** Cambios que se pueden hacer sin conexión: sumar y quitar copias, en la colección y en los mazos. */
 export type Op = "change_quantity" | "change_item" | "set_deck_card";
 /** Un cambio hecho aquí que el servidor todavía no ha confirmado. La clave no cambia nunca: enviarlo dos veces no lo aplica dos veces. */
-export interface Entry { key: string; n: number; at: string; op: Op; p: Record<string, string | number>; card: Card; /** Envíos sin respuesta. Con alguno, puede que ya esté guardado. */ tries: number; /** Se hizo sin conexión. */ off: boolean; /** Primer envío sin respuesta. Reintentar no lo cambia: el servidor cuenta los 30 días desde que lo aplicó. */ sent?: string }
+export interface Entry { key: string; n: number; at: string; op: Op; p: Record<string, string | number>; card: Card; /** Envíos sin respuesta. Con alguno, puede que ya esté guardado. */ tries: number; /** Se hizo sin conexión. */ off: boolean; /** Primer envío sin respuesta. Reintentar no lo cambia: el servidor cuenta los 30 días desde que lo aplicó. Vacío si se sabe que no se guardó. */ sent?: string; /** El servidor falla justo con este cambio (error 500): por qué y a partir de cuándo se vuelve a probar. */ why?: string; after?: string }
 /** Un cambio que el servidor ha rechazado, con el motivo. */
 export interface Refused { key: string; at: string; card: Card; delta: number; why: string }
 
 /** El servidor recuerda 30 días lo que ya ha aplicado. Pasado ese tiempo, repetir un envío sin respuesta podría contarlo dos veces. */
 export const tooLate = (e: Entry) => e.tries > 0 && !!e.sent && Date.now() - Date.parse(e.sent) > 25 * 86_400_000;
+
+/** Fallos seguidos con un mismo cambio antes de decir que el problema es ese cambio y no el servidor entero. */
+export const TELL = 3;
+export const isBroken = (e: Entry) => !!e.why && e.tries >= TELL;
+/** Lo que tiene que ir en orden: los cambios de una misma carta o de un mismo mazo. Los demás no dependen unos de otros. */
+export const lane = (e: Entry) => (e.op === "set_deck_card" ? `mazo ${e.p.deck}` : `carta ${e.card.id}`);
+/** Cuándo volver a probar un cambio con el que falla el servidor: 15 segundos, 30, un minuto… hasta diez. Al abrir la app o volver a ella se prueba enseguida. */
+export const nextTry = (tries: number) => new Date(Date.now() + Math.min(600_000, 15_000 * 2 ** Math.max(0, tries - 1))).toISOString();
 
 // Cada cambio va en su propia casilla: dos pestañas abiertas no se pisan. Y por cuenta: nadie ve ni envía los de otra.
 const HOLD = "grimorio_pendiente_", NO = "grimorio_rechazado_";
