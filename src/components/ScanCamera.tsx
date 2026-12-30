@@ -9,7 +9,7 @@ import { Watcher, artOf, type Glance, type Step } from "../lib/scan/live";
 import { guessFinish, languageOf, matches, readPrinted, type Verdict } from "../lib/scan/match";
 import type { Quad } from "../lib/scan/geometry";
 import type { Manifest } from "../lib/scan/pack";
-import { Scanner, forgetCards, resolve } from "../lib/scan/scanner";
+import { Scanner, forgetCards, printsIts, resolve } from "../lib/scan/scanner";
 import { session, useScans, type Entry, type Scan } from "../lib/scan/list";
 import { useStore } from "../lib/store";
 import { NumberedName } from "./Mana";
@@ -28,8 +28,6 @@ const IDLE: Now = { kind: "idle" };
 const TIP = 3, SEARCH = 7;
 /** Tiempo sin ver ninguna carta antes de avisar: una carta muy desenfocada ni siquiera se distingue de la mesa. */
 const BLIND = 6000;
-/** Desde M15 las cartas llevan impresos abajo la edición y el número. En las de antes no hay nada que esperar a leer. */
-const PRINTED_SINCE = "2014-07-01";
 /** Con la carta ya apuntada o sin nada delante no hace falta mirar tan seguido: gasta menos batería. */
 const REST = 350;
 
@@ -82,8 +80,9 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     const s = scanner.current, v = video.current;
     if (!ready || !live || still || choosing || !s || !v) return;
     const frames = new Frames(v), watcher = new Watcher(session.latest?.art), tried = new Map<string, Verdict<Card>>();
-    let on = true, calm = false, seenAt = performance.now(), reading: Promise<void> = Promise.resolve();
-    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed }, use.current.setMap.keys(), use.current.set);
+    /** «closer»: se sabe qué carta es y falta la edición. En los fotogramas siguientes se insiste en leerla. */
+    let on = true, calm = false, closer = false, seenAt = performance.now(), reading: Promise<void> = Promise.resolve();
+    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed }, use.current.setMap, use.current.set);
     const keep = async (g: Glance, verdict: Verdict<Card> | null) => {
       const photo = await toDataUrl(g.photo);
       if (!on) return;
@@ -115,6 +114,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       if (looks >= TIP && at) setNow({ kind: "tip", text: tipFor(at.quad, at.w, at.h), search: looks >= SEARCH }); else if (looks > 0) setNow((n) => (n.kind === "same" && looks < 2 ? n : { kind: "looking" }));
     };
     const follow = async (step: Step, at: { quad: Quad; w: number; h: number } | null) => {
+      closer = false;
       if (step.kind === "empty") return setNow(performance.now() - seenAt > BLIND ? { kind: "tip", text: "¿Hay una carta delante? Aleja un poco el móvil y busca más luz.", search: false } : IDLE);
       if (step.kind === "unsure") return unsure(step.looks, at);
       if (step.kind === "text") { const r = await byText(step.glance); return !on ? undefined : r && matches(r.card, step.glance.printed) ? compare(step.glance, r) : unsure(step.looks, at); }
@@ -126,9 +126,9 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       let r: Verdict<Card>;
       try { r = await ask(step.glance); } catch { return on ? keep(step.glance, null) : undefined; }
       if (!on) return;
-      const legible = r.kind === "doubt" && r.options.some((c) => (use.current.setMap.get(c.set_code)?.released_at ?? PRINTED_SINCE) >= PRINTED_SINCE);
+      const legible = r.kind === "doubt" && r.options.some((c) => printsIts(c, use.current.setMap));
       if (r.kind === "sure" || ((step.last || !legible) && r.kind === "doubt" && r.why === "versions")) return keep(step.glance, r);
-      if (r.kind === "doubt" && r.why === "versions") return setNow({ kind: "edition" });
+      if (r.kind === "doubt" && r.why === "versions") { closer = true; return setNow({ kind: "edition" }); }
       const fixed = use.current.set;
       setNow({ kind: "tip", text: fixed ? `Esta carta no es de ${use.current.setMap.get(fixed)?.name ?? fixed.toUpperCase()}. Cambia la expansión arriba.` : "Esta carta no está en Grimorio.", search: !fixed });
     };
@@ -143,7 +143,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
         await reading;
         if (!on) { photo.close(); return; }
         const see = async (g: Glance | null) => { if (g) glance.current = g; const steps = on ? watcher.look(g) : []; for (const step of steps) if (on) await follow(step, at); calm = !steps.length ? calm : ["same", "empty"].includes(steps[steps.length - 1].kind); };
-        if (at) reading = s.read(photo, at.quad).then((r) => see({ arts: r.arts, printed: readPrinted(r.lines), photo: r.crop })); else { photo.close(); reading = see(null); }
+        if (at) reading = s.read(photo, at.quad, true, closer).then((r) => see({ arts: r.arts, printed: readPrinted(r.lines), photo: r.crop })); else { photo.close(); reading = see(null); }
         reading.catch(() => undefined);
         if (calm) await new Promise((ok) => setTimeout(ok, REST));
       }
@@ -164,7 +164,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       const r = await scanner.current!.scan(bitmap).catch((e) => { setOutcome({ kind: "message", text: errorText(e) }); return null; });
       if (r?.found) {
         setStill({ ...photo, quad: r.quad, sure: false });
-        const g: Glance = { arts: r.arts, printed: readPrinted(r.lines), photo: r.crop }, v = await resolve({ arts: g.arts, printed: g.printed }, setMap.keys(), set).catch(() => null);
+        const g: Glance = { arts: r.arts, printed: readPrinted(r.lines), photo: r.crop }, v = await resolve({ arts: g.arts, printed: g.printed }, setMap, set).catch(() => null);
         note(g, await toDataUrl(g.photo), v);
         setStill({ ...photo, quad: r.quad, sure: v?.kind === "sure" });
       } else if (r) setOutcome({ kind: "message", text: "No se ve ninguna carta entera en esa foto." });

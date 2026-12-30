@@ -1,5 +1,5 @@
 import { fetchCards, fetchPrinted, type Card } from "../api";
-import { decide, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
+import { PRINTED_SINCE, decide, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
 import { loadFiles, spanishSets, type Manifest } from "./pack";
 import type { Quad } from "./geometry";
 import type { CardRead, Edges, FromWorker, ToWorker } from "./worker";
@@ -45,9 +45,9 @@ export class Scanner {
     if (!("edges" in r)) throw new Error("El escáner no ha respondido.");
     return { ...r.edges, photo: r.photo };
   }
-  /** «full» false: solo la ilustración y del derecho, que es bastante más rápido. */
-  async read(photo: ImageBitmap, quad: Quad, full = true): Promise<CardRead> {
-    const r = await this.reader.ask({ read: photo, quad, full }, [photo]);
+  /** «full» false: solo la ilustración y del derecho, que es bastante más rápido. «search»: insistir en la edición si la ilustración sale en varias. */
+  async read(photo: ImageBitmap, quad: Quad, full = true, search = false): Promise<CardRead> {
+    const r = await this.reader.ask({ read: photo, quad, full, search }, [photo]);
     if (!("card" in r)) throw new Error("El escáner no ha respondido.");
     return r.card;
   }
@@ -61,7 +61,7 @@ export class Scanner {
   async scan(photo: ImageBitmap): Promise<ScanResult> {
     const { quad, score, photo: back } = await this.find(photo);
     if (!quad) { back.close(); return { found: false, score, ms: [] }; }
-    return { found: true, score, ...await this.read(back, quad) };
+    return { found: true, score, ...await this.read(back, quad, true, true) };
   }
   close() { for (const e of this.eyes) e.thread.close(); this.reader.close(); }
 }
@@ -85,10 +85,15 @@ export async function artCards(arts: ArtHit[]): Promise<Card[][]> {
   return arts.map((a) => a.ids.flatMap((i) => cards.get(i) ?? [])).filter((l) => l.length);
 }
 
+/** Las expansiones que hay en Grimorio y cuándo salieron. */
+export type Sets = Map<string, { released_at: string | null }>;
+/** ¿Lleva esta versión impresos abajo la edición y el número? Si no se sabe la fecha, se supone que sí. */
+export const printsIts = (c: Card, sets: Sets) => (sets.get(c.set_code)?.released_at ?? PRINTED_SINCE) >= PRINTED_SINCE;
+
 /** Consulta las fichas de las versiones posibles y decide. Las promociones comparten edición y número impresos con la carta normal. */
-export async function resolve(seen: Seen, knownSets: Iterable<string>, set?: string): Promise<Verdict<Card>> {
-  const { code, number } = seen.printed, sets = code ? [...knownSets].filter((s) => plain(s) === plain(code) || plain(s) === plain(`p${code}`)) : [], n = number ? String(Number(number)) : "";
+export async function resolve(seen: Seen, knownSets: Sets, set?: string): Promise<Verdict<Card>> {
+  const { code, number } = seen.printed, sets = code ? [...knownSets.keys()].filter((s) => plain(s) === plain(code) || plain(s) === plain(`p${code}`)) : [], n = number ? String(Number(number)) : "";
   const ids = [...new Set(seen.arts.flatMap((a) => a.ids))];
   const [cards, byText, spanish] = await Promise.all([cardsOf(ids), sets.length && n ? fetchPrinted(sets, [n, `${n}p`, `${n}s`]) : Promise.resolve([]), spanishSets()]);
-  return decide(seen, new Map(cards.map((c) => [c.id, c])), byText, { set, spanish });
+  return decide(seen, new Map(cards.map((c) => [c.id, c])), byText, { set, spanish, old: (c) => !printsIts(c, knownSets) });
 }

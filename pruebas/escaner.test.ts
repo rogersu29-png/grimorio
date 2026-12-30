@@ -1,8 +1,8 @@
 // node --experimental-strip-types pruebas/escaner.test.ts
 // Cuándo el escáner da por vista una carta, fotograma a fotograma. Sin cámara: se le dice qué se parece a qué.
 import assert from "node:assert/strict";
-import { Watcher, mergePrinted, type Glance, type Step } from "../src/lib/scan/live.ts";
-import type { Printed } from "../src/lib/scan/match.ts";
+import { Watcher, type Glance, type Step } from "../src/lib/scan/live.ts";
+import { decide, mergePrinted, readPrinted, type Printed } from "../src/lib/scan/match.ts";
 
 let n = 0;
 const ok = (what: string, a: unknown, b: unknown) => { n++; assert.deepEqual(a, b, what); };
@@ -39,4 +39,18 @@ ok("lo impreso: gana lo que más se repite", mergePrinted([pie("M21", "123"), pi
 ok("lo impreso: lo que falta no cuenta", mergePrinted([pie(null, "7"), nada, { ...nada, language: "es" }]), { ...nada, number: "7", language: "es" });
 const mejor = new Watcher(); mejor.look(ve({ a: 0.65, z: 0.3 })); const paso = mejor.look(A)[0];
 ok("se queda con el fotograma que más se parece", paso.kind === "card" && paso.glance.arts[0].sim, 0.8);
+
+// Lo impreso abajo, buscado en varias tiras: las dos primeras son su sitio, y las demás, más arriba y más abajo.
+const tiras = (...l: string[]) => readPrinted(l.map((text) => ({ text, sure: 0.9 })));
+const v = (id: string, set_code: string, collector_number: string, year = 2020) => ({ id, set_code, collector_number, finishes: ["nonfoil"], year });
+const cual = (all: ReturnType<typeof v>[], printed: Printed) => { const r = decide({ arts: [{ sim: 0.9, es: false, ids: all.map((c) => c.id) }], printed }, new Map(all.map((c) => [c.id, c])), [], { old: (c) => c.year < 2014 }); return r.kind === "sure" ? r.card.id : r.kind === "doubt" ? r.options.map((c) => c.id).join(" ") : r.kind; };
+const mid = v("mid", "mid", "75"), cmm = v("cmm", "cmm", "664"), pmid = v("pmid", "pmid", "75p"), vieja = v("vieja", "isd", "19", 2011), reedicion = v("reedicion", "e19", "19", 2018);
+ok("dos líneas en su sitio: igual que siempre", tiras("075/277 U", "MID·EN BILLY"), { code: "MID", number: "075", language: "en", foil: false });
+ok("más abajo se lee lo que en su sitio no", cual([cmm, mid], tiras("", "", "Flashback", "075/2770", "MIDENBILYCHRIS", "MID·EN BILLY", "")), "mid");
+ok("el ruido no tapa la buena", cual([mid, cmm], tiras("", "", "8207", "U0664", "CMH·EN ROWYN", "ENROWYNN", "")), "cmm");
+ok("la promoción lleva lo mismo impreso: se pregunta, con la normal delante", cual([pmid, cmm, mid], tiras("", "", "075/277", "MID·EN BILLY", "", "", "")), "mid pmid cmm");
+ok("una edición que no es ninguna de estas, leída dos veces: se pregunta", cual([mid, cmm], tiras("", "", "075/300", "XLN·EN DAN", "XLN·EN DAN", "", "")), "mid cmm");
+ok("el año de una carta antigua no es el número de la reedición", cual([vieja, reedicion], tiras("019920", "")), "vieja reedicion");
+ok("de las antiguas no se saca nada de lo impreso", cual([vieja, mid], tiras("019/264", "")), "vieja mid");
+ok("al juntar fotogramas no se pierde lo leído en las tiras", cual([mid, cmm], mergePrinted([tiras("", "", "", "075/277", "", "", ""), tiras("", ""), tiras("", "", "", "", "MID·EN BILLY", "", "")])), "mid");
 console.log(`Escáner: ${n} comprobaciones correctas.`);

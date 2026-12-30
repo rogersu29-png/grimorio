@@ -1,5 +1,5 @@
 // Sigue el vídeo de la cámara mirada a mirada y dice cuándo una carta está vista. Aquí no hay cámara, ni red, ni pantalla: solo la decisión.
-import { known, plain, type ArtHit, type Printed } from "./match.ts";
+import { known, mergePrinted, plain, type ArtHit, type Printed } from "./match.ts";
 
 /** Lo que se ha visto en un fotograma donde hay una carta entera. */
 export interface Glance { arts: ArtHit[]; printed: Printed; /** La carta recortada, para enseñarla en la lista. */ photo: Blob }
@@ -11,16 +11,6 @@ export const artOf = (arts: ArtHit[]) => arts[0]?.ids[0] ?? "";
  * sueltas alguna borrosa acabaría colándose: por eso aquí se pide más, o que dos fotogramas digan lo mismo.
  */
 const clear = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= 0.62 || (arts[0].sim >= 0.5 && arts[0].sim - (arts[1]?.sim ?? 0) >= 0.12));
-
-/** De varias lecturas de lo impreso, lo que más se repite en cada dato. En los empates, lo último leído, que suele estar mejor enfocado. */
-export function mergePrinted(reads: Printed[]): Printed {
-  const most = <T extends string | boolean>(all: (T | null)[], same: (v: T) => unknown = (v) => v): T | null => {
-    let best: T | null = null, votes = 0;
-    for (const v of all) { if (v === null) continue; const n = all.filter((x) => x !== null && same(x) === same(v)).length; if (n >= votes) { best = v; votes = n; } }
-    return best;
-  };
-  return { code: most(reads.map((r) => r.code), plain), number: most(reads.map((r) => r.number), Number), language: most(reads.map((r) => r.language)), foil: most(reads.map((r) => r.foil)) };
-}
 
 /** ¿Se ve esta ilustración? Hay cartas con dos ilustraciones casi iguales, y entre un fotograma y otro gana una u otra: cuentan como la misma. */
 const shows = (arts: ArtHit[], art: string) => !!art && arts.some((a) => a.ids[0] === art && arts[0].sim - a.sim < 0.08);

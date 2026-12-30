@@ -3,7 +3,7 @@ import { toDataUrl } from "./camera";
 import { GOOD, centre, findAll, overlap, sizeOf, type LookAt } from "./box";
 import { matches, readPrinted, type ArtHit } from "./match";
 import type { Quad } from "./geometry";
-import { artCards, resolve, type Scanner, type Seen } from "./scanner";
+import { artCards, printsIts, resolve, type Scanner, type Seen, type Sets } from "./scanner";
 import type { CardRead } from "./worker";
 
 /** Una carta de la caja. sure: se sabe la versión; pick: se sabe la carta, no la edición; ask: se parece a varias; none: no se reconoce; wait: falta conexión. */
@@ -30,8 +30,6 @@ const lookIn = (s: Scanner, photo: ImageBitmap): LookAt => async (x, y, w, h) =>
 };
 /** Por debajo de este ancho, lo impreso abajo no se puede leer. */
 const LEGIBLE = 330;
-/** Desde M15 las cartas llevan impresos abajo la edición y el número. */
-const PRINTED_SINCE = "2014-07-01";
 /** Recorta una carta con un poco de margen y da sus esquinas dentro del recorte. */
 async function cutCard(photo: ImageBitmap, q: Quad): Promise<[ImageBitmap, Quad]> {
   const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), m = sizeOf(q)[0] * 0.04, x = Math.round(Math.min(...xs) - m), y = Math.round(Math.min(...ys) - m);
@@ -49,7 +47,7 @@ export async function versionsOf(seen: Seen, card: Card): Promise<Card[]> {
   const art = seen.arts.find((a) => a.ids.includes(card.id));
   return art ? artCards([art]).then((l) => l.flat()).catch(() => [card]) : [card];
 }
-async function name(seen: Seen, sure: boolean, sets: Iterable<string>, set: string): Promise<Pick<BoxCard, "state" | "card" | "options">> {
+async function name(seen: Seen, sure: boolean, sets: Sets, set: string): Promise<Pick<BoxCard, "state" | "card" | "options">> {
   const v = await resolve(seen, sets, set);
   if (v.kind === "sure" && (sure || matches(v.card, seen.printed))) return { state: "sure", card: v.card, options: v.options };
   if (v.kind === "doubt" && v.why === "versions" && sure) return { state: "pick", card: null, options: v.options };
@@ -58,9 +56,8 @@ async function name(seen: Seen, sure: boolean, sets: Iterable<string>, set: stri
   return { state: options.length ? "ask" : "none", card: null, options };
 }
 /** Vuelve a consultar una carta que se vio sin conexión. */
-export const again = (c: BoxCard, sets: Iterable<string>, set: string) => name(c.seen, firm({ arts: c.seen.arts }), sets, set);
+export const again = (c: BoxCard, sets: Sets, set: string) => name(c.seen, firm({ arts: c.seen.arts }), sets, set);
 
-type Sets = Map<string, { released_at: string | null }>;
 /** Busca las cartas de la foto y dice cuál es cada una, según las va sabiendo. Devuelve cuántas hay. */
 export async function readBox(s: Scanner, photo: ImageBitmap, sets: Sets, set: string, on: { found: (l: Quad[]) => void; read: (done: number, all: number, r: Read | null) => void }, stopped: () => boolean): Promise<number> {
   const look = lookIn(s, photo), arts = new Map<Quad, Promise<CardRead>>();
@@ -87,11 +84,11 @@ export async function readBox(s: Scanner, photo: ImageBitmap, sets: Sets, set: s
       const print = async () => { const [piece, own] = await cutCard(photo, quad); seen.printed = readPrinted(await s.print(piece, own)); };
       const ask = async (): Promise<Pick<BoxCard, "state" | "card" | "options">> => {
         if (!sure && !small) await print();
-        const known = await name(seen, sure, sets.keys(), set);
+        const known = await name(seen, sure, sets, set);
         // Leer lo impreso solo sirve si alguna de las versiones lo lleva.
-        if (known.state !== "pick" || small || !known.options.some((c) => (sets.get(c.set_code)?.released_at ?? PRINTED_SINCE) >= PRINTED_SINCE)) return known;
+        if (known.state !== "pick" || small || !known.options.some((c) => printsIts(c, sets))) return known;
         await print();
-        return name(seen, sure, sets.keys(), set);
+        return name(seen, sure, sets, set);
       };
       const known = await ask().catch(() => ({ state: "wait" as const, card: null, options: [] }));
       if (!stopped()) on.read(++done, places.length, { quad, at, card: { art: r.arts[0]?.ids[0] ?? "", photo: picture, seen, ...known } });

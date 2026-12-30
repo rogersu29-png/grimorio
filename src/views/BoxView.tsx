@@ -79,7 +79,7 @@ export function BoxView({ manifest }: { manifest: Manifest }) {
     const go = async () => {
       for (const c of cards.filter((x) => x.state === "wait")) {
         try {
-          const known = await again(c, setMap.keys(), set);
+          const known = await again(c, setMap, set);
           put(now.current.map((x) => (x.id === c.id ? { ...x, ...known } : x)));
         } catch { return; }
       }
