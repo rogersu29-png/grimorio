@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Check, CircleHelp, Images, PackageOpen, Search, WifiOff } from "lucide-react";
 import { errorText, searchCards, type Card } from "../lib/api";
-import { copiesOf, displayName, eur, num, plural, shortDate } from "../lib/cards";
+import { copiesOf, displayName, eur, eurShort, num, plural, shortDate } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { FILL, overlap, priceRange, sizeOf, standing, totalOf, type Standing } from "../lib/scan/box";
 import { again, lanesHere, readBox, versionsOf, type BoxCard } from "../lib/scan/boxReader";
@@ -114,8 +114,8 @@ export function BoxView({ manifest }: { manifest: Manifest }) {
       {far && !step && <Notice good>Las cartas salen pequeñas. Acércate hasta que llenen la rejilla y se reconocerán mejor.</Notice>}
       {known > 0 && <Metrics items={[
         { label: "Te faltan", value: num(missing.length), note: `de ${plural(known, "carta", "cartas")}` },
-        { label: "Comprarlas", value: eur(cost.sum), note: cost.open ? "como mínimo" : cost.blank ? `${num(cost.blank)} sin precio` : "en total" },
-        { label: "Otra edición", value: num(other.length), note: other.length ? eur(otherCost.sum) : "ninguna" }
+        { label: "Comprarlas", value: eurShort(cost.sum), note: cost.open ? "mínimo" : cost.blank ? `${num(cost.blank)} sin precio` : "en total" },
+        { label: "Otra edición", value: num(other.length), note: other.length ? eurShort(otherCost.sum) : "ninguna" }
       ]} />}
       {shot && <ShotView shot={shot} cards={cards} stand={stand} busy={!!step} lang={prefs.language} onOpen={setOpen} />}
       {step && !cards.length && <RowsSkeleton rows={3} />}
@@ -137,7 +137,7 @@ const small = (l: Quad[], w: number, h: number) => l.map((q) => sizeOf(q)[0]).so
 /** «desde» cuando puede ser más de una versión con precios distintos. */
 function priceText(c: BoxCard): string {
   const p = priceRange(c);
-  return !p ? "Sin precio" : p.to > p.from ? `desde ${eur(p.from)}` : eur(p.from);
+  return !p ? "Sin precio" : p.to > p.from ? `desde ${eurShort(p.from)}` : eurShort(p.from);
 }
 const nameOf = (c: BoxCard, lang: string) => (c.card ? displayName(c.card, lang) : c.state === "pick" ? displayName(c.options[0], lang) : c.state === "wait" ? "Sin conexión" : c.state === "ask" ? "¿Cuál es?" : "No se reconoce");
 type Stand = (c: BoxCard) => { kind: Standing; copies: number } | null;
@@ -204,7 +204,7 @@ function BoxPanel({ item, onClose, onPick, onRemove, onDetail }: { item: BoxCard
     <Panel title={nameOf(item, prefs.language)} description={search ? "Búscala por su nombre y elige la edición." : item.state === "sure" ? "Si no es esta versión, elige otra." : mixed ? "¿Cuál de estas es?" : "¿De qué edición es? Mira el símbolo o el número de abajo."} onClose={onClose}
       footer={<><Button variant="outline" className="flex-1" onClick={onRemove}>Quitar de la caja</Button>{item.card && <Button className="flex-1" onClick={() => onDetail(item.card!)}>Ver la ficha</Button>}</>}>
       <div className="flex min-h-[40dvh] flex-col gap-4">
-        {item.photo && <img src={item.photo} alt="La carta en tu foto" className="mx-auto aspect-[63/88] w-32 rounded-[4.75%/3.4%] object-cover" />}
+        {item.photo && <img src={item.photo} alt="La carta en tu foto" className="mx-auto aspect-[63/88] w-24 rounded-[4.75%/3.4%] object-cover" />}
         {search && <div className="flex"><SearchInput label="Nombre de la carta" value={q} onValue={setQ} /></div>}
         {error && <Notice>{error}</Notice>}
         {search && found?.length === 0 && <p className="text-sm text-muted-foreground">No hay ninguna carta con ese nombre.</p>}

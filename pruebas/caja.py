@@ -63,7 +63,7 @@ with sync_playwright() as pw:
         foto(pagina(P)); M=marcas(); ok('nueve cartas marcadas, por filas',len(M)==9,M)
         ok('cada una con lo suyo',M[0]=='Falta una: te falta, 3,20 €' and M[1]=='Falta dudosa: te falta, desde 0,80 €' and M[2]=='La tengo: la tienes' and M[3]=='Otra edición: la tienes en otra edición, 2,50 €' and M[5].startswith('¿Cuál es?') and M[7]==M[0] and M[8].startswith('No se reconoce'),M)
         ok('lee la edición si solo así se sabe',M[4]=='Con letra: te falta, 1,10 €',M[4])
-        R=txt('.metrics'); ok('resumen: faltan, coste y otra edición','Te faltan 4 de 6 cartas' in R and '5,10 € como mínimo' in R and 'Otra edición 1 2,50 €' in R,R)
+        R=txt('.metrics'); ok('resumen: faltan, coste y otra edición','Te faltan 4 de 6 cartas' in R and '5,10 € mínimo' in R and 'Otra edición 1 2,50 €' in R,R)
         L=al('.missing li'); ok('faltan, de más cara a menos',[x.split(' ')[0]+' '+x.split(' ')[1] for x in L]==['Falta una','Con letra','Falta dudosa','Sin precio'] and 'Sale 2 veces' in L[0] and 'foil 9,50 €' in L[0] and 'Sin precio' in L[3],L)
         ok('grupos','Tienes 3 de otra edición' in al('.other li')[0] and 'Tienes 2' in al('.have li')[0] and len(al('.unknown li'))==2,(al('.other li'),al('.have li'),al('.unknown li'))); desb('resultado'); axe('resultado')
         # elegir edición
