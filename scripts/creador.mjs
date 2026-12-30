@@ -1,5 +1,5 @@
 // Prepara lo que se descarga para crear mazos. Uso: node scripts/creador.mjs CARPETA
-// CARPETA lleva cartas.json, vocabulario.json, precons.json, combos.json y resumenes.json (salen de la base de cartas analizadas)
+// CARPETA lleva cartas.json, vocabulario.json, precons.json, combos.json, normas.json y resumenes.json (salen de la base de cartas analizadas)
 // y claves.json: [[primeros 12 caracteres de oracle_id, precio en céntimos, nombre], …] de la tabla «staples».
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ const put = (name, data, raw) => { const b = Buffer.isBuffer(data) ? data : gzip
 const cards = read("cartas"), vocabulary = read("vocabulario"), keys = new Map(read("claves").map(([k, , name]) => [name, k]));
 const key = (n) => keys.get(n) ?? keys.get(`${n} // ${n}`), lost = cards.filter((c) => !key(c[1])).map((c) => c[1]);
 put("cartas.dat", cards);
-put("apoyo.dat", { vocabulary, precons: read("precons"), combos: read("combos") });
+put("apoyo.dat", { vocabulary, precons: read("precons"), combos: read("combos"), rules: read("normas") });
 put("textos.dat", read("resumenes"));
 // Seis bytes por carta, en el mismo orden: con ellos se les pone el precio del día. A cero, las que no se han encontrado.
 put("claves.dat", Buffer.concat(cards.map((c) => Buffer.from(key(c[1]) ?? "000000000000", "hex"))), true);

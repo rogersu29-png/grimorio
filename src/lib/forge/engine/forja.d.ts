@@ -17,6 +17,6 @@ export function abrir(datos: Record<string, unknown>): Mesa;
 export function crear(m: Mesa, p: Pedido): Mazo;
 export function comandantes(m: Mesa, b: { colores?: number | null; temas?: string[]; estilo?: string; precioMax?: number | null; coleccion?: Map<number, number>; soloMias?: boolean; no?: number[] }, cuantos?: number): { carta: number; ejes: Eje[]; motivos: string[] }[];
 export function buscarEjes(m: Mesa, comandante: number, pedidos?: string[], cuantos?: number, mazo?: number[]): Eje[];
-export function entender(m: Mesa, texto: string): { temas: string[]; evitar: string[]; si: number[]; no: number[]; frases: string[]; dudas: string[]; estilo?: string; colores?: number; presupuesto?: number; precioMax?: number; sinCombos?: boolean };
+export function entender(m: Mesa, texto: string): { temas: string[]; evitar: string[]; si: number[]; no: number[]; frases: string[]; dudas: string[]; estilo?: string; colores?: number; presupuesto?: number; precioMax?: number; sinCombos?: boolean; /** Nivel de mesa, del 1 al 10. */ nivel?: number };
 export function arranque(m: Mesa, z: { cartas: { carta: number; copias: number; uso: string }[]; comandante: number }, manos?: number, semilla?: number): Arranque;
 export function letras(ident: number): string;

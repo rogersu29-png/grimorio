@@ -15,7 +15,7 @@ import { ManaCost } from "../Mana";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/display";
 import { Chip, manaOf } from "./Form";
-import { Combos, Mine, PieceGroups, PiecePanel, PieceRow, Start, Uses, cardsText, money, useName } from "./Parts";
+import { Combos, Mine, PieceGroups, PiecePanel, PieceRow, Start, TableLevel, Uses, cardsText, money, useName } from "./Parts";
 
 export const ResultSkeleton = () => <div className="flex flex-col gap-6" role="status" aria-label="Haciendo las cuentas"><Skeleton className="h-28 rounded-xl" /><Skeleton className="h-24 rounded-xl" /><Skeleton className="h-64 rounded-xl" /></div>;
 const Warnings = ({ list }: { list: string[] }) => <>{list.map((w) => <p key={w} className="warning rounded-md border bg-card p-4 text-sm">{w}</p>)}</>;
@@ -82,6 +82,7 @@ export function MadeResult({ made: z, forge, busy, noCombos, saved, onSave, onTh
         <div className="flex flex-col gap-2"><p className="text-sm text-muted-foreground">De qué va.{z.more.length > 0 && " Toca otro tema para rehacerlo."}</p><div className="flex flex-wrap gap-2">{z.themes.map((t) => <Chip key={t.key} on>{t.name}</Chip>)}{z.more.map((t) => <Chip key={t.key} onClick={() => onTheme(t.key)}>{t.name}</Chip>)}</div></div>
         <Warnings list={z.warnings} />
       </div>
+      <TableLevel level={z.level} />
       <div className="grid gap-8 md:grid-cols-2 md:gap-12"><Uses shape={z.shape} goals={z.goals} /><Start shape={z.shape} /></div>
       <PieceGroups list={z.cards} cards={cards} mark={(c) => (c.basic || !z.missing ? null : c.mine ? <Mine /> : money(c.price))} onOpen={(c) => show(c, c.use === "comandante" ? [] : c.why, c.use === "comandante" || c.basic ? undefined : () => swap(c))} />
       {z.shopping.length > 1 && <section className="shopping flex flex-col gap-2"><div className="flex items-center justify-between gap-4"><h2>Qué comprar primero</h2><Button variant="ghost" className="-mr-2 px-2" onClick={() => void copy(z.shopping.map((c) => `1 ${c.n}`).join("\n"))}><ClipboardCopy size={18} strokeWidth={1.75} />Copiar</Button></div><p className="text-sm text-muted-foreground">Por lo que mejora el mazo por cada euro. Debajo del precio, lo que llevas gastado.</p>
@@ -112,6 +113,7 @@ export function SwapsResult({ improved: z, forge, busy, noCombos, tweak, onTweak
         {z.faults.length > 0 && <div className="faults rounded-md border border-destructive/50 bg-card p-4 text-sm"><p className="font-medium">Primero, lo que no cumple</p><ul className="mt-1 flex flex-col gap-1">{z.faults.map((f) => <li key={f}>{f}</li>)}</ul></div>}
         <Warnings list={z.warnings} />
       </div>
+      <TableLevel level={z.level} before={z.levelBefore} partial={!!off?.size} />
       <section className="swaps flex flex-col gap-2"><h2>{n ? "Los cambios, por orden" : "No le cambiaría nada"}</h2><p className="text-sm text-muted-foreground">{n ? `Van del que más mejora al que menos. Toca una carta para ver qué hace.${z.done ? " No sigo porque los siguientes ya casi no se notan." : ""}` : "Con lo que me has puesto, no encuentro ningún cambio que se note."}</p>
         {tweak.add.length + tweak.keep.length + tweak.no.length > 0 && <div className="flex flex-wrap gap-2 py-2">{undo("add", "Con")}{undo("keep", "Se queda")}{undo("no", "Sin")}</div>}
         <ol>{z.swaps.map((s, k) => <li key={`${s.out?.i} ${s.in?.i} ${k}`} className="swap flex flex-col gap-1 border-b py-3 last:border-0">

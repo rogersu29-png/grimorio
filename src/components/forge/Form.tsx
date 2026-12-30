@@ -3,6 +3,7 @@ import { ChevronDown, X } from "lucide-react";
 import { normalize } from "../../lib/cards";
 import { cn } from "../../lib/cn";
 import type { Forge } from "../../lib/forge/client";
+import { levelOptions } from "../../lib/forge/levels";
 import type { Mode, Order } from "../../lib/forge/order";
 import type { Owned, Ready, Understood } from "../../lib/forge/types";
 import { useStore } from "../../lib/store";
@@ -32,6 +33,11 @@ export const Money = ({ label, value, onValue, hint = "Sin límite" }: { label: 
 
 export const StyleField = ({ value, onValue }: { value: string; onValue: (v: string) => void }) => (
   <div className="flex flex-col gap-2 text-sm text-muted-foreground">Estilo<Segmented label="Estilo" value={value} onValue={onValue} options={[{ id: "agresivo", label: "Agresivo" }, { id: "equilibrado", label: "Equilibrado" }, { id: "control", label: "Control" }]} /></div>
+);
+
+/** Del 1 al 10. Sin elegir, el mazo sale al nivel que salga. */
+export const LevelField = ({ value, onValue }: { value: string; onValue: (v: string) => void }) => (
+  <div className="level-field flex flex-col gap-2"><SelectField label="Nivel de mesa" value={value} onValue={onValue} options={levelOptions} /><p className="text-xs text-muted-foreground">Del 1, por gusto al tema, al 10, para competir.</p></div>
 );
 
 type Chief = Ready["leads"][number];
@@ -94,6 +100,7 @@ export function ForgeForm({ order: o, onOrder, ready, forge, free, busy, underst
         {o.themes.length > 0 && <div className="themes flex flex-wrap gap-2">{o.themes.map((k) => <Chip key={k} on label={`Quitar ${themeName(k)}`} onClick={() => onOrder({ themes: o.themes.filter((x) => x !== k) })}>{themeName(k)}<X size={16} strokeWidth={1.75} aria-hidden="true" /></Chip>)}</div>}
       </div>
       <StyleField value={o.style} onValue={(style) => onOrder({ style })} />
+      <LevelField value={o.level} onValue={(level) => onOrder({ level })} />
       {o.mode !== "mine" && <div className="grid grid-cols-2 gap-4"><Money label="Para gastar" value={o.spend} onValue={(spend) => onOrder({ spend })} />
         {shop ? <Field label="Cartas que cambiar"><Input className="text-foreground" inputMode="numeric" maxLength={2} value={o.changes} onChange={(e) => onOrder({ changes: e.target.value.replace(/\D/g, "") })} /></Field> : <Money label="Máximo por carta" value={o.max} onValue={(max) => onOrder({ max })} />}</div>}
       <div className="flex flex-col gap-3">

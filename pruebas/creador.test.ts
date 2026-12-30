@@ -3,6 +3,8 @@
 import "./ts.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { LEVELS, OFFICIAL } from "../src/lib/forge/levels.ts";
+import { NOMBRES, OFICIALES } from "../src/lib/forge/engine/nivel.js";
 import type { Api, Improved, Made, Owned, Ready, Wish } from "../src/lib/forge/types.ts";
 
 let n = 0;
@@ -17,7 +19,7 @@ let id = 0;
 const ask = <K extends keyof Api>(what: K, given: Api[K]["with"]) => new Promise<Awaited<Api[K]["gives"]>>((yes, no) => { waiting.set(++id, (r) => (r.bad ? no(new Error(r.bad)) : yes(r.ok as never))); port.onmessage({ data: { id, do: what, with: given } }); });
 const file = (f: string) => { const b = readFileSync(new URL(`../public/creador/${f}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const open = (prices: ArrayBuffer | null = null) => ask("open", { cards: file("cartas.dat"), support: file("apoyo.dat"), keys: file("claves.dat"), prices });
-const WISH: Wish = { style: "equilibrado", themes: [], budget: null, cardMax: null, avoid: [], noCombos: false, onlyMine: false, no: [], keep: [], add: [], seed: 7 };
+const WISH: Wish = { style: "equilibrado", themes: [], budget: null, cardMax: null, avoid: [], noCombos: false, onlyMine: false, level: null, no: [], keep: [], add: [], seed: 7 };
 
 const ready: Ready = await open(), lead = (name: string) => ready.leads.find((l) => l.n === name)!;
 ok("sin precios del día lo dice", ready.fresh, false);
@@ -90,6 +92,32 @@ const krenko = lead("Krenko, Mob Boss").i;
   const z = await ask("make", { lead: krenko, wish: { ...WISH, add: [up.i, fake.i] }, owned: [] }), price = (i: number) => z.cards.find((c) => c.i === i)?.price;
   ok("usa el precio de hoy", [again.fresh, price(up.i)], [true, up.price * 2]);
   ok("un desplome imposible no cuenta", price(fake.i), fake.price);
+}
+{
+  // Nivel de mesa: diez propios y los cinco oficiales.
+  ok("la pantalla y el motor llaman igual a los niveles", [LEVELS, OFFICIAL], [NOMBRES, OFICIALES]);
+  const short = (z: Made | Improved) => z.warnings.some((w) => w.includes("se queda en el nivel")), said = (z: Made | Improved, want: number) => z.level.level === want || short(z), allowed = (z: Made | Improved, want: number) => z.level.rules.every((r) => r.floor <= Math.ceil(want / 2));
+  for (const [name, level, budget] of [["Krenko, Mob Boss", 2, 5000], ["Talrand, Sky Summoner", 4, 5000], ["Atraxa, Praetors' Voice", 6, null], ["The Ur-Dragon", 8, null], ["Krenko, Mob Boss", 10, 3000]] as [string, number, number | null][]) {
+    const z = await ask("make", { lead: lead(name).i, wish: { ...WISH, budget, level }, owned: [] });
+    legal(`nivel ${level}`, z);
+    ok(`nivel ${level}: llega o lo dice`, said(z, level));
+    ok(`nivel ${level}: no lleva nada que sus normas no admitan`, allowed(z, level));
+    ok(`nivel ${level}: dentro del dinero`, budget === null || z.missing <= budget);
+  }
+  const z = await ask("make", { lead: krenko, wish: { ...WISH, level: 9, noCombos: true }, owned: [] });
+  ok("sin combos, tampoco para subir de nivel", z.combos.filter((c) => c.two), []);
+  const low = await ask("make", { lead: krenko, wish: { ...WISH, level: 2 }, owned: [] }), other = low.cards.find((c) => !c.basic && c.use !== "comandante" && c.use !== "tierra")!, w = await ask("make", { lead: krenko, wish: { ...WISH, level: 2, no: [other.i], keep: low.cards.filter((c) => c !== other && !c.basic && c.use !== "comandante").map((c) => c.i) }, owned: [] });
+  ok("cambiar una carta no mueve el nivel", Math.abs(w.level.level - low.level.level) <= 1 && allowed(w, 2));
+  const p = ready.precons.find((x) => x.name === "Squirreled Away") ?? ready.precons[0], shop = (level: number | null, changes: number) => ask("improve", { from: { precon: p.id }, wish: { ...WISH, level }, owned: [], changes }) as Promise<Improved>;
+  const same = await shop(null, 10), up = await shop(6, 20), down = await shop(2, 20);
+  ok("sin pedir nivel, también lo dice", same.level.level >= 1 && same.level.level <= 10 && same.level.parts.length === 6);
+  ok("sube y baja un mazo de tienda", [said(up, 6), said(down, 2), up.level.level > up.levelBefore.level, down.level.level < down.levelBefore.level], [true, true, true, true]);
+  legal("de tienda, subido", up); legal("de tienda, bajado", down);
+  ok("cambia como mucho lo que se le deja", [up, down].every((x) => x.swaps.length <= 20));
+  const strong = [...z.cards.filter((c) => c.use !== "comandante").map((c): [string, number] => [c.n, c.copies])], mild = await ask("improve", { from: { chiefs: ["Krenko, Mob Boss"], cards: strong }, wish: { ...WISH, level: 4 }, owned: [], changes: 40 }) as Improved;
+  ok("al bajar quita lo que ese nivel no admite", said(mild, 4) && allowed(mild, 4) && mild.levelBefore.level > mild.level.level);
+  const u = await ask("understand", "Zombis, nivel 7");
+  ok("entiende el nivel escrito", [u.level, u.doubts], [7, []]);
 }
 {
   const t = await ask("texts", file("textos.dat"));

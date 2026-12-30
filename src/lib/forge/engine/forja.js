@@ -149,10 +149,12 @@ export function sueltas(m, ejes, pesos = PESOS) {
     return v;
 }
 export const aporta = (c, e) => ((c.da.get(e.tema) ?? 0) / 3) * e.dan + ((c.busca.get(e.tema) ?? 0) / 3) * e.usan;
-// ---------- valorar un mazo ----------
-/** Suma lo que aporta un mazo sin contar tierras. Guarda cuentas para probar cambios deprisa. */
+/** Pasado el tope, lo que se añade casi no cuenta: diez cartas de robar ayudan, treinta no. */
+export const conTope = (x, t) => (x <= t ? x : t + (x - t) * 0.1);
 export class Cuenta {
     /** Un añadido por carta, si quien la usa lo pone (el optimizador: cuánto encaja con el mazo). */ extra = null;
+    /** Empuje hacia un nivel de mesa: lo que aporta cada carta a cada parte, con un tope a partir del cual ya casi no suma. */ empuje = null;
+    lleva = new Float64Array(4);
     usos = new Float64Array(USOS.length);
     da;
     busca;
@@ -182,6 +184,9 @@ export class Cuenta {
         for (let k = 0; k < 6; k++)
             v += this.p.curva * this.cur(k, this.curva[k]);
         this.ejes.forEach((e, k) => { v += this.p.eje * e.fuerza * (e.dan * this.lleno(this.da[k], e.llena) + e.usan * this.lleno(this.busca[k], 12)); });
+        if (this.empuje)
+            for (let k = 0; k < 4; k++)
+                v += this.empuje.pesos[k] * conTope(this.lleva[k], this.empuje.topes[k]);
         return v;
     }
     /** Cuánto cambia el valor al meter (o quitar) una carta. */
@@ -199,6 +204,13 @@ export class Cuenta {
             if (b)
                 v += this.p.eje * e.fuerza * e.usan * (this.lleno(this.busca[k] + signo * b, 12) - this.lleno(this.busca[k], 12));
         }
+        const E = this.empuje;
+        if (E)
+            for (let k = 0; k < 4; k++) {
+                const a = E.partes[k][c.i];
+                if (a)
+                    v += E.pesos[k] * (conTope(this.lleva[k] + signo * a, E.topes[k]) - conTope(this.lleva[k], E.topes[k]));
+            }
         return v;
     }
     /** Lo que vale por sí misma, menos lo que pesa pedir muchos símbolos de un color en mazos de varios. */
@@ -210,7 +222,9 @@ export class Cuenta {
         this.usos[k] += signo * c.usos[k]; this.curva[casilla(c.mv)] += signo; for (let k = 0; k < this.ejes.length; k++) {
         this.da[k] += signo * this.D[k][c.i];
         this.busca[k] += signo * this.B[k][c.i];
-    } }
+    } if (this.empuje)
+        for (let k = 0; k < 4; k++)
+            this.lleva[k] += signo * this.empuje.partes[k][c.i]; }
 }
 // ---------- tierras ----------
 /** Cuántas tierras: media de coste y cuánto maná barato lleva (regla de Frank Karsten para mazos de 99). */
@@ -321,7 +335,7 @@ export function crear(m, p, pesos = PESOS) {
         avisos.push(`Solo el comandante ya cuesta ${(jefeCuesta / 100).toFixed(2).replace(".", ",")} €, más que el presupuesto.`);
     const suelta = sueltas(m, ejes, pesos), pool = m.cartas.filter((c) => !c.tierra && vale(c) && (pagable(c) || base.has(c.i)));
     // Se trabaja con las mejores en conjunto y las mejores de cada uso: con mil y pico basta y va deprisa.
-    const total = (c) => suelta[c.i] + c.usos.reduce((a, b) => a + b, 0) * 0.5, orden = pool.slice().sort((a, b) => total(b) - total(a)), elegibles = new Set(orden.slice(0, 900));
+    const total = (c) => suelta[c.i] + c.usos.reduce((a, b) => a + b, 0) * 0.5 + (p.extra ? p.extra[c.i] : 0) + (p.empuje ? p.empuje.pesos.reduce((s, w, k) => s + w * p.empuje.partes[k][c.i], 0) : 0), orden = pool.slice().sort((a, b) => total(b) - total(a)), elegibles = new Set(orden.slice(0, 900));
     USOS.forEach((_, k) => { let n = 0; for (const c of orden)
         if (c.usos[k] >= 0.5 && n++ < 90)
             elegibles.add(c); });
@@ -346,6 +360,10 @@ export function crear(m, p, pesos = PESOS) {
         let gasto = 0;
         if (abarata)
             cu.pesadas = 0.5;
+        if (p.extra)
+            cu.extra = p.extra;
+        if (p.empuje)
+            cu.empuje = p.empuje;
         const meter = (c) => { cu.mover(c, 1); dentro.add(c.i); gasto += base.has(c.i) ? 0 : Math.max(0, precio(c)); }, sacar = (c) => { cu.mover(c, -1); dentro.delete(c.i); gasto -= base.has(c.i) ? 0 : Math.max(0, precio(c)); };
         const clavadas = new Set(fijas.filter((i) => !m.cartas[i].tierra));
         for (const i of clavadas)
@@ -691,6 +709,11 @@ export function entender(m, texto) {
                 e.colores = (e.colores ?? 0) | (1 << k);
                 e.frases.push(`Color ${n}`);
             }
+        const nv = /\bnivel(?: de mesa)?\s*(\d{1,2})\b/.exec(trozo), alto = /\bcedh\b|\bcompetitiv|\bde torneo\b/.test(trozo);
+        if ((nv && Number(nv[1]) >= 1 && Number(nv[1]) <= 10) || alto) {
+            e.nivel = nv ? Number(nv[1]) : 10;
+            e.frases.push(`Nivel de mesa ${e.nivel}`);
+        }
         const una = /(?:ninguna|cada|una sola|cartas?)\D{0,40}?(?:mas de|menos de|maximo|hasta)\s*(\d+(?:[.,]\d+)?)\s*(?:€|eur)/.exec(trozo), tot = /(?:presupuesto|gastar|total|hasta|maximo|menos de)\D{0,15}(\d+(?:[.,]\d+)?)\s*(?:€|eur)/.exec(trozo), eu = (s) => Math.round(Number(s.replace(",", ".")) * 100);
         if (una) {
             e.precioMax = eu(una[1]);

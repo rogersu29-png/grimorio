@@ -1,7 +1,8 @@
 // Optimiza un mazo de Commander que ya existe: busca errores, ajusta las tierras y propone cambios, del que más mejora al que menos.
 // Usa las mismas cuentas que el creador (forja.ts), así que los dos opinan igual sobre una carta.
 import { abrir, arranque, aporta, buscarEjes, casilla, Cuenta, CURVA, cuantasTierras, cuantos, ejeCaro, leerLista, letras, METAS, porque, probada, sueltas, USOS, USO_ES } from "./forja.js";
-import { aUnaCarta, buscarCombos } from "./combos.js";
+import { aUnaCarta, buscarCombos, SUAVES } from "./combos.js";
+import { empujar, LIMITES, medidor, medir, puntos } from "./nivel.js";
 void abrir;
 const CABEZA = /^(?:\/\/\s*)?(commanders?|comandantes?|deck|mainboard|main|mazo|sideboard|banquillo|maybeboard|considering|tokens?|fichas|companion|compa[ñn]ero)\b[^a-z0-9]*\d*[^a-z0-9]*$/i;
 /** Lee una lista pegada de cualquier programa. El banquillo, las fichas y las dudosas no cuentan. */
@@ -167,9 +168,95 @@ export function encaje(m, jefes, mazo, w = ENCAJE) {
     }
     return sal;
 }
+const VACIO = { manos: 0, buena: 0, turno: 0, puntual: 0, atascada: 0, gastado: 0 };
 /** Optimiza sin crear combos de dos cartas sin querer: si aparece uno, esa carta no entra y se busca otra. */
 export function optimizar(m, e, pesos = PESAN, conEncaje = ENCAJE) {
-    let r = unaVez(m, e, pesos, conEncaje);
+    if (e.normas && e.nivel)
+        return alNivel(m, e, pesos, conEncaje);
+    return sinQuerer(m, e, pesos, conEncaje, 0, false);
+}
+/** Prueba cuánto hay que empujar hacia cartas más fuertes o más flojas para caer en el nivel pedido. */
+function alNivel(m, e, pesos, conEncaje) {
+    const meta = e.nivel, va = (mu, prisa) => sinQuerer(m, e, pesos, conEncaje, mu, prisa), f = (r) => r.nivel.fuerza, r0 = va(0, true);
+    if (Math.abs(f(r0) - meta) <= 0.45)
+        return va(0, false);
+    // Al bajar se empuja fuerte y se para en cuanto llega: los cambios justos. Al subir se busca el empuje, porque cada cambio también mejora el mazo.
+    if (f(r0) > meta) {
+        const de = (r) => Math.abs(f(r) - meta);
+        let mu = 0, dif = de(r0);
+        for (const x of [-45, -90, -12, -4]) {
+            const d = de(va(x, true));
+            if (d < dif - 1e-9) {
+                dif = d;
+                mu = x;
+            }
+            if (dif <= 0.45)
+                break;
+        }
+        return va(mu, false);
+    }
+    // De alta potencia para arriba se suele ganar con un combo corto: si no lleva ninguno, se le busca uno que quepa.
+    if (meta >= 8 && e.combos && !e.sinCombos && !r0.combos.some((c) => c.dos && c.gana)) {
+        const par = parPara(m, e, e.combos);
+        if (par) {
+            const con = { ...e, par, meter: [...new Set([...(e.meter ?? []), ...par.filter((i) => !e.cartas.has(i))])] }, r = sinQuerer(m, con, pesos, conEncaje, 0, true);
+            if (f(r) > f(r0) && par.every((i) => r.final.some((x) => x.carta === i) || e.jefes.includes(i))) {
+                e = con;
+                if (Math.abs(f(r) - meta) <= 0.45)
+                    return va(0, false);
+                if (f(r) > meta)
+                    return va(-20, false);
+            }
+        }
+    }
+    let a = 0, b = 45, mejor = 0, dif = Math.abs(f(r0) - meta);
+    for (let k = 0; k < 6; k++) {
+        const x = k === 0 ? b : (a + b) / 2, r = va(x, true), d = Math.abs(f(r) - meta);
+        if (d < dif - 1e-9) {
+            dif = d;
+            mejor = x;
+        }
+        if (d <= 0.25)
+            break;
+        if (k === 0) {
+            if (f(r) < meta)
+                break;
+            continue;
+        }
+        if (f(r) < meta)
+            a = x;
+        else
+            b = x;
+    }
+    return va(mejor, false);
+}
+/** El combo de dos cartas que gana y mejor le cuadra al mazo: barato de maná, de su color y dentro de lo que se quiere gastar. */
+export function parPara(m, e, rec) {
+    const C = (i) => m.cartas[i], ident = e.jefes.reduce((n, i) => n | C(i).ident, 0), hay = new Set([...e.cartas.keys(), ...e.jefes]), no = new Set(e.no ?? []), of = new Set(Object.values(e.normas.oficial).flat()), evitar = (e.evitar ?? []).map((x) => m.papel.get(x)), techo = e.presupuesto == null ? Infinity : e.presupuesto * 0.45, mia = (i) => hay.has(i) || (e.coleccion?.get(i) ?? 0) > 0;
+    const vale = (i) => hay.has(i) || (!no.has(i) && !(C(i).ident & ~ident) && (mia(i) || (!e.soloMias && C(i).precio >= 0 && C(i).precio <= Math.min(techo, e.precioMax ?? Infinity))) && !evitar.some((p) => p !== undefined && (C(i).papeles.get(p) ?? 0) >= 2)), cuesta = (i) => (mia(i) ? 0 : C(i).precio);
+    let mejor = null, mj = -Infinity;
+    for (const x of rec.recetas) {
+        if (x.piezas.length !== 2 || !rec.da[x.da][1] || SUAVES.has(x.da))
+            continue;
+        const [a, b] = x.piezas.map((p) => p.filter(vale));
+        for (const i of a)
+            for (const j of b) {
+                if (i === j)
+                    continue;
+                const mv = [i, j].reduce((n, k) => n + (e.jefes.includes(k) ? 0 : C(k).mv), 0), pr = cuesta(i) + cuesta(j);
+                if (mv > 9 || pr > techo)
+                    continue;
+                const v = 2 * [i, j].filter((k) => hay.has(k)).length + C(i).fama + C(j).fama - mv / 6 - pr / 12000 - (x.pide ? 0.4 : 0) - (x.da === "bicho" ? 0.7 : 0) - 0.15 * [i, j].filter((k) => of.has(k) && !hay.has(k)).length;
+                if (v > mj) {
+                    mj = v;
+                    mejor = [i, j];
+                }
+            }
+    }
+    return mejor;
+}
+function sinQuerer(m, e, pesos, conEncaje, mu, prisa) {
+    let r = unaVez(m, e, pesos, conEncaje, mu, prisa);
     if (!e.combos)
         return r;
     const no = [...(e.no ?? [])], metidas = new Set(e.meter ?? []);
@@ -178,14 +265,16 @@ export function optimizar(m, e, pesos = PESAN, conEncaje = ENCAJE) {
         if (!malas.length)
             break;
         no.push(...malas);
-        r = unaVez(m, { ...e, no }, pesos, conEncaje);
+        r = unaVez(m, { ...e, no }, pesos, conEncaje, mu, prisa);
     }
     return r;
 }
-function unaVez(m, e, pesos, conEncaje) {
+/** «mu» empuja hacia cartas fuertes (más) o flojas (menos); «prisa» se salta las partidas de prueba. */
+function unaVez(m, e, pesos, conEncaje, mu, prisa) {
     const est = e.estilo ?? "equilibrado", jefe = m.cartas[e.jefes[0]], ident = e.jefes.reduce((n, i) => n | m.cartas[i].ident, 0), nc = cuantos(ident), col = e.coleccion ?? new Map(), T = 100 - e.jefes.length - (e.aparte ?? 0), fallos = [], avisos = [];
-    const C = (i) => m.cartas[i], meter = new Set((e.meter ?? []).filter((i) => (C(i).ident & ~ident) === 0 && !e.jefes.includes(i) && !e.cartas.has(i))), clavadas = new Set([...(e.proteger ?? []), ...meter]), no = new Set([...(e.no ?? []), ...e.jefes]), evitar = (e.evitar ?? []).map((x) => m.papel.get(x)).filter((x) => x !== undefined);
+    const C = (i) => m.cartas[i], meter = new Set((e.meter ?? []).filter((i) => (C(i).ident & ~ident) === 0 && !e.jefes.includes(i) && !e.cartas.has(i))), clavadas = new Set([...(e.proteger ?? []), ...meter, ...(e.par ?? [])]), no = new Set([...(e.no ?? []), ...e.jefes]), evitar = (e.evitar ?? []).map((x) => m.papel.get(x)).filter((x) => x !== undefined);
     const mia = (i) => C(i).basica || (col.get(i) ?? 0) > 0, precio = (c) => (mia(c.i) ? 0 : c.precio), bolsa = e.presupuesto == null ? Infinity : Math.max(0, e.presupuesto);
+    const baja = !!(e.normas && e.nivel) && medir(medidor(m, e.normas), e.jefes, e.cartas, []).fuerza > e.nivel;
     // --- lo que está mal de entrada
     const original = new Map(e.cartas), fuera = [];
     for (const [i, n] of original) {
@@ -197,10 +286,40 @@ function unaVez(m, e, pesos, conEncaje) {
             for (let k = maxCopias(c); k < n; k++)
                 fuera.push({ i, por: maxCopias(c) === 1 ? "En Commander solo puede ir una copia" : `Solo pueden ir ${maxCopias(c)} copias` });
     }
+    const nombres = (l) => l.slice(0, 4).map((i) => C(i).es).join(", ") + (l.length > 4 ? ` y ${l.length - 4} más` : "");
+    // Nivel pedido: fuera lo que sus normas no admiten. Si es para bajar, nada de compras caras.
+    const med = e.normas ? medidor(m, e.normas) : null, lim = med && e.nivel ? LIMITES[Math.ceil(e.nivel / 2)] : null, of = (i) => med.grupo.has(i), mana = (i) => med.grupo.get(i) === "mana";
+    if (med && lim) {
+        const hay = [...original.keys()].filter((i) => !(C(i).ident & ~ident)), flojo = (a, b) => Number(clavadas.has(a)) - Number(clavadas.has(b)) || C(a).fama - C(b).fama, echa = (l, cuantas, por) => { for (const i of l.sort(flojo).slice(0, Math.max(0, cuantas))) {
+            if (clavadas.has(i)) {
+                avisos.push(`${C(i).es} no cabe en el nivel ${e.nivel}, pero la has marcado para quedarse.`);
+                continue;
+            }
+            if (!fuera.some((x) => x.i === i)) {
+                fuera.push({ i, por });
+                no.add(i);
+            }
+        } }, quedan = (f) => hay.filter((i) => f(i) && !no.has(i)), ya = (f) => e.jefes.filter(f).length;
+        if (!lim.tierras)
+            echa(quedan((i) => med.sinTierras.has(i)), 99, "Deja a la mesa sin tierras, y a ese nivel no se admite");
+        echa(quedan(mana), quedan(mana).length + ya(mana) - lim.mana, "Es maná rápido de la lista oficial");
+        echa(quedan(of), quedan(of).length + ya(of) - lim.of, lim.of ? `A ese nivel solo caben ${lim.of} de la lista oficial` : "Está en la lista oficial de las que cambian la partida");
+        echa(quedan((i) => med.turnos.has(i)), quedan((i) => med.turnos.has(i)).length - lim.turnos, "Con dos cartas de turno extra ya se sube de nivel");
+        const echadas = [...new Set(fuera.map((x) => x.i))].filter((i) => no.has(i));
+        if (echadas.length)
+            fallos.push(`Para el nivel ${e.nivel} sobra${echadas.length > 1 ? "n" : ""} ${nombres(echadas)}.`);
+    }
     // Combos: los que lleva se cuidan, o se rompen si no quiere ninguno.
     const conJefes = (h) => new Set([...h.keys(), ...e.jefes]), limpias = new Map([...original].filter(([i]) => !(C(i).ident & ~ident))), pesa = (i) => (e.jefes.includes(i) ? 9 : 0) + (clavadas.has(i) ? 4 : 0) + C(i).fama;
+    for (const x of fuera)
+        if (no.has(x.i))
+            limpias.delete(x.i);
+    const romper = (c) => e.sinCombos || (lim !== null && !lim.dos && (c.dos || c.da === "turnos"));
     let antesCombos = e.combos ? buscarCombos(e.combos, conJefes(limpias), pesa) : [];
-    if (e.combos && e.sinCombos)
+    const respetados = antesCombos.filter((c) => !romper(c));
+    if (e.combos)
+        antesCombos = antesCombos.filter(romper);
+    if (e.combos)
         for (let k = 0; k < 12 && antesCombos.length; k++) {
             const c = antesCombos[0], q = c.cartas.filter((i) => !e.jefes.includes(i) && !clavadas.has(i)).sort((a, b) => (c.otras[c.cartas.indexOf(a)].length - c.otras[c.cartas.indexOf(b)].length) || C(a).fama - C(b).fama)[0];
             if (q === undefined) {
@@ -209,16 +328,16 @@ function unaVez(m, e, pesos, conEncaje) {
                 continue;
             }
             fuera.push({ i: q, por: `Hace combo con ${c.cartas.filter((i) => i !== q).map((i) => C(i).es).join(" y ")}` });
-            fallos.push(`Lleva un combo: ${c.cartas.map((i) => C(i).es).join(" + ")}.`);
+            fallos.push(`Lleva un combo${e.sinCombos ? "" : " de dos cartas"}: ${c.cartas.map((i) => C(i).es).join(" + ")}.`);
             limpias.delete(q);
             no.add(q);
-            antesCombos = buscarCombos(e.combos, conJefes(limpias), pesa);
+            antesCombos = buscarCombos(e.combos, conJefes(limpias), pesa).filter(romper);
         }
-    else
-        for (const c of antesCombos)
-            for (const i of c.cartas)
-                clavadas.add(i);
-    const mal = [...new Set(fuera.map((x) => x.i))].filter((i) => C(i).ident & ~ident || original.get(i) > maxCopias(C(i))), nombres = (l) => l.slice(0, 4).map((i) => C(i).es).join(", ") + (l.length > 4 ? ` y ${l.length - 4} más` : ""), deColor = mal.filter((i) => C(i).ident & ~ident), repes = mal.filter((i) => !(C(i).ident & ~ident));
+    antesCombos = respetados;
+    for (const c of antesCombos)
+        for (const i of c.cartas)
+            clavadas.add(i);
+    const mal = [...new Set(fuera.map((x) => x.i))].filter((i) => C(i).ident & ~ident || original.get(i) > maxCopias(C(i))), deColor = mal.filter((i) => C(i).ident & ~ident), repes = mal.filter((i) => !(C(i).ident & ~ident));
     if (deColor.length)
         fallos.push(`${deColor.length === 1 ? "Una carta no es" : `${deColor.length} cartas no son`} de los colores del comandante: ${nombres(deColor)}.`);
     if (repes.length)
@@ -232,7 +351,7 @@ function unaVez(m, e, pesos, conEncaje) {
     const sano = new Map(original);
     for (const x of fuera)
         quitar(sano, x.i);
-    const suma = (x) => [...x.values()].reduce((a, b) => a + b, 0), trae = suma(original), van = trae + e.jefes.length + (e.aparte ?? 0); // «aparte»: cartas del mazo que esta base no conoce; ocupan su sitio y no se tocan
+    const suma = (x) => [...x.values()].reduce((a, b) => a + b, 0), trae = suma(original), van = trae + e.jefes.length + (e.aparte ?? 0); /* «aparte»: cartas del mazo que esta base no conoce; ocupan su sitio y no se tocan */
     if (van !== 100)
         fallos.push(van > 100 ? `Tiene ${van} cartas: sobran ${van - 100}.` : `Tiene ${van} cartas: faltan ${100 - van}.`);
     // --- de qué va y con qué se mide
@@ -259,8 +378,8 @@ function unaVez(m, e, pesos, conEncaje) {
     const nTierras = (h) => { let n = 0; for (const [i, k] of h)
         if (C(i).tierra)
             n += k; return n; };
-    const objetivo = conviene(sano), hueco = T - objetivo, parece = encaje(m, e.jefes, lista0, conEncaje), extra = parece.map((v, i) => v + (!C(i).tierra && C(i).mv <= 2 && C(i).usos[0] >= 1 ? 0.6 : 0) + (meter.has(i) ? 60 : 0));
-    const guardado = new Map([...meter].filter((i) => C(i).tierra).map((i) => [i, 60])), montar = (h, gasto = 0) => { const s = { cu: new Cuenta(ejes, est, pesos, metas, hueco, nc >= 3 ? 0.18 : nc === 2 ? 0.07 : 0, nc ? 2.5 : 0, D, B), ti: new Tierras(ident, simbolosDe(h), Math.max(nTierras(h), objetivo - 2), ejes, guardado), hay: new Map(h), gasto }; s.cu.extra = extra; if (abarata)
+    const fuerte = mu ? empujar(med, ident, mu) : null, objetivo = conviene(sano), hueco = T - objetivo, parece = encaje(m, e.jefes, lista0, conEncaje), extra = parece.map((v, i) => v + (!C(i).tierra && C(i).mv <= 2 && C(i).usos[0] >= 1 ? 0.6 : 0) + (meter.has(i) ? 60 : 0) + (fuerte ? fuerte.extra[i] : 0));
+    const guardado = new Map([...meter].filter((i) => C(i).tierra).map((i) => [i, 60])), montar = (h, gasto = 0) => { const s = { cu: new Cuenta(ejes, est, pesos, metas, hueco, nc >= 3 ? 0.18 : nc === 2 ? 0.07 : 0, nc ? 2.5 : 0, D, B), ti: new Tierras(ident, simbolosDe(h), Math.max(nTierras(h), objetivo - 2), ejes, guardado), hay: new Map(h), gasto }; s.cu.extra = extra; s.cu.empuje = fuerte?.empuje ?? null; if (abarata)
         s.cu.pesadas = 0.5; for (const [i, n] of h)
         for (let k = 0; k < n; k++)
             (C(i).tierra ? s.ti : s.cu).mover(C(i), 1); return s; };
@@ -290,7 +409,41 @@ function unaVez(m, e, pesos, conEncaje) {
         if (w)
             tierras.push(w);
     }
-    const cabe = (s, c) => (s.hay.get(c.i) ?? 0) < Math.max(sano.get(c.i) ?? 0, c.basica ? 99 : 1) && s.gasto + (s.hay.has(c.i) ? 0 : cuesta(c.i)) <= bolsa;
+    // Hay cartas muy fuertes que fuera de su mazo no hacen nada: esas no se recomiendan.
+    const cuentaTipo = (t) => { let x = 0; const re = m.papel.get("reanima"); for (const [i, k] of limpias) {
+        const c = C(i);
+        if (t === "reanima" ? (c.papeles.get(re) ?? 0) >= 2 : t === "leyenda" ? /Legendary (Creature|Planeswalker)/.test(c.tipo) && c.mv <= 3 : t === "artenca" ? /Artifact|Enchantment/.test(c.tipo) : t === "hechizo" ? /Instant|Sorcery/.test(c.tipo) : t === "criatura" ? /Creature/.test(c.tipo) : t === "artefacto" ? /Artifact/.test(c.tipo) : /Enchantment/.test(c.tipo))
+            x += k;
+    } return x; };
+    const noRinden = new Set();
+    if (e.normas)
+        for (const [i, [t, x]] of Object.entries(e.normas.piden))
+            if (!meter.has(+i) && !original.has(+i) && !(C(+i).ident & ~ident) && (t === "combo" || (t === "leyenda" && e.jefes.some((j) => C(j).mv <= 3) ? false : cuentaTipo(t) < x)))
+                noRinden.add(+i);
+    const cabeNivel = (s, c) => { if (noRinden.has(c.i))
+        return false; if (!med || !lim)
+        return true; if (!lim.tierras && med.sinTierras.has(c.i))
+        return false; if (of(c.i)) {
+        if (!lim.of || (mana(c.i) && !lim.mana))
+            return false;
+        let a = e.jefes.filter(of).length, b = e.jefes.filter(mana).length;
+        for (const i of s.hay.keys())
+            if (of(i)) {
+                a++;
+                if (mana(i))
+                    b++;
+            }
+        if (a >= lim.of || (mana(c.i) && b >= lim.mana))
+            return false;
+    } if (med.turnos.has(c.i) && lim.turnos < 9) {
+        let t = 0;
+        for (const i of s.hay.keys())
+            if (med.turnos.has(i))
+                t++;
+        if (t >= lim.turnos)
+            return false;
+    } return true; };
+    const cabe = (s, c) => cabeNivel(s, c) && (s.hay.get(c.i) ?? 0) < Math.max(sano.get(c.i) ?? 0, c.basica ? 99 : 1) && s.gasto + (s.hay.has(c.i) ? 0 : cuesta(c.i)) <= bolsa;
     const mejorEntrar = (s, deTierra, lambda) => { let q = null, mj = -Infinity; const base = deTierra ? s.ti.valor() : 0; for (const c of deTierra ? tierras : cartas) {
         if (!cabe(s, c))
             continue;
@@ -310,7 +463,8 @@ function unaVez(m, e, pesos, conEncaje) {
             q = i;
         }
     } return q; };
-    const tope = e.cambios ?? 10;
+    // Lo que el nivel obliga a quitar cuenta dentro de las cartas que se pueden cambiar.
+    const pedidos = e.cambios ?? 10, tope = lim ? Math.max(0, pedidos - new Set(fuera.map((x) => x.i)).size) : pedidos;
     /** Hace todo el trabajo cobrando «lambda» por céntimo: se prueba con varios precios y gana el mejor mazo. */
     const trabajar = (lambda) => {
         const s = montar(sano);
@@ -349,7 +503,10 @@ function unaVez(m, e, pesos, conEncaje) {
             mete(s, y);
         }
         // 3. Cambio a cambio: siempre el que más suma. Lo ya cambiado se puede volver a cambiar.
+        const suma0 = (h) => medir(med, e.jefes, h, []).fuerza, resto = mu < 0 ? medir(med, e.jefes, arreglado, e.combos ? buscarCombos(e.combos, conJefes(arreglado), pesa) : []).fuerza - suma0(arreglado) : 0;
         for (let k = 0; k < tope + 30; k++) {
+            if (mu < 0 && suma0(s.hay) + resto <= e.nivel + 0.38)
+                break;
             const van = nuevas(), base = s.ti.valor();
             let mj = 0, par = null;
             const extra = (i, signo) => { const h = s.hay.get(i) ?? 0, a = arreglado.get(i) ?? 0; return signo > 0 ? (h >= a ? 1 : 0) : h > a ? -1 : 0; };
@@ -383,7 +540,7 @@ function unaVez(m, e, pesos, conEncaje) {
         }
         return { s, arreglado, flojo: flojo && nuevas() < tope, v: s.cu.valor() + s.ti.valor() };
     };
-    const pruebas = (bolsa === Infinity ? [0.00012] : bolsa === 0 ? [0] : [0.0001, 0.0004, 0.001, 0.0025, 0.006, 0.015]).map(trabajar), r = pruebas.reduce((a, b) => (b.v > a.v + 1e-9 ? b : a));
+    const pruebas = (bolsa === Infinity ? [baja ? 0.004 : 0.00012] : bolsa === 0 ? [0] : prisa ? [0.0004, 0.0025] : [0.0001, 0.0004, 0.001, 0.0025, 0.006, 0.015]).map(trabajar), r = pruebas.reduce((a, b) => (b.v > a.v + 1e-9 ? b : a));
     const combosFin = e.combos ? buscarCombos(e.combos, conJefes(r.s.hay), pesa) : [];
     for (const i of meter)
         if (!r.s.hay.has(i))
@@ -401,6 +558,8 @@ function unaVez(m, e, pesos, conEncaje) {
             const k = combosFin.find((x) => x.cartas.includes(c.i));
             return k ? `Completa un combo con ${k.cartas.filter((i) => i !== c.i).map((i) => C(i).es).join(" y ")}` : "La has pedido tú";
         }
+        if (mu > 0 && med.grupo.has(c.i))
+            return "Está en la lista oficial de las que cambian la partida";
         if (c.tierra) {
             const x = letras(c.colores & ident);
             return c.basica ? "Hace falta más maná de ese color" : `${x.length > 1 ? `Da ${x.length} de tus colores` : x ? "Da tu color" : "Es una tierra que además ayuda"}${c.girada ? "" : c.aMedias ? "" : " y no entra girada"}`;
@@ -415,6 +574,8 @@ function unaVez(m, e, pesos, conEncaje) {
         return l.filter((x) => !corto || !Object.values(USO_ES).includes(x)).slice(0, 2).join(". ") || (parece[c.i] > 0.5 ? "Encaja con lo que ya hace tu mazo" : c.fama > 0.35 ? "Muy jugada en estos colores" : "Rinde más que la que sale");
     };
     const porSale = (c, entra) => {
+        if (mu < 0 && !c.tierra && !entra?.tierra && puntos(med, c, ident) >= 0.1)
+            return `Pesa mucho para el nivel ${e.nivel}`;
         if (c.tierra) {
             if (entra && !entra.tierra)
                 return `Llevas ${nTierras(s.hay)} tierras y te basta con ${conviene(s.hay)}`;
@@ -536,7 +697,7 @@ function unaVez(m, e, pesos, conEncaje) {
             if (!c.basica)
                 total += Math.max(0, c.precio) * k;
         }
-        return { cartas: suma(sinArreglar ?? h) + e.jefes.length, tierras: nTierras(h), usos, curva, medio: n ? mv / n : 0, fuentes, giradas, valor: q.cu.valor() + q.ti.valor(), total, arranque: arranque(m, comoMazo(h), 4000, 97) };
+        return { cartas: suma(sinArreglar ?? h) + e.jefes.length, tierras: nTierras(h), usos, curva, medio: n ? mv / n : 0, fuentes, giradas, valor: q.cu.valor() + q.ti.valor(), total, arranque: prisa ? VACIO : arranque(m, comoMazo(h), 4000, 97) };
     };
     const comoMazo = (h) => ({ comandante: e.jefes[0], cartas: [...h].map(([i, n]) => ({ carta: i, copias: n, uso: C(i).tierra ? "tierra" : "otra" })) });
     const fin = r.s, final = e.jefes.map((j) => ({ carta: j, copias: 1, mia: true, uso: "comandante", motivos: ejes.map((x) => x.nombre), valor: 0 }));
@@ -564,7 +725,12 @@ function unaVez(m, e, pesos, conEncaje) {
         avisos.push(`${sin} ${sin === 1 ? "carta no tiene" : "cartas no tienen"} precio.`);
     if (bolsa < Infinity && r.s.gasto > bolsa)
         avisos.push(`Me paso de ${eur(bolsa)}.`);
-    return { jefes: e.jefes, ejes, metas: Object.fromEntries(USOS.map((u, k) => [u, metas[k]])), objetivo: conviene(fin.hay), fallos, cambios, antes: foto(sano, original), despues: foto(fin.hay), final, flojas, listo: r.flojo, avisos, gasto: gastado,
+    const nivel = (h) => (med ? medir(med, e.jefes, h, e.combos ? buscarCombos(e.combos, conJefes(h), pesa) : []) : null), nivelFin = nivel(fin.hay);
+    if (e.par && e.par.every((i) => fin.hay.has(i) || e.jefes.includes(i)))
+        avisos.push(`A nivel ${e.nivel} se suele ganar con un combo corto, así que he buscado uno barato: ${e.par.map((i) => C(i).es).join(" + ")}. Si no quieres combos, pídelo sin ellos.`);
+    if (e.nivel && nivelFin && !prisa && nivelFin.nivel !== e.nivel)
+        avisos.push(`Con ${pedidos === 1 ? "un cambio" : `${pedidos} cambios`}${bolsa < Infinity ? ` y ${eur(bolsa)}` : ""} se queda en el nivel ${nivelFin.nivel}. Para llegar al ${e.nivel}, deja cambiar más cartas${bolsa < Infinity && nivelFin.nivel < e.nivel ? " o gasta más" : ""}.`);
+    return { nivelAntes: nivel(original), nivel: nivelFin, jefes: e.jefes, ejes, metas: Object.fromEntries(USOS.map((u, k) => [u, metas[k]])), objetivo: conviene(fin.hay), fallos, cambios, antes: foto(sano, original), despues: foto(fin.hay), final, flojas, listo: r.flojo, avisos, gasto: gastado,
         combos: combosFin.map((c) => ({ ...c, nuevo: !antesCombos.some((a) => a.nombre === c.nombre) && !c.cartas.every((i) => original.has(i) || e.jefes.includes(i)) })),
         casi: e.combos && !e.sinCombos ? aUnaCarta(m, e.combos, conJefes(fin.hay), (i) => (C(i).ident & ~ident) === 0 && !no.has(i) && (mia(i) || (!e.soloMias && C(i).precio >= 0 && (e.precioMax == null || C(i).precio <= e.precioMax) && C(i).precio <= bolsa)), (i) => Math.max(0, precio(C(i))), mia) : [] };
 }

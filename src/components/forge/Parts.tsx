@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import type { Card } from "../../lib/api";
 import { eur, num, plural } from "../../lib/cards";
 import { cn } from "../../lib/cn";
 import type { Forge } from "../../lib/forge/client";
-import type { ComboView, Piece, Placed, Shape } from "../../lib/forge/types";
+import { LEVELS, OFFICIAL, RULES } from "../../lib/forge/levels";
+import type { ComboView, Level, Piece, Placed, Shape } from "../../lib/forge/types";
 import { useStore } from "../../lib/store";
 import { CardImage } from "../CardList";
 import { Curve } from "../Curve";
@@ -29,6 +30,33 @@ export function Uses({ shape, goals, before }: { shape: Shape; goals: Record<str
         <li key={k} className="flex flex-col gap-1.5 text-sm"><span className="flex justify-between gap-4"><span>{name}</span><span className="shrink-0">{was !== n && <span className="text-muted-foreground">{one(was)} → </span>}<b className="font-semibold">{one(n)}</b> <span className="text-muted-foreground">de {a} a {b}</span></span></span>
           <span className="relative block h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true"><i className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: at(n) }} /><i className="absolute inset-y-0 opacity-70" style={{ left: at(a), width: `${((Math.min(b, FULL) - a) / FULL) * 100}%`, background: "repeating-linear-gradient(135deg,var(--muted-foreground) 0 1px,transparent 1px 4px)" }} /></span></li>); })}</ul>
       <p className="text-xs text-muted-foreground">La zona rayada es lo recomendable para este estilo.</p>
+    </section>
+  );
+}
+
+const PARTS: Record<string, string> = { rapido: "Maná rápido", busca: "Buscar cartas en la biblioteca", responde: "Responder a los demás", roba: "Robar cartas por poco maná", jugada: "Cartas de las más jugadas", tierras: "Tierras que no frenan" };
+/** Dónde quedan, en esas barras, un mazo de tienda y uno de torneo. */
+const SHOP = 3, TOP = 9.5;
+/** El nivel de mesa: cómo juega, del 1 al 10, y qué mesa oficial le toca. Con «before», comparado con lo que había. */
+export function TableLevel({ level: l, before, partial }: { level: Level; before?: Level; /** Hay cambios sin marcar. */ partial?: boolean }) {
+  const [open, setOpen] = useState(false), name = useName(), names = (list: Piece[]) => list.map(name).join(", ").replace(/, ([^,]*)$/, " y $1");
+  const plays = Math.ceil(l.level / 2), was = before && before.level !== l.level ? before.level : null, up = l.rules.filter((r) => r.floor > plays);
+  return (
+    <section className="table-level flex flex-col gap-4"><h2>Nivel de mesa</h2>
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:gap-10">
+        <p className="flex shrink-0 items-center gap-4"><strong className="font-display text-6xl leading-none font-semibold [font-variant-numeric:lining-nums]">{l.level}</strong><span><span className="block font-medium">{LEVELS[l.level - 1]}</span><span className="block text-sm text-muted-foreground">{was ? `Estaba en el ${was}, ${LEVELS[was - 1].toLowerCase()}` : before ? "Igual que antes" : "Del 1 al 10"}</span></span></p>
+        <div className="steps grid min-w-0 flex-1 grid-cols-5 gap-2" role="img" aria-label={`Nivel ${l.level} de 10${was ? `; antes, ${was}` : ""}. Mesa oficial ${l.official} de 5`}>{OFFICIAL.map((_, k) => <span key={k} className={cn("flex min-w-0 flex-col gap-1.5 text-center text-xs", k + 1 === l.official ? "font-semibold" : "text-muted-foreground")}>
+          <span className="grid grid-cols-2 gap-0.5 overflow-hidden rounded">{[2 * k + 1, 2 * k + 2].map((n) => <i key={n} className={cn("relative h-4", n <= l.level ? "bg-primary" : "bg-muted")}>{n === was && <b className={cn("absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2", n <= l.level ? "bg-primary-foreground" : "bg-foreground")} />}</i>)}</span>{k + 1 === l.official ? `Oficial ${k + 1}` : k + 1}</span>)}</div>
+      </div>
+      <p className="max-w-prose text-sm">En las mesas oficiales le toca el <b className="font-semibold">{l.official}, {OFFICIAL[l.official - 1]}</b>{up.length > 0 && `. Por cómo juega sería un ${plays}, pero las normas lo suben`}.{partial && " Cuenta todos los cambios, también los que no has marcado."}</p>
+      {up.length > 0 && <ul className="forced flex flex-col gap-2 rounded-md border border-primary/50 p-4 text-sm">{up.map((r) => <li key={r.text}>{r.text}: {r.more ? `${r.cards.map(name).join(", ")} y ${r.more} más` : names(r.cards)}.</li>)}</ul>}
+      <Button variant="ghost" className="-ml-2 self-start px-2" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronDown size={18} strokeWidth={1.75} className={cn("transition-transform", open && "rotate-180")} />Por qué ese nivel</Button>
+      {open && <div className="why flex flex-col gap-4">
+        <ul className="grid gap-x-12 gap-y-3 md:grid-cols-2">{l.parts.map((p) => <li key={p.key} className="flex flex-col gap-1.5 text-sm"><span className="flex justify-between gap-4"><span>{PARTS[p.key] ?? p.key}</span><span className="text-muted-foreground">{one(p.score)}</span></span>
+          <span className="relative block h-2 rounded-full bg-muted" aria-hidden="true"><i className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${p.score * 10}%` }} /><i className="absolute -inset-y-0.5 w-0.5 bg-muted-foreground" style={{ left: `${SHOP * 10}%` }} /><i className="absolute -inset-y-0.5 w-0.5 bg-foreground" style={{ left: `${TOP * 10}%` }} /></span></li>)}</ul>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1.5"><i className="h-3 w-0.5 bg-muted-foreground" aria-hidden="true" />Mazo de tienda</span><span className="inline-flex items-center gap-1.5"><i className="h-3 w-0.5 bg-foreground" aria-hidden="true" />Mazo de torneo</span></p>
+        {l.lifts.length > 0 && <p className="max-w-prose text-sm">Las que más lo suben: {names(l.lifts)}.</p>}
+        <p className="max-w-prose text-xs text-muted-foreground">La escala es de Grimorio: mira qué cartas lleva, no quién ganará. Las <a className="underline underline-offset-4 hover:no-underline" href={RULES} target="_blank" rel="noreferrer">normas oficiales<ExternalLink size={14} strokeWidth={1.75} className="ml-1 inline" aria-hidden="true" /></a> son las del 14 de diciembre de 2026, y cada grupo puede acordar otra cosa.</p></div>}
     </section>
   );
 }
@@ -67,7 +95,6 @@ export function PieceGroups({ list, cards, onOpen, mark }: { list: Placed[]; car
       <ul className="lg:grid lg:grid-cols-2 lg:gap-x-8">{l.map((p) => <li key={p.i} className="border-b"><PieceRow piece={p} copies={p.copies} card={cards.get(p.n)} note={use === "comandante" ? undefined : p.why.filter((w) => w !== title).join(". ")} side={mark(p)} onOpen={() => onOpen(p)} /></li>)}</ul></section>); })}</>;
 }
 
-const RULES = "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026";
 /** Los combos que lleva y los que tiene a una carta. */
 export function Combos({ list, near, none, onOpen, onAdd }: { list: ComboView[]; near: ComboView[]; /** Se han pedido fuera. */ none: boolean; onOpen: (p: Piece) => void; onAdd: (p: Piece) => void }) {
   const name = useName(), two = list.filter((c) => c.two).length;
@@ -77,7 +104,7 @@ export function Combos({ list, near, none, onOpen, onAdd }: { list: ComboView[];
   const plus = <span className="text-muted-foreground" aria-hidden="true">+</span>;
   return (
     <section className="combos flex flex-col gap-3"><h2 className="flex items-baseline gap-2">Combos{list.length > 0 && <span className="text-sm font-normal text-muted-foreground">{list.length}</span>}</h2>
-      {two > 0 && <p className="rounded-md border border-primary/50 p-4 text-sm">{two === 1 ? "Lleva un combo de dos cartas" : `Lleva ${two} combos de dos cartas`}. Las <a className="underline underline-offset-4 hover:no-underline" href={RULES} target="_blank" rel="noreferrer">normas de mesa de diciembre<ExternalLink size={14} strokeWidth={1.75} className="ml-1 inline" aria-hidden="true" /></a> no los admiten en los niveles 1 a 3, salvo que el grupo quiera. Para quitarlos, marca «Combos» en «Mejor sin».</p>}
+      {two > 0 && <p className="rounded-md border border-primary/50 p-4 text-sm">{two === 1 ? "Lleva un combo de dos cartas" : `Lleva ${two} combos de dos cartas`}. Las <a className="underline underline-offset-4 hover:no-underline" href={RULES} target="_blank" rel="noreferrer">normas de mesa de diciembre<ExternalLink size={14} strokeWidth={1.75} className="ml-1 inline" aria-hidden="true" /></a> no los admiten en los niveles 1 a 3, salvo que el grupo quiera. Para quitarlos, pídelo sin combos.</p>}
       {list.length === 0 && <p className="text-sm text-muted-foreground">No le veo ninguno{none && ", como querías"}.</p>}
       <ul>{list.map((c, k) => <li key={k} className="flex flex-col gap-1 border-b py-3 last:border-0"><span className="flex flex-wrap items-center gap-x-2">{c.cards.flatMap((p, i) => (i ? [<span key={`+${i}`}>{plus}</span>, link(p)] : [link(p)]))}</span><strong className="text-sm font-medium text-primary">{c.text}</strong>{how(c)}
         {c.finish.length > 0 && !c.wins && <p className="text-sm">Con {names(c.finish)} ganas.</p>}{c.also.some((l) => l.length) && <p className="text-xs text-muted-foreground">{c.also.flatMap((l, i) => (l.length ? [`${names(l)} también ${l.length > 1 ? "sirven" : "sirve"} como ${name(c.cards[i])}`] : [])).join(". ")}.</p>}</li>)}</ul>

@@ -1,5 +1,5 @@
 /** No cuentan como combo de dos cartas en las normas de mesa: no ganan ni hacen bucle. */
-const SUAVES = new Set(["muro", "escudo", "tierras", "limpia", "casi"]);
+export const SUAVES = new Set(["muro", "escudo", "tierras", "limpia", "casi", "uno"]);
 /** Una carta distinta para cada pieza, si se puede. Las listas van de mejor a peor. */
 function repartir(listas, k = 0, usadas = []) {
     if (k === listas.length)
