@@ -8,7 +8,7 @@ import { cardsNamed, useForge, useFree } from "../lib/forge/client";
 import { NO_TWEAK, cents, type Tweak } from "../lib/forge/order";
 import type { Improved, Owned } from "../lib/forge/types";
 import { Money, StyleField } from "../components/forge/Form";
-import { ResultSkeleton, SwapsResult } from "../components/forge/Results";
+import { ResultSkeleton, SwapsResult, chosenCards } from "../components/forge/Results";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
 import { Field, Input, SwitchField } from "../components/ui/fields";
@@ -61,7 +61,7 @@ function Improve({ deck }: { deck: Deck }) {
     if (!result) return;
     setSaving(true);
     try {
-      const { list, lost } = await toList(result.cards, mine());
+      const { list, lost } = await toList(chosenCards(result, off), mine());
       if (lost.length) throw new Error(`No encuentro ${lost.slice(0, 3).join(", ")}.`);
       const made = await create(`${deck.name}, mejorado`.slice(0, 80), "commander", list, { plan: "want", about: `Mejora de ${deck.name}, hecha con Grimorio.` });
       if (made) window.location.hash = `#/mazos/${made}`;

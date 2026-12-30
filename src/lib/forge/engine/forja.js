@@ -453,7 +453,7 @@ export function crear(m, p, pesos = PESOS) {
     }
     const { cu, dentro, hueco } = r;
     if (dentro.length < hueco)
-        avisos.push(p.soloMias ? `Con tus cartas solo salen ${dentro.length + 1} sin contar tierras: el resto se completa con tierras básicas.` : `Con ese presupuesto solo salen ${dentro.length + 1} cartas sin contar tierras.`);
+        avisos.push(p.soloMias ? `Con tus cartas no se llena el mazo: ${dentro.length ? `salen ${dentro.length + 1}` : "solo entra el comandante"} y el resto son tierras básicas.` : `Con ese dinero no se llena el mazo: salen ${dentro.length + 1} cartas y el resto son tierras básicas.`);
     const simbolos = pesan(dentro);
     const nt = 99 - dentro.length, ti = p.parteDe ? { cartas: tierrasDe(m, p, nt, simbolos), gasto: 0 } : ponerTierras(m, p, ejes, nt, simbolos, Math.max(0, tope - r.gasto), new Set([...no]));
     // Lo que no se ha gastado en cartas se puede gastar en tierras, y al revés: por eso la bolsa de tierras se calcula al final.
@@ -473,8 +473,11 @@ export function crear(m, p, pesos = PESOS) {
             for (let k = 0; k < 5; k++)
                 if (m.cartas[x.carta].colores & (1 << k) && (m.cartas[x.carta].tierra || m.cartas[x.carta].usos[0] >= 1))
                     fuentes[k] += x.copias;
+    const cortos = [];
     USOS.forEach((u, k) => { usos[u] = Math.round(cu.usos[k] * 10) / 10; met[u] = metas[k]; if (cu.usos[k] < metas[k][0] * 0.7 && metas[k][0] >= 2)
-        avisos.push(`Anda corto en «${USO_ES[u].toLowerCase()}»: ${usos[u]} de ${metas[k][0]} recomendadas.`); });
+        cortos.push(`${USO_ES[u].toLowerCase()} (${String(usos[u]).replace(".", ",")} de ${metas[k][0]})`); });
+    if (cortos.length)
+        avisos.push(`Anda corto en ${[cortos.slice(0, -1).join(", "), cortos.at(-1)].filter(Boolean).join(" y ")}.`);
     let totalP = 0, falta = 0, sin = 0;
     for (const x of cartas) {
         const c = m.cartas[x.carta];

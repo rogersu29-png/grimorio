@@ -6,7 +6,7 @@ import { shortDate } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { useDecks, type ListCard } from "../lib/decks";
 import { CARDS_DAY, FIRST_BYTES, cardsNamed, useForge, useFree } from "../lib/forge/client";
-import { NO_TWEAK, colorsOf, keepOrder, leadOf, readOrder, session, wishOf, type Order, type Tweak } from "../lib/forge/order";
+import { NO_TWEAK, colorsOf, firstOrder, keepOrder, leadOf, readOrder, session, wishOf, type Order, type Tweak } from "../lib/forge/order";
 import type { Improved, Made, Placed, Understood } from "../lib/forge/types";
 import { useStore } from "../lib/store";
 import { ForgeForm } from "../components/forge/Form";
@@ -34,10 +34,12 @@ export function useMine() { const { items } = useStore(); return () => new Map(i
 /** Crear un mazo de Commander: se pide, se elige comandante si hace falta y sale entero, con el porqué de cada carta. */
 export function ForgeView({ part }: { part: string | null }) {
   const { forge, ready, bytes, error, retry } = useForge(), free = useFree(), { create } = useDecks(), { prefs } = useStore(), mine = useMine();
-  const [order, setOrder] = useState(readOrder), [understood, setUnderstood] = useState<Understood | null>(null), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false), [failed, setFailed] = useState<string | null>(null);
+  const [first] = useState(firstOrder), [order, setOrder] = useState(readOrder), [understood, setUnderstood] = useState<Understood | null>(null), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false), [failed, setFailed] = useState<string | null>(null);
   const [leads, setLeads] = useState(session.leads), [result, setResult] = useState(session.result), [tweak, setTweak] = useState(session.tweak), [saved, setSaved] = useState(session.saved), run = useRef(0);
   useEffect(() => { keepOrder(order); }, [order]);
   useEffect(() => { Object.assign(session, { leads, result, tweak, saved }); }, [leads, result, tweak, saved]);
+  // La primera vez, si no se tiene ningún comandante, se empieza por el camino que sí se puede andar.
+  useEffect(() => { if (first && ready && !ready.leads.some((c) => free.some(([n]) => n === c.n))) setOrder((o) => (o.mode === "mine" ? { ...o, mode: "want" } : o)); }, [ready]);
   // Sin nada que enseñar (por ejemplo, al volver a abrir la app en esa dirección), se empieza por lo que se pide.
   const nothing = part === "mazo" ? !result : part === "comandantes" ? !leads : false;
   useEffect(() => { if (nothing && !busy && !failed) window.location.replace("#/crear"); }, [nothing, busy, failed]);

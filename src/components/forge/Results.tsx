@@ -23,6 +23,17 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
 /** La lista en texto, con el formato que entienden las demás apps. */
 export const listText = (l: Placed[]) => [["Commander", "comandante"], ["Deck", ""]].map(([title, use]) => [title, ...l.filter((c) => (c.use === "comandante") === !!use).map((c) => `${c.copies} ${c.n}`)].join("\n")).join("\n\n");
 
+/** El mazo mejorado sin los cambios que no se han marcado. */
+export function chosenCards(z: Improved, off: Set<number>): Placed[] {
+  const out = new Map(z.cards.map((c) => [c.i, { ...c }]));
+  z.swaps.forEach((s, k) => {
+    if (!off.has(k)) return;
+    if (s.in) out.get(s.in.i)!.copies--;
+    if (s.out) { const had = out.get(s.out.i); if (had) had.copies++; else out.set(s.out.i, { ...s.out, copies: 1, mine: false, use: "otra", why: [], worth: 0 }); }
+  });
+  return [...out.values()].filter((c) => c.copies > 0);
+}
+
 function Head({ chiefs, cards, children }: { chiefs: Piece[]; cards: Map<string, Card>; children?: React.ReactNode }) {
   const name = useName(), card = chiefs[0] && cards.get(chiefs[0].n), art = card && artUrl(card);
   return (
@@ -86,17 +97,17 @@ export function SwapsResult({ improved: z, forge, busy, noCombos, tweak, onTweak
   improved: Improved; forge: Forge; busy: boolean; noCombos: boolean; tweak: Tweak; onTweak: (f: (t: Tweak) => Tweak) => void; /** Los botones de lo que se puede hacer con el resultado. */ children: React.ReactNode;
   /** Cambios sin marcar. Solo cuando se eligen uno a uno. */ off?: Set<number>; onOff?: (k: number) => void;
 }) {
-  const all = [...z.cards, ...z.swaps.flatMap((s) => [s.out, s.in].flatMap((x) => x ?? [])), ...z.near.flatMap((c) => c.missing)], cards = useCards(all.map((c) => c.n)), { panels, show } = usePieces(forge, cards, all), name = useName(), n = z.swaps.length, fixes = z.swaps.filter((s) => s.fix).length;
+  const all = [...z.cards, ...z.swaps.flatMap((s) => [s.out, s.in].flatMap((x) => x ?? [])), ...z.near.flatMap((c) => c.missing)], cards = useCards(all.map((c) => c.n)), { panels, show } = usePieces(forge, cards, all), name = useName(), marked = z.swaps.filter((_, k) => !off?.has(k)), n = z.swaps.length, fixes = marked.filter((s) => s.fix).length, spent = marked.reduce((s, x) => s + (x.mine ? 0 : Math.max(0, x.price)), 0);
   const [whole, setWhole] = useState(false), [seen] = useState(() => new Map<number, Piece>());
   for (const c of all) seen.set(c.i, c);
   const undo = (list: "add" | "keep" | "no", text: string) => tweak[list].map((i) => <Chip key={`${list}${i}`} on label={`${text} ${seen.has(i) ? name(seen.get(i)!) : "esa carta"}. Deshacer`} onClick={() => onTweak((t) => ({ ...t, [list]: t[list].filter((x) => x !== i) }))}>{text} {seen.has(i) ? name(seen.get(i)!) : "esa carta"}<X size={16} strokeWidth={1.75} aria-hidden="true" /></Chip>);
   const side = (s: Swap, x: Piece | null, out: boolean, skip = false) => <div className="flex items-start gap-3"><span className={cn("w-9 shrink-0 pt-3 text-xs", out ? "text-muted-foreground" : "font-medium text-(--up)")}>{out ? "Sale" : "Entra"}</span><div className="min-w-0 flex-1">{x ? <PieceRow piece={x} card={cards.get(x.n)} note={out ? s.whyOut : s.whyIn} faded={out || skip} side={out || x.basic ? null : s.mine ? <Mine /> : money(s.price)} onOpen={() => show(x, [out ? s.whyOut : s.whyIn].filter(Boolean))} /> : <p className="py-3 text-sm text-muted-foreground">{out ? "Nada: faltaba una carta" : "Nada: sobraba"}</p>}</div></div>;
   return (
     <div className={cn("improved flex flex-col gap-8 transition-opacity", busy && "opacity-60")} aria-busy={busy}>
-      <Head chiefs={z.chiefs} cards={cards}>{n ? plural(n, "cambio", "cambios") : "Sin cambios"}</Head>
+      <Head chiefs={z.chiefs} cards={cards}>{marked.length ? plural(marked.length, "cambio", "cambios") : "Sin cambios"}</Head>
       <div className="flex flex-col gap-4">
-        <Metrics items={[{ label: "Cambios", value: num(n), note: fixes ? `${num(fixes)} por las normas` : z.done && n ? "Los que se notan" : "Del mejor al peor" }, { label: "Cuestan", value: money(z.spent), note: z.spent ? "En cartas nuevas" : "Nada" }, { label: "Primera mano", value: `${Math.round(z.shape.start.buena * 100)} %`, note: `Antes, ${Math.round(z.before.start.buena * 100)} %` }]} />
-        <div className="flex flex-wrap gap-2">{children}<Button variant="outline" size="icon" aria-label="Copiar la lista nueva" onClick={() => void copy(listText(z.cards))}><ClipboardCopy size={18} strokeWidth={1.75} /></Button></div>
+        <Metrics items={[{ label: "Cambios", value: num(marked.length), note: fixes ? `${num(fixes)} por las normas` : z.done && n ? "Los que se notan" : "Del mejor al peor" }, { label: "Cuestan", value: money(spent), note: spent ? "En cartas nuevas" : "Nada" }, { label: "Primera mano", value: `${Math.round(z.shape.start.buena * 100)} %`, note: `Antes, ${Math.round(z.before.start.buena * 100)} %` }]} />
+        <div className="flex flex-wrap gap-2">{children}<Button variant="outline" size="icon" aria-label="Copiar la lista nueva" onClick={() => void copy(listText(chosenCards(z, off ?? new Set())))}><ClipboardCopy size={18} strokeWidth={1.75} /></Button></div>
         {z.themes.length > 0 && <div className="flex flex-col gap-2"><p className="text-sm text-muted-foreground">De qué va</p><div className="flex flex-wrap gap-2">{z.themes.map((t) => <Chip key={t.key} on>{t.name}</Chip>)}</div></div>}
         {z.faults.length > 0 && <div className="faults rounded-md border border-destructive/50 bg-card p-4 text-sm"><p className="font-medium">Primero, lo que no cumple</p><ul className="mt-1 flex flex-col gap-1">{z.faults.map((f) => <li key={f}>{f}</li>)}</ul></div>}
         <Warnings list={z.warnings} />

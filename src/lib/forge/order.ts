@@ -8,6 +8,8 @@ export interface Order {
 }
 export const EMPTY: Order = { mode: "mine", notes: "", lead: null, colors: [], themes: [], style: "equilibrado", spend: "", max: "", changes: "10", avoid: [], precon: "" };
 const KEY = "grimorio_crear";
+/** Si nunca se ha pedido nada en este dispositivo. */
+export function firstOrder() { try { return !localStorage.getItem(KEY); } catch { return true; } }
 export function readOrder(): Order { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Order> }; } catch { return EMPTY; } }
 export function keepOrder(o: Order) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* sin sitio no pasa nada */ } }
 
