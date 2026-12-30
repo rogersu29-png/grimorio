@@ -14,6 +14,7 @@ import { ManaCost } from "../components/Mana";
 import { Segmented, SelectField } from "../components/ui/fields";
 import { ColorField, FilterBar } from "../components/FilterBar";
 import { CardPanel } from "../components/CardPanel";
+import { useOwn } from "../components/Own";
 
 export function DeckView({ id }: { id: string }) {
   const { decks, error, reload } = useDecks();
@@ -72,7 +73,7 @@ function Curve({ values }: { values: number[] }) {
 }
 
 function DeckContent({ deck }: { deck: Deck }) {
-  const { prefs, setPrefs, setMap } = useStore();
+  const { prefs, setPrefs, setMap } = useStore(), own = useOwn();
   const { holds, status } = useDecks();
   const [panel, setPanel] = useState<"add" | "options" | null>(null);
   const [open, setOpen] = useState<DeckRow | null>(null);
@@ -118,7 +119,7 @@ function DeckContent({ deck }: { deck: Deck }) {
         <Metrics items={[
           { label: "Cartas", value: check.size < check.goal ? `${num(check.size)} de ${check.goal}` : num(check.size), note: check.note },
           { label: "Las tienes", value: `${num(s.owned)} de ${num(s.total)}`, note: missing === 0 ? "Todas" : missing === 1 ? "Falta 1" : `Faltan ${num(missing)}` },
-          { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : `Vale ${eur(s.value)}` }
+          { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : <>Vale {own.eur(s.value)}</> }
         ]} />
         {deck.cards.some((r) => r.board === "main") && <Button asChild variant="outline" className="sm:self-start"><a href={`#/probar/${deck.id}`}><Hand size={18} strokeWidth={1.75} />Probar el mazo</a></Button>}
         {check.problems.length > 0 && <Notice><ul className="problems flex flex-col gap-1">{check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}{check.problems.length > 5 && <li>Y {check.problems.length - 5} avisos más.</li>}</ul></Notice>}
@@ -153,7 +154,7 @@ function DeckContent({ deck }: { deck: Deck }) {
       {panel === "add" && <AddCardsPanel deck={deck} onClose={() => setPanel(null)} />}
       {panel === "options" && <DeckOptionsPanel deck={deck} onClose={() => setPanel(null)} />}
       {current && <DeckCardPanel deck={deck} row={current} warning={check.bad.get(current.id)} onClose={() => setOpen(null)} onDetail={() => { const c = current.card; window.history.back(); setTimeout(() => setDetail(c), 400); }} />}
-      {detail && <CardPanel card={detail} onClose={() => setDetail(null)} />}
+      {detail && <CardPanel card={detail} list={[...new Map(shown.flatMap((g) => g.rows.map((r) => [r.card.id, { card: r.card }] as const))).values()]} onClose={() => setDetail(null)} />}
     </div>
   );
 }

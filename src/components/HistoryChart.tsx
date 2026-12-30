@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { eur, shortDate } from "../lib/cards";
 import { daysBetween, moveOf, type Point } from "../lib/value";
 import { Percent } from "./Change";
+import { useOwn } from "./Own";
 
 function nice(span: number) {
   const p = 10 ** Math.floor(Math.log10(span)), n = span / p;
@@ -12,9 +13,10 @@ const brief = (iso: string) => new Date(iso).toLocaleDateString("es-ES", { day: 
 const T = 12, B = 24, L = 6, R = 56;
 
 /** Evolución con lectura encima: al pasar el ratón, tocar o usar las flechas se elige un día. «before» es el periodo anterior, alineado por días. */
-export function HistoryChart({ points, before, height = 200, title, idle }: { points: Point[]; before?: Point[] | null; height?: number; title: string; idle?: string }) {
+export function HistoryChart({ points, before, height = 200, title, idle, own }: { points: Point[]; before?: Point[] | null; height?: number; title: string; idle?: string; /** Es el valor de lo que tiene el usuario: se tapa con el ojo. */ own?: boolean }) {
   const id = useId(), box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(0), [pick, setPick] = useState<number | null>(null);
+  const mine = useOwn(), hide = own && mine.hidden;
   const n = points.length, first = points[0]?.day, last = points[n - 1]?.day;
   useEffect(() => setPick(null), [first, last]);
   useEffect(() => {
@@ -69,18 +71,18 @@ export function HistoryChart({ points, before, height = 200, title, idle }: { po
     <div className="history-chart flex min-w-0 flex-col gap-2">
       {idle && pick === null ? <p className="text-sm leading-6 text-muted-foreground">{idle}</p> : (
         <p className="readout flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
-          <strong className="text-base leading-6 font-semibold">{eur(sel.value)}</strong>{move && <Percent value={move.pct} />}<span className="text-muted-foreground">{shortDate(sel.day)}</span>
+          <strong className="text-base leading-6 font-semibold">{own ? mine.eur(sel.value) : eur(sel.value)}</strong>{move && <Percent value={move.pct} />}<span className="text-muted-foreground">{shortDate(sel.day)}</span>
         </p>
       )}
       <div ref={box} className="w-full" style={{ height }}>
         {W > 0 && (
           <svg width={W} height={height} tabIndex={0} role="img" className="touch-pan-y rounded-md select-none"
-            aria-label={`${title}, del ${shortDate(first)} al ${shortDate(last)}: de ${eur(points[0].value)} a ${eur(points[n - 1].value)}. Usa las flechas para ver cada día.`}
+            aria-label={`${title}, del ${shortDate(first)} al ${shortDate(last)}${hide ? "" : `: de ${eur(points[0].value)} a ${eur(points[n - 1].value)}`}. Usa las flechas para ver cada día.`}
             onPointerDown={(e) => near(e.clientX)} onPointerMove={(e) => near(e.clientX)} onPointerLeave={(e) => e.pointerType === "mouse" && setPick(null)} onBlur={() => setPick(null)}
             onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) { e.preventDefault(); setPick(Math.max(0, Math.min(n - 1, at + d))); } }}>
             <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop stopColor="var(--primary)" stopOpacity=".14" /><stop offset="1" stopColor="var(--primary)" stopOpacity="0" /></linearGradient></defs>
             {ticks.map((v) => (
-              <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--border)" /><text x={W} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{step < 1 ? eur(v) : `${Math.round(v)} €`}</text></g>
+              <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--border)" />{!hide && <text x={W} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{step < 1 ? eur(v) : `${Math.round(v)} €`}</text>}</g>
             ))}
             {old && <><path d={old.line} fill="none" stroke="var(--muted-foreground)" strokeWidth="1.5" opacity=".6" /><path d={old.gaps} fill="none" stroke="var(--muted-foreground)" strokeWidth="1.5" strokeDasharray="1 5" strokeLinecap="round" opacity=".6" /></>}
             <path d={area} fill={`url(#${id})`} />

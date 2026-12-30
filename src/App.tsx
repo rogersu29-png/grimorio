@@ -16,8 +16,10 @@ import { ScansProvider } from "./lib/scan/list";
 import { SimulationView } from "./views/SimulationView";
 import { DeckView } from "./views/DeckView";
 import { SettingsView } from "./views/SettingsView";
+import { AppearanceView } from "./views/AppearanceView";
 import { dateTime, num, plural, shortDate } from "./lib/cards";
 import { later } from "./lib/later";
+import { paletteOf } from "./lib/uiPrefs";
 
 const ValueView = later(() => import("./views/ValueView").then((m) => ({ default: m.ValueView })));
 const ScanView = later(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
@@ -146,10 +148,10 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "market" && <MarketView following={param === "siguiendo"} />}
           {route === "archivist" && <ArchivistView part={param} userId={userId} />}
           {route === "scan" && <ScanView part={param} />}
-          {route === "settings" && <SettingsView email={email} userId={userId} />}
+          {route === "settings" && (param === "apariencia" ? <AppearanceView /> : <SettingsView email={email} userId={userId} />)}
         </Suspense>
       )}
-      <Toaster theme={prefs.theme === "claro" ? "light" : "dark"} position="bottom-center" mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
+      <Toaster theme={paletteOf(prefs.theme) === "claro" ? "light" : "dark"} position="bottom-center" mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
         toastOptions={{ style: { background: "var(--card)", borderColor: "var(--input)", color: "var(--foreground)", fontFamily: "var(--font-sans)" }, actionButtonStyle: { background: "var(--primary)", color: "var(--primary-foreground)", height: 32, padding: "0 12px" } }} />
     </AppShell>
   );

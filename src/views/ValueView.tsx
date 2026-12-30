@@ -6,11 +6,12 @@ import { copiesOf, dateTime, eur, finishLabel, itemValue, missingSince, num, per
 import { MIN_PRICE, byPrice, collectionMoves, linesOf, movers } from "../lib/ranking";
 import { PERIODS, daysBetween, inPeriod, madridToday, moveOf, periodBefore, periodOf, priceIndex, type Period } from "../lib/value";
 import { CardImage } from "../components/CardList";
-import { CardPanel } from "../components/CardPanel";
-import { Change, Moves, Percent, money } from "../components/Change";
+import { CardPanel, type Stop } from "../components/CardPanel";
+import { Change, Moves, Percent } from "../components/Change";
 import { NumberedName } from "../components/Mana";
 import { HistoryChart } from "../components/HistoryChart";
 import { ValueRing } from "../components/ValueRing";
+import { EyeButton, useOwn } from "../components/Own";
 import { Skeleton } from "../components/ui/display";
 import { Segmented, SwitchField } from "../components/ui/fields";
 
@@ -38,7 +39,7 @@ const Bar = ({ share, color, dim }: { share: number; color?: string; dim?: boole
 export function ValueView() {
   const { items, setMap, prefs, refs: yesterday, valuation, historyOk, progress, sync } = useStore();
   const [period, setPeriod] = useState<Period>("30"), [compare, setCompare] = useState(false), [rank, setRank] = useState<Rank>("up");
-  const [open, setOpen] = useState<Card | null>(null);
+  const [open, setOpen] = useState<Stop | null>(null), own = useOwn();
 
   const total = items.reduce((n, i) => n + itemValue(i), 0);
   const p = periodOf(period), { points, full } = inPeriod(valuation, period);
@@ -86,10 +87,10 @@ export function ValueView() {
       </header>
 
       <section className="grid items-center gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12">
-        <div className="flex justify-center lg:row-span-2"><ValueRing big index={priceIndex(points)} total={total} move={ringMove} note={note} /></div>
+        <div className="relative flex justify-center lg:row-span-2"><ValueRing big index={priceIndex(points)} total={total} move={ringMove} note={note} /><EyeButton className="absolute top-0 right-0" size={20} /></div>
         <Moves amounts cells={collectionMoves(items, yesterday, valuation, sync)} />
         <div className="flex min-w-0 flex-col gap-2">
-          {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} title="Valor de la colección" />
+          {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} own title="Valor de la colección" />
             : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu colección empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Precio».</p>}
           {before && <SwitchField label="Comparar con el periodo anterior" checked={compare} onChecked={setCompare} />}
         </div>
@@ -97,9 +98,9 @@ export function ValueView() {
 
       <dl className="facts glass grid grid-cols-2 overflow-hidden rounded-xl lg:grid-cols-3 [&>div]:flex [&>div]:flex-col [&>div]:gap-1 [&>div]:p-4 [&_dd]:font-semibold [&_dt]:text-xs [&_dt]:text-muted-foreground">
         <div><dt>Cartas</dt><dd>{num(copiesOf(items))}</dd><dd className="text-xs font-normal! text-muted-foreground">{plural(new Set(items.map((i) => i.card_id)).size, "distinta", "distintas")}</dd></div>
-        <div><dt>Máximo histórico</dt><dd>{best ? eur(best.value) : "Sin datos"}</dd>{best && <dd className="text-xs font-normal! text-muted-foreground">{best.day === madridToday() ? "Hoy" : shortDate(best.day)}</dd>}</div>
-        <div><dt>Por precios</dt><dd className={!ringMove ? "text-muted-foreground" : ringMove.diff > 0.0049 ? "text-(--up)" : ringMove.diff < -0.0049 ? "text-(--down)" : undefined}>{ringMove ? money(ringMove.diff) : "Sin datos"}</dd></div>
-        <div><dt>Por altas y bajas</dt><dd>{move ? money(move.flow) : "—"}</dd></div>
+        <div><dt>Máximo histórico</dt><dd>{best ? own.eur(best.value) : "Sin datos"}</dd>{best && <dd className="text-xs font-normal! text-muted-foreground">{best.day === madridToday() ? "Hoy" : shortDate(best.day)}</dd>}</div>
+        <div><dt>Por precios</dt><dd className={!ringMove ? "text-muted-foreground" : ringMove.diff > 0.0049 ? "text-(--up)" : ringMove.diff < -0.0049 ? "text-(--down)" : undefined}>{ringMove ? own.money(ringMove.diff) : "Sin datos"}</dd></div>
+        <div><dt>Por altas y bajas</dt><dd>{move ? own.money(move.flow) : "—"}</dd></div>
         <div><dt>{period === "all" ? "Primer día guardado" : `${p.long === "1 año" ? "Año" : p.long} ${p.long === "1 año" ? "anterior" : "anteriores"}`}</dt><dd>{period === "all" ? shortDate(first) : beforeMove ? <Percent value={beforeMove.pct} className="font-semibold" /> : <span className="text-muted-foreground">Sin datos</span>}</dd></div>
         <div><dt>Precios de Cardmarket</dt><dd className={late ? "text-destructive" : undefined}>{sync?.prices_at ? dateTime(sync.prices_at) : shortDate(sync?.prices_day)}{late && " (atrasados)"}</dd></div>
       </dl>
@@ -111,25 +112,25 @@ export function ValueView() {
           {!past ? <div className="flex flex-col gap-4 py-2" role="status" aria-label="Cargando">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
             : ranking.length === 0 ? <p className="py-2 text-sm text-muted-foreground">{past.refs.size === 0 && rank !== "price" && rank !== "share" ? "error" in past && past.error ? past.error : `Todavía no hay precios de hace ${period === "365" ? "un año" : p.long}. El histórico empieza el 29 sept 2026.` : `Ninguna carta de ${eur(MIN_PRICE)} o más ha ${rank === "up" ? "subido" : "bajado"} en este periodo.`}</p>
             : <ul>{ranking.map((l) => (
-              <li key={`${l.card.id} ${l.finish}`} className="border-b last:border-0"><button type="button" className="flex w-full items-center gap-4 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => setOpen(l.card)}>
+              <li key={`${l.card.id} ${l.finish}`} className="border-b last:border-0"><button type="button" className="flex w-full items-center gap-4 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => setOpen(l)}>
                 <span className="w-10 shrink-0"><CardImage card={l.card} lang={prefs.language} size="small" /></span>
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium"><NumberedName card={l.card} /></span><span className="block truncate text-xs text-muted-foreground">{finishLabel(l.finish)}{l.copies > 1 && `, ${num(l.copies)} copias`}, {setMap.get(l.card.set_code)?.name}</span></span>
-                <span className="flex shrink-0 flex-col items-end text-sm font-medium">{eur(rank === "share" ? l.price! * l.copies : l.price)}{rank === "share" ? <span className="text-xs font-normal text-muted-foreground">{percent(l.price! * l.copies, total)}</span> : <Change v={l.v} />}</span></button></li>))}</ul>}
+                <span className="flex shrink-0 flex-col items-end text-sm font-medium">{rank === "share" ? own.eur(l.price! * l.copies) : eur(l.price)}{rank === "share" ? <span className="text-xs font-normal text-muted-foreground">{percent(l.price! * l.copies, total)}</span> : <Change v={l.v} />}</span></button></li>))}</ul>}
         </section>
         <section className="where flex flex-col gap-4">
           <h2 className="section">Dónde está el valor</h2>
           <ul className="flex flex-col gap-4 text-sm">{where.map((x) => (
-            <li key={x.id} className="flex flex-col gap-2"><span className="flex justify-between gap-4"><span className="truncate">{x.name}</span><span className="shrink-0 font-medium">{eur(x.value)}<span className="ml-2 inline-block w-10 text-right font-normal text-muted-foreground">{percent(x.value, total)}</span></span></span><Bar share={x.value / Math.max(...where.map((w) => w.value))} dim={!x.id} /></li>))}</ul>
+            <li key={x.id} className="flex flex-col gap-2"><span className="flex justify-between gap-4"><span className="truncate">{x.name}</span><span className="shrink-0 font-medium">{own.eur(x.value)}<span className="ml-2 inline-block w-10 text-right font-normal text-muted-foreground">{percent(x.value, total)}</span></span></span><Bar share={x.value / Math.max(...where.map((w) => w.value))} dim={!x.id} /></li>))}</ul>
           <h2 className="section mt-4">Copias por color</h2>
           <ul className="colors flex flex-col gap-4 text-sm">{colors.map((c) => (
             <li key={c.id} className="grid grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-4"><span className="text-muted-foreground">{c.label}</span><Bar share={c.n / most} color={`var(--ink-${c.id.toLowerCase()})`} /><span className="text-right font-medium">{num(c.n)}</span></li>))}</ul>
         </section>
       </div>
       <p className="max-w-prose text-sm text-muted-foreground">
-        El porcentaje mide solo el cambio de precio: añadir o quitar cartas cambia el total, pero no cuenta como subida ni bajada. {paid > 0 && <>Las cartas con precio de compra te costaron {eur(paid)} y ahora valen {eur(now)}. </>}
+        El porcentaje mide solo el cambio de precio: añadir o quitar cartas cambia el total, pero no cuenta como subida ni bajada. {paid > 0 && <>Las cartas con precio de compra te costaron {own.eur(paid)} y ahora valen {own.eur(now)}. </>}
         {unpriced > 0 && <>{num(unpriced)} {unpriced === 1 ? "copia no tiene precio y no suma" : "copias no tienen precio y no suman"}. </>}{old > 0 && <>{num(old)} {old === 1 ? "copia cuenta" : "copias cuentan"} con el último precio conocido, porque Cardmarket no da otro. </>}Precios orientativos, iguales para todos los idiomas y estados.
       </p>
-      {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
+      {open && <CardPanel card={open.card} start={open.finish} list={ranking} onClose={() => setOpen(null)} />}
     </div>
   );
 }

@@ -12,6 +12,7 @@
   --ink-w: #ece6d2; --ink-u: #6da9cf; --ink-b: #9a8bb0; --ink-r: #e07f5c; --ink-g: #82b57f; --ink-m: #d4af37; --ink-c: #8b8b94;
   --symbol: invert(1);
 }
+:root[data-theme="negro"] { --background: #000000; --card: #0b0b0d; --muted: #1a1a1e; --border: rgb(255 255 255 / .12); --haze: transparent; }
 :root[data-theme="medianoche"] {
   --background: #020617; --foreground: #f8fafc; --card: #0f172a; --muted: #1e293b; --muted-foreground: #94a3b8;
   --border: rgb(255 255 255 / .09); --haze: rgb(125 211 252 / .06); --input: #64748b; --primary: #7dd3fc; --primary-foreground: #082f49;

@@ -7,6 +7,7 @@ import { tallySet } from "../lib/ranking";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { cn } from "../lib/cn";
 import { Metrics } from "../components/Metrics";
+import { useOwn } from "../components/Own";
 import { Change } from "../components/Change";
 import { CopiesToggle, SingleList } from "../components/Copies";
 import { CardList } from "../components/CardList";
@@ -33,7 +34,7 @@ export function SetView({ code, back }: { code: string; back: string }) {
 
 function SetContent({ set, back }: { set: MtgSet; back: string }) {
   const { items, byCard, progress, prefs, refs, change } = useStore();
-  const mine = progress.get(set.code);
+  const mine = progress.get(set.code), own = useOwn();
   const moved = useMemo(() => totalVariation(items.filter((i) => i.card.set_code === set.code), refs), [items, refs, set.code]);
   const [cards, setCards] = useState<Card[] | null>(() => seenSet(set.code));
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +102,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
         </div>
         <Metrics items={[
           { label: "Progreso", value: percent(owned, total), note: `${num(owned)} de ${num(total)}` },
-          { label: "Valor estimado", value: eur(mine?.value ?? 0), note: moved ? <Change v={moved} /> : plural(mine?.copies ?? 0, "copia", "copias") },
+          { label: "Valor estimado", value: own.eur(mine?.value ?? 0), note: moved ? <Change v={moved} own /> : plural(mine?.copies ?? 0, "copia", "copias") },
           { label: "Completarla", value: cards ? eurShort(counts.cost) : "…", note: counts.unpriced > 0 ? `${num(counts.unpriced)} sin precio` : plural(missing, "carta", "cartas") }
         ]} />
       </header>
@@ -118,13 +119,13 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
 
       {marking && <p className="text-sm text-muted-foreground" role="status">Toca cada carta para marcarla como «tengo» o «no tengo». Cuando acabes, pulsa otra vez el botón.</p>}
       {error && <Notice>{error}</Notice>}
-      {!cards && !error && <CardsSkeleton />}
+      {!cards && !error && <CardsSkeleton size={prefs.cardSize} />}
       {cards?.length === 0 && <Empty icon={<SetSymbol set={set} size={32} />} title="Todavía no hay cartas" text={set.cards_synced_at ? "Aún no se ha publicado ninguna carta de esta expansión." : "Se están descargando. Vuelve en un rato."} />}
       {cards && cards.length > 0 && shown.length === 0 && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title={emptyTitle} text={emptyText}>{filtered && <Button variant="outline" onClick={() => { setQ(""); setColors([]); setRarities([]); }}>Quitar filtros</Button>}</Empty>}
       {tab === "dup" && counts.dup > 0 && <p className="text-sm text-muted-foreground">{plural(counts.spare, "copia", "copias")} de sobra.</p>}
       {tab === "dup" && counts.dup > 0 && <CopiesToggle />}
       {tab === "dup" && prefs.copies === "single" ? <SingleList items={shown.flatMap((c) => byCard.get(c.id) ?? [])} onOpen={setOpen} /> : <CardList key={`${tab}${colors}${rarities}${sort}${dir}${prefs.baseOnly}`} cards={shown} copies={copies} onOpen={setOpen} lit={tab === "missing"} mark={marking ? mark : undefined} />}
-      {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
+      {open && <CardPanel card={open} list={shown.map((card) => ({ card }))} onClose={() => setOpen(null)} />}
     </div>
   );
 }

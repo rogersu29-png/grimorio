@@ -10,7 +10,8 @@ import { ALL_ON, applyChange, discardChange, fetchChanges, fetchPermissions, sav
 import { loadTalk, saveTalk, type Exchange } from "../lib/archivist/talk";
 import { understand, type Ask } from "../lib/archivist/understand";
 import { CardImage } from "../components/CardList";
-import { CardPanel } from "../components/CardPanel";
+import { CardPanel, type Stop } from "../components/CardPanel";
+import { EyeButton, useOwn } from "../components/Own";
 import { Moves, Percent } from "../components/Change";
 import { NumberedName, RulesText } from "../components/Mana";
 import { Button } from "../components/ui/button";
@@ -96,8 +97,12 @@ function ChangeCard({ c, effects, act }: { c: Change; effects?: string; act: Arc
 const pill = "min-h-11 rounded-full border border-border px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:border-input hover:text-foreground active:bg-muted";
 const linkCls = "rounded-sm underline underline-offset-4 hover:no-underline";
 
-function Reply({ a, archive, onOption, onOpen, hints }: { a: Answer; archive: Archive; onOption: (o: Option) => void; onOpen: (c: Card) => void; hints: React.ReactNode }) {
-  const { prefs } = useStore(), change = a.change && (archive.changes?.find((c) => c.id === a.change!.id) ?? a.change);
+/** Con los importes ocultos, la respuesta sale igual pero sin las cifras en euros. */
+const covered = (a: Answer, cover: (t: string) => string): Answer => ({ ...a, text: cover(a.text), basis: a.basis && cover(a.basis), effects: a.effects && cover(a.effects),
+  facts: a.facts?.map((f) => ({ ...f, value: cover(f.value) })), rows: a.rows?.map((r) => ({ ...r, note: cover(r.note), value: r.value && cover(r.value) })) });
+
+function Reply({ a: given, archive, onOption, onOpen, hints }: { a: Answer; archive: Archive; onOption: (o: Option) => void; onOpen: (c: Card, list: Stop[]) => void; hints: React.ReactNode }) {
+  const { prefs } = useStore(), { hidden, cover } = useOwn(), a = hidden ? covered(given, cover) : given, change = a.change && (archive.changes?.find((c) => c.id === a.change!.id) ?? a.change);
   return (
     <section className={`answer ${a.kind} flex flex-col gap-3`}>
       <p className="max-w-prose">{a.kind === "tip" && <span className="font-medium text-primary">Sugerencia. </span>}{change && change.status !== "pending" ? { applied: "Aplicado.", discarded: "Descartado. No he cambiado nada.", stale: "No lo he aplicado: los datos han cambiado desde que lo preparé.", undone: "Deshecho. Está como antes.", pending: "" }[change.status] : a.text}</p>
@@ -105,7 +110,7 @@ function Reply({ a, archive, onOption, onOpen, hints }: { a: Answer; archive: Ar
       {a.facts && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm [&_dd]:text-right [&_dt]:text-muted-foreground">{a.facts.map((f) => <div key={f.label} className="contents"><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
       {a.body && <p className="max-w-prose leading-7 whitespace-pre-line"><RulesText text={a.body} /></p>}
       {a.rows && a.rows.length > 0 && <ul>{a.rows.map((r, i) => (
-        <li key={i} className="border-b last:border-0"><button type="button" className="flex w-full items-center gap-4 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => onOpen(r.card)}>
+        <li key={i} className="border-b last:border-0"><button type="button" className="flex w-full items-center gap-4 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => onOpen(r.card, a.rows!.map((x) => ({ card: x.card })))}>
           <span className="w-10 shrink-0"><CardImage card={r.card} lang={prefs.language} size="small" /></span>
           <span className="min-w-0 flex-1"><span className="block truncate font-medium"><NumberedName card={r.card} /></span><span className="block text-xs text-muted-foreground">{r.note}</span></span>
           {(r.value || typeof r.pct === "number") && <span className="flex shrink-0 flex-col items-end text-sm font-medium">{r.value}{typeof r.pct === "number" && <Percent value={r.pct} className="text-xs" />}</span>}</button></li>))}</ul>}
@@ -113,6 +118,7 @@ function Reply({ a, archive, onOption, onOpen, hints }: { a: Answer; archive: Ar
       {a.options && <div className="options flex flex-wrap gap-2">{a.options.map((o) => <button key={o.label} type="button" className={pill} onClick={() => onOption(o)}>{o.label}</button>)}</div>}
       {hints}
       {a.links && a.links.length > 0 && <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm">{a.links.map((l) => <a key={l.href + l.label} className={linkCls} href={l.href}>{l.label}</a>)}</p>}
+      {hidden && (a.moves || JSON.stringify(a) !== JSON.stringify(given)) && <p className="flex items-center text-sm text-muted-foreground">Tienes los importes ocultos.<EyeButton /></p>}
       {a.basis && <p className="basis max-w-prose text-xs text-muted-foreground">{a.basis}</p>}
     </section>
   );
@@ -120,7 +126,7 @@ function Reply({ a, archive, onOption, onOpen, hints }: { a: Answer; archive: Ar
 
 function Talk({ archive, userId }: { archive: Archive; userId: string }) {
   const store = useStore(), deckStore = useDecks(), { decks, status, holds, owned } = deckStore, { items, sets, progress } = store;
-  const [talk, setTalk] = useState<Exchange[]>(() => loadTalk(userId)), [text, setText] = useState(""), [open, setOpen] = useState<Card | null>(null);
+  const [talk, setTalk] = useState<Exchange[]>(() => loadTalk(userId)), [text, setText] = useState(""), [open, setOpen] = useState<{ card: Card; list: Stop[] } | null>(null);
   const end = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), busy = talk.some((x) => !x.a && !x.error);
   useEffect(() => saveTalk(userId, talk), [talk, userId]);
   // La última pregunta queda arriba, con su respuesta entera debajo.
@@ -164,14 +170,14 @@ function Talk({ archive, userId }: { archive: Archive; userId: string }) {
             <p className="ask ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-muted px-4 py-2.5 break-words">{x.q}</p>
             {x.error ? <Notice>{x.error}<Button variant="outline" onClick={() => { setTalk((t) => t.filter((y) => y.id !== x.id)); void run(x.q); }}>Reintentar</Button></Notice>
               : !x.a ? <div className="flex flex-col gap-3" role="status" aria-label="Buscando la respuesta"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/2" /></div>
-              : <Reply a={x.a} archive={archive} onOpen={setOpen} onOption={(o) => void run(o.label, { ...o.ask, text: o.label })} hints={i === talk.length - 1 && (x.a.about?.intent === "unknown" || x.a.about?.intent === "help") ? Hints : null} />}
+              : <Reply a={x.a} archive={archive} onOpen={(card, list) => setOpen({ card, list })} onOption={(o) => void run(o.label, { ...o.ask, text: o.label })} hints={i === talk.length - 1 && (x.a.about?.intent === "unknown" || x.a.about?.intent === "help") ? Hints : null} />}
           </div>))}</div>}
       {!off && <form className="composer sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-auto bg-background/80 px-4 py-3 backdrop-blur-xl md:bottom-0 md:mx-0 md:max-w-2xl md:px-0 md:pb-6" onSubmit={(e) => { e.preventDefault(); void run(text); field.current?.focus(); }}>
         <label className="flex items-center gap-2 rounded-xl border border-input bg-card py-1 pr-1 pl-4 focus-within:border-primary"><span className="sr-only">Pregunta al Archivista</span>
           <input ref={field} className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" placeholder="Pregunta por tus cartas" maxLength={300} enterKeyHint="send" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
           <Button type="submit" size="icon" aria-label="Preguntar" disabled={!text.trim() || busy || !decks}><ArrowUp size={20} strokeWidth={2} /></Button></label>
       </form>}
-      {open && <CardPanel card={open} onClose={() => setOpen(null)} />}
+      {open && <CardPanel card={open.card} list={open.list} onClose={() => setOpen(null)} />}
     </div>
   );
 }
