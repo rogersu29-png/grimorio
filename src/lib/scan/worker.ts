@@ -4,9 +4,9 @@ import { around, flip, looksLikeCard, orderCorners, straighten, type Pixels, typ
 import type { ArtHit, Line, ScanResult } from "./match";
 
 /** Hay dos hilos con este mismo código: uno busca los bordes y el otro mira la carta. Así, mientras uno termina, el otro ya está con el fotograma siguiente. */
-export type ToWorker = { id: number; load: Record<string, ArrayBuffer> } | { id: number; find: ImageBitmap } | { id: number; read: ImageBitmap; quad: Quad };
-export type FromWorker = { id: number; error: string } | { id: number; ready: number } | { id: number; edges: Edges; photo: ImageBitmap } | { id: number; card: CardRead };
-export interface Edges { /** null: no se ve ninguna carta entera. */ quad: Quad | null; score: number }
+export type ToWorker = { id: number; load: Record<string, ArrayBuffer> } | { id: number; find: ImageBitmap } | { id: number; read: ImageBitmap; quad: Quad; /** Una sola carta: también se lee lo impreso y se prueba del revés. */ full: boolean } | { id: number; print: ImageBitmap; quad: Quad };
+export type FromWorker = { id: number; error: string } | { id: number; ready: number } | { id: number; edges: Edges; photo: ImageBitmap } | { id: number; card: CardRead } | { id: number; lines: Line[] };
+export interface Edges { /** null: no se ve ninguna carta entera. */ quad: Quad | null; score: number; /** Lo que más se parece a una carta, aunque no esté claro. Sirve para volver a mirar más centrado. */ hint: Quad | null }
 export type CardRead = Omit<Extract<ScanResult, { found: true }>, "found" | "score">;
 
 ort.env.wasm.numThreads = 1; // GitHub Pages no permite repartir el trabajo entre varios hilos
@@ -129,16 +129,17 @@ async function crop(img: Pixels, quad: Quad): Promise<Blob> {
 
 async function find(photo: ImageBitmap): Promise<Edges> {
   const { quad, score } = await findCorners(photo);
-  return { quad: score >= MIN_CORNERS && looksLikeCard(quad, photo.width, photo.height) ? quad : null, score };
+  const hint = looksLikeCard(quad, photo.width, photo.height) ? quad : null;
+  return { quad: score >= MIN_CORNERS ? hint : null, score, hint };
 }
-async function look(photo: ImageBitmap, quad: Quad): Promise<CardRead> {
+async function look(photo: ImageBitmap, quad: Quad, full: boolean): Promise<CardRead> {
   const t0 = performance.now();
   // Para la ilustración basta una copia de unos 1.000 puntos de ancho; el texto se lee en la foto entera.
   const k = Math.min(1, 1000 / Math.min(photo.width, photo.height)), img = draw(photo, Math.round(photo.width * k), Math.round(photo.height * k)), small = quad.map(([x, y]) => [x * k, y * k]) as Quad;
   let q = quad, flat = small, arts = nearest(await describe(img, small));
   // Del revés solo se prueba si del derecho no se parece a nada.
-  if (arts[0].sim < 0.6) { const back = nearest(await describe(img, flip(small))); if (back[0].sim > arts[0].sim) { arts = back; q = flip(quad); flat = flip(small); } }
-  const t1 = performance.now(), lines = await read(photo, q), t2 = performance.now();
+  if (full && arts[0].sim < 0.6) { const back = nearest(await describe(img, flip(small))); if (back[0].sim > arts[0].sim) { arts = back; q = flip(quad); flat = flip(small); } }
+  const t1 = performance.now(), lines = full ? await read(photo, q) : [], t2 = performance.now();
   return { quad: q, arts, lines, crop: await crop(img, flat), ms: [t1 - t0, t2 - t1].map(Math.round) };
 }
 
@@ -149,7 +150,8 @@ port.onmessage = ({ data }) => {
     try {
       if ("load" in data) port.postMessage({ id: data.id, ready: await load(data.load) });
       else if ("find" in data) port.postMessage({ id: data.id, edges: await find(data.find), photo: data.find }, [data.find]);
-      else { const card = await look(data.read, data.quad); data.read.close(); port.postMessage({ id: data.id, card }); }
+      else if ("read" in data) { const card = await look(data.read, data.quad, data.full); data.read.close(); port.postMessage({ id: data.id, card }); }
+      else { const lines = await read(data.print, data.quad); data.print.close(); port.postMessage({ id: data.id, lines }); }
     } catch (e) {
       port.postMessage({ id: data.id, error: e instanceof Error ? e.message : String(e) });
     }

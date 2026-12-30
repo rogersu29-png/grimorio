@@ -29,6 +29,7 @@ jobs:
       - run: node --experimental-strip-types supabase/functions/sync-news/parse.test.ts
       - run: node --experimental-strip-types supabase/functions/sync-cardmarket/sane.test.ts
       - run: node --experimental-strip-types pruebas/escaner.test.ts
+      - run: node --experimental-strip-types pruebas/caja.test.ts
   pantalla:
     name: Pantalla (${{ matrix.pruebas }})
     runs-on: ubuntu-latest
@@ -36,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pruebas: ["menu mercado buscar expansiones", "simulador escaner", "conexion copias", "cola"]
+        pruebas: ["menu mercado buscar expansiones", "simulador", "escaner caja", "conexion copias", "cola"]
     services:
       postgres:
         image: postgres:17

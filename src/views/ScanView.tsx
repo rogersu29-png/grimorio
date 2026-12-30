@@ -10,6 +10,7 @@ import { useScans, type Scan } from "../lib/scan/list";
 import { useStore } from "../lib/store";
 import { NumberedName } from "../components/Mana";
 import { ScanCamera } from "../components/ScanCamera";
+import { BoxView } from "./BoxView";
 import { ScanPick, scanText } from "../components/ScanPick";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, Progress, RowsSkeleton } from "../components/ui/display";
@@ -20,7 +21,8 @@ export function ScanView({ part }: { part: string | null }) {
   // Un enlace a una carta que ya no está en la lista lleva a la lista.
   useEffect(() => { if (part?.startsWith("elegir-") && !scan) window.location.replace("#/escanear/revisar"); }, [part, scan]);
   if (scan) return <ScanPick key={scan.id} scan={scan} onDone={back} />;
-  return part === "revisar" ? <Review /> : <Prepared />;
+  if (part === "revisar") return <Review />;
+  return <Prepared key={part === "caja" ? "caja" : "carta"}>{(m) => (part === "caja" ? <BoxView manifest={m} /> : <ScanCamera manifest={m} />)}</Prepared>;
 }
 
 /** En la lista, abajo está el botón principal: los avisos salen arriba para no taparlo. */
@@ -28,7 +30,7 @@ const TOP = "top-center" as const;
 const mb = (n: number) => num(Math.max(1, Math.round(n / 1e6)));
 
 /** La primera vez hay que descargar lo que reconoce las cartas. Después, solo lo nuevo. */
-function Prepared() {
+function Prepared({ children }: { children: (m: Manifest) => React.ReactNode }) {
   const [manifest, setManifest] = useState<Manifest | null>(null), [need, setNeed] = useState<PackFile[] | null>(null), [bytes, setBytes] = useState<number | null>(null), [error, setError] = useState<string | null>(null);
   const stop = useRef<AbortController | null>(null);
   const get = useCallback(async (m: Manifest, files: PackFile[], show: boolean) => {
@@ -50,7 +52,7 @@ function Prepared() {
   }, [get]);
   useEffect(() => { void look(); return () => stop.current?.abort(); }, [look]);
 
-  if (manifest && need?.length === 0) return <ScanCamera manifest={manifest} />;
+  if (manifest && need?.length === 0) return children(manifest);
   if (error && !need) return <div className="flex flex-col gap-6"><h1>Escáner</h1><Notice>{error}<Button variant="outline" onClick={() => void look()}>Reintentar</Button></Notice></div>;
   if (!manifest || !need) return <RowsSkeleton rows={3} />;
   const total = need.reduce((n, f) => n + f.bytes, 0), first = need.length === manifest.files.length;

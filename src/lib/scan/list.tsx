@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Card, Finish, ScannedLine } from "../api";
+import type { BoxCard } from "./boxReader";
+import type { Quad } from "./geometry";
 import type { Seen } from "./scanner";
 
 /** Una carta escaneada. Se queda en el dispositivo hasta que se confirma la lista. */
@@ -18,10 +20,18 @@ export interface Scan {
   repeated: boolean;
   seen?: Seen;
 }
+export type Entry = Omit<Scan, "id" | "quantity" | "repeated">;
+/** La última foto de la caja, con el sitio de cada carta. */
+export interface Shot { url: string; w: number; h: number; marks: { quad: Quad; id: string | null; /** Puesto en la foto. */ at: number }[] }
+/** Lo que se recuerda mientras la app está abierta, al ir a otra pantalla y volver. */
+export const session: {
+  /** La última carta apuntada: si sigue en la mesa, no se apunta otra vez. */ latest: { art: string; card: string | null; entry: Entry; id: string } | null;
+  box: { cards: BoxCard[]; shot: Shot | null };
+} = { latest: null, box: { cards: [], shot: null } };
 interface Saved { scans: Scan[]; /** Último envío: si se corta, se repite con el mismo número para no duplicar. */ sent: { batch: string; lines: string } | null; set: string }
 interface List extends Saved {
   /** Añade un escaneo. Si ya estaba la misma carta, suma una copia y devuelve cuántas van. */
-  add: (s: Omit<Scan, "id" | "quantity" | "repeated">) => { id: string; quantity: number };
+  add: (s: Entry) => { id: string; quantity: number };
   update: (id: string, patch: Partial<Scan>) => void;
   remove: (id: string) => Scan | undefined;
   restore: (s: Scan[]) => void;
@@ -35,7 +45,7 @@ const Ctx = createContext<List | null>(null);
 export const useScans = () => { const l = useContext(Ctx); if (!l) throw new Error("Falta ScansProvider"); return l; };
 const place = (user: string) => `grimorio_escaner_${user}`;
 /** Las fotos y la lista sin añadir se van al cerrar sesión. */
-export const forgetScans = (user: string) => localStorage.removeItem(place(user));
+export const forgetScans = (user: string) => { localStorage.removeItem(place(user)); session.latest = null; session.box = { cards: [], shot: null }; };
 const EMPTY: Saved = { scans: [], sent: null, set: "" };
 
 function open(key: string): Saved {

@@ -54,16 +54,16 @@ export function ScanPick({ scan, onDone }: { scan: Scan; onDone: () => void }) {
       {error && <Notice>{error}</Notice>}
       {busy && !found && <RowsSkeleton rows={3} />}
       {search && found?.length === 0 && !busy && <p className="text-sm text-muted-foreground">No hay ninguna carta con ese nombre.</p>}
-      {options.length > 0 && <ul role="radiogroup" aria-label="Versiones" className="flex flex-col gap-2">{options.map((c) => {
+      {options.length > 0 && <div role="radiogroup" aria-label="Versiones" className="flex flex-col gap-2">{options.map((c) => {
         const set = setMap.get(c.set_code), n = copiesOf(byCard.get(c.id)), on = card?.id === c.id;
         return (
-          <li key={c.id}><button type="button" role="radio" aria-checked={on} onClick={() => pick(c)} className={cn("flex min-h-16 w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted", on ? "border-primary" : "border-border")}>
+          <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => pick(c)} className={cn("flex min-h-16 w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted", on ? "border-primary" : "border-border")}>
             {mixed && <CardImage card={c} lang={language} size="small" className="w-11 shrink-0" />}
             <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{mixed ? <NumberedName card={c} /> : set?.name ?? c.set_code.toUpperCase()}</span>
               <span className="block text-xs text-muted-foreground">{mixed ? set?.name ?? c.set_code.toUpperCase() : c.collector_number}, {(RARITY_LABEL_MAP[c.rarity] ?? c.rarity).toLowerCase()}{set?.released_at && `, ${YEAR(set.released_at)}`}{n > 0 && <span className="text-foreground">. Tienes {plural(n, "copia", "copias")}</span>}</span></span>
-            <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border", on ? "border-primary" : "border-input")} aria-hidden="true">{on && <i className="size-2.5 rounded-full bg-primary" />}</span></button></li>
+            <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border", on ? "border-primary" : "border-input")} aria-hidden="true">{on && <i className="size-2.5 rounded-full bg-primary" />}</span></button>
         );
-      })}</ul>}
+      })}</div>}
       {card && <div className="grid grid-cols-2 gap-4">
         <SelectField label="Idioma" value={language} onValue={setLanguage} options={CARD_LANGUAGES} />
         <SelectField label="Acabado" value={finish} onValue={(v) => setFinish(v as Finish)} options={card.finishes.map((f) => ({ code: f, label: finishLabel(f) }))} />

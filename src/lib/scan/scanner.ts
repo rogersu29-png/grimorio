@@ -1,5 +1,5 @@
 import { fetchCards, fetchPrinted, type Card } from "../api";
-import { decide, plain, readPrinted, type ArtHit, type Printed, type ScanResult, type Verdict } from "./match";
+import { decide, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
 import { loadFiles, spanishSets, type Manifest } from "./pack";
 import type { Quad } from "./geometry";
 import type { CardRead, Edges, FromWorker, ToWorker } from "./worker";
@@ -24,25 +24,38 @@ class Thread {
 }
 
 const EDGES = ["motor.dat", "bordes.onnx"];
-/** Los dos hilos que reconocen: uno busca los bordes y otro mira la carta. Se abren al entrar en el escáner y se cierran al salir, para no ocupar memoria. */
+/** Los hilos que reconocen: uno mira la carta y los demás buscan los bordes. Se abren al entrar en el escáner y se cierran al salir, para no ocupar memoria. */
 export class Scanner {
-  private eyes = new Thread();
+  private eyes: { thread: Thread; busy: number }[];
   private reader = new Thread();
+  /** «lanes»: cuántos hilos buscan bordes a la vez. Con una carta basta uno. */
+  constructor(readonly lanes = 1) { this.eyes = Array.from({ length: lanes }, () => ({ thread: new Thread(), busy: 0 })); }
   async load(m: Manifest): Promise<void> {
     const files = await loadFiles(m), pick = (f: (name: string) => boolean) => Object.fromEntries(Object.entries(files).filter(([n]) => f(n)).map(([n, b]) => [n, n === "motor.dat" ? b.slice(0) : b]));
     const edges = pick((n) => EDGES.includes(n)), rest = pick((n) => n !== "bordes.onnx");
-    await Promise.all([this.eyes.ask({ load: edges }, Object.values(edges)), this.reader.ask({ load: rest }, Object.values(rest))]);
+    // Cada hilo se queda con su copia: el último, con la original.
+    const copy = (i: number) => (i === this.eyes.length - 1 ? edges : Object.fromEntries(Object.entries(edges).map(([n, b]) => [n, b.slice(0)])));
+    await Promise.all([...this.eyes.map((e, i) => { const own = copy(i); return e.thread.ask({ load: own }, Object.values(own)); }), this.reader.ask({ load: rest }, Object.values(rest))]);
   }
   /** Busca la carta en la imagen. La imagen vuelve, para mirarla después. */
   async find(photo: ImageBitmap): Promise<Edges & { photo: ImageBitmap }> {
-    const r = await this.eyes.ask({ find: photo }, [photo]);
+    const eye = this.eyes.reduce((a, b) => (b.busy < a.busy ? b : a));
+    eye.busy++;
+    const r = await eye.thread.ask({ find: photo }, [photo]).finally(() => { eye.busy--; });
     if (!("edges" in r)) throw new Error("El escáner no ha respondido.");
     return { ...r.edges, photo: r.photo };
   }
-  async read(photo: ImageBitmap, quad: Quad): Promise<CardRead> {
-    const r = await this.reader.ask({ read: photo, quad }, [photo]);
+  /** «full» false: solo la ilustración y del derecho, que es bastante más rápido. */
+  async read(photo: ImageBitmap, quad: Quad, full = true): Promise<CardRead> {
+    const r = await this.reader.ask({ read: photo, quad, full }, [photo]);
     if (!("card" in r)) throw new Error("El escáner no ha respondido.");
     return r.card;
+  }
+  /** Solo lo impreso abajo. */
+  async print(photo: ImageBitmap, quad: Quad): Promise<Line[]> {
+    const r = await this.reader.ask({ print: photo, quad }, [photo]);
+    if (!("lines" in r)) throw new Error("El escáner no ha respondido.");
+    return r.lines;
   }
   /** Una foto suelta, de principio a fin. */
   async scan(photo: ImageBitmap): Promise<ScanResult> {
@@ -50,7 +63,7 @@ export class Scanner {
     if (!quad) { back.close(); return { found: false, score, ms: [] }; }
     return { found: true, score, ...await this.read(back, quad) };
   }
-  close() { this.eyes.close(); this.reader.close(); }
+  close() { for (const e of this.eyes) e.thread.close(); this.reader.close(); }
 }
 
 /** Lo que se ha visto en la foto. Se guarda para poder terminar cuando vuelva la conexión. */
@@ -64,6 +77,12 @@ async function cardsOf(ids: string[]): Promise<Card[]> {
   const memory = asked, missing = ids.filter((i) => !memory.has(i));
   if (missing.length) { const found = new Map((await fetchCards(missing)).map((c) => [c.id, c])); for (const i of missing) memory.set(i, found.get(i) ?? null); }
   return ids.flatMap((i) => memory.get(i) ?? []);
+}
+
+/** Las versiones que llevan cada una de esas ilustraciones, en el mismo orden. */
+export async function artCards(arts: ArtHit[]): Promise<Card[][]> {
+  const cards = new Map((await cardsOf([...new Set(arts.flatMap((a) => a.ids))])).map((c) => [c.id, c]));
+  return arts.map((a) => a.ids.flatMap((i) => cards.get(i) ?? [])).filter((l) => l.length);
 }
 
 /** Consulta las fichas de las versiones posibles y decide. Las promociones comparten edición y número impresos con la carta normal. */
