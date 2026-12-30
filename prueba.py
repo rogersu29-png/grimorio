@@ -12,9 +12,9 @@ def get(url, path=None, tries=5):
                 if path is None: return r.read()
                 with open(path + ".t", "wb") as f: shutil.copyfileobj(r, f)
                 os.replace(path + ".t", path); return path
-        except Exception:
+        except Exception as e:
             if k == tries - 1: raise
-            time.sleep(2 * (k + 1))
+            time.sleep(60 if getattr(e, "code", 0) == 429 else 2 * (k + 1))  # si Scryfall pide calma, se espera de verdad
 def bulk(tipo):
     b = next(x for x in json.loads(get("https://api.scryfall.com/bulk-data"))["data"] if x["type"] == tipo); u = next(v for k, v in b.items() if "download" in k and isinstance(v, str)); get(u, tipo)
     f = gzip.open(tipo, "rt", encoding="utf8") if open(tipo, "rb").read(2) == b"\x1f\x8b" else open(tipo, encoding="utf8")
@@ -48,7 +48,7 @@ def catalogo():
     for g, q in (("moderna es", "lang:es game:paper date>=2014-07-18 -t:basic"), ("antigua es", "lang:es game:paper date<2014-07-18 date>1994")):
         l = []; u0 = "https://api.scryfall.com/cards/search?" + urllib.parse.urlencode(dict(q=q, unique="prints", order="set")); t = json.loads(get(u0))["total_cards"]; di(g, "en Scryfall", t)
         for p in random.sample(range(1, (t - 1) // 175 + 1), min(N["paginas_es"], (t - 1) // 175)):
-            time.sleep(.15)
+            time.sleep(.7)
             for c in json.loads(get(f"{u0}&page={p}"))["data"]:
                 i = par.get((c["set"], c["collector_number"])); x = fila(c)[1]
                 if i and x["png"] and x["st"] in ("highres_scan", "lowres"): l.append((i, x["png"]))
