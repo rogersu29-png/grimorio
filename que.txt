@@ -1,1 +1,2 @@
-python texto.py
+python prueba.py
+python analiza.py

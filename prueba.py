@@ -34,7 +34,7 @@ def catalogo():
         nom = json.load(open("../nombres.json")); C = {}; X = {}; nv = collections.Counter(); S = ["lea", "leb", "2ed", "3ed", "4ed", "5ed", "6ed", "7ed", "8ed", "9ed"]
         for i, n in sorted(nom.items()): k = nv[n]; nv[n] += 1; C[i] = dict(id=i, oracle_id=n, set_code=S[k % 10], collector_number=str(k), sort_key=0, lang="en", name=n, name_es=None, id_es=None, rarity="common", mana_cost=None, cmc=0, type_line="", colors=[], finishes=["nonfoil"], artist=None, has_image=True, has_back=False, is_base=True, retired=False, cardmarket_id=None, eur=1, eur_foil=None, eur_etched=None, eur_min=1, eur_missing=False, foil_missing=False); X[i] = dict(art=n)
         G = {"antigua en": [(next(i for i in C if C[i]["name"] == n), f"/home/claude/ext/mcd/reference_card_images/LEA/{n}.jpg") for n in sorted(nv)]}
-        return C, X, G, [dict(code=s, name=s, released_at="1995-01-01") for s in S]
+        return C, X, G, [dict(code=s, name=s, released_at=os.environ.get("FECHA", "1995-01-01")) for s in S]
     C, X = {}, {}
     for c in bulk("default_cards"):
         if "paper" in c["games"]: C[c["id"]], X[c["id"]] = fila(c)
