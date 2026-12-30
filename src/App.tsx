@@ -25,6 +25,7 @@ import { paletteOf } from "./lib/uiPrefs";
 const ValueView = later(() => import("./views/ValueView").then((m) => ({ default: m.ValueView })));
 const ScanView = later(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
 const PlayView = later(() => import("./views/PlayView").then((m) => ({ default: m.PlayView })));
+const MatchView = later(() => import("./views/MatchView").then((m) => ({ default: m.MatchView })));
 const ArchivistView = later(() => import("./views/ArchivistView").then((m) => ({ default: m.ArchivistView })));
 
 const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play" };
@@ -134,6 +135,8 @@ function Main({ email, userId }: { email: string; userId: string }) {
   const queued = pending.length ? `${plural(pending.length, "cambio sin guardar: se guardará solo", "cambios sin guardar: se guardarán solos")}.` : "";
   const status = pending.length && (stuck || !online) ? plural(pending.length, "cambio sin guardar", "cambios sin guardar") : !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
+  // La partida ocupa toda la pantalla. Todavía no está en el menú: se abre con su dirección.
+  if (/^#\/?partida(\/|$)/.test(hash) && !loading) return <Suspense fallback={<RowsSkeleton />}><MatchView id={param} /></Suspense>;
   return (
     <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
       {(!online || error || slow || stuck) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} ${queued || "Puedes sumar y quitar cartas: se guardarán al volver."}` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""} ${queued}` : stuck ? (broken ? `El servidor falla con ${plural(pending.length, "cambio", "cambios")}. Lo demás se guarda con normalidad. Lo tienes en Ajustes.` : `El servidor tarda en contestar. ${queued}`) : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
