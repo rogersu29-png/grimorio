@@ -90,8 +90,10 @@ function SpareLine() {
   return (
     <div className="spare-line glass flex min-h-16 items-center gap-1 rounded-xl py-2 pr-4 pl-1">
       <EyeButton />
-      <dl className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4"><div><dt className="text-xs text-muted-foreground">Valor de tus repetidas</dt><dd className="text-xl leading-7 font-semibold">{own.eur(s.spareValue)}</dd></div>
-        <dd className="text-right"><span className="block text-sm font-medium">{plural(s.spare, "copia repetida", "copias repetidas")}</span><span className="block text-xs text-muted-foreground">de {plural(s.cards, "carta", "cartas")}</span></dd></dl>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4">
+        <p><span className="block text-xs text-muted-foreground">Valor de tus repetidas</span><strong className="block text-xl leading-7 font-semibold">{own.eur(s.spareValue)}</strong></p>
+        <p className="text-right"><span className="block text-sm font-medium">{plural(s.spare, "copia repetida", "copias repetidas")}</span><span className="block text-xs text-muted-foreground">de {plural(s.cards, "carta", "cartas")}</span></p>
+      </div>
     </div>
   );
 }
