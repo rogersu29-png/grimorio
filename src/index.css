@@ -132,8 +132,26 @@ a:hover > .plate path:first-child, a:active > .plate path:first-child { stroke: 
 .deck-tile:hover, .deck-tile:active { border-color: var(--primary); }
 @media (hover: hover) { .deck-tile:hover .deck-box { translate: 0 -4px; } }
 
-/* Esquina de filigrana. Una sola, en cada esquina dándole la vuelta. */
-.corner { position: absolute; z-index: 1; pointer-events: none; color: var(--primary); opacity: .8; }
+/* La ficha de una carta: una capa sin recuadro. Arriba se adivina la pantalla de debajo; donde hay texto, el fondo es liso para que se lea bien. */
+.layer { background: linear-gradient(180deg, color-mix(in srgb, var(--background) 93%, transparent), var(--background) 22rem); }
+html:has(.layer) { overflow: hidden; scrollbar-gutter: stable; }
+@media (width < 48rem) { .card-bar { background: linear-gradient(180deg, color-mix(in srgb, var(--background) 92%, transparent) 40%, transparent); } }
+.info { transition: opacity .15s; } .info[data-moving="true"] { opacity: .4; }
+
+/* Las cartas en fila. Cada una encaja en el centro; asoman las de los lados, más pequeñas y apagadas cuanto más lejos. */
+.rail { --card-w: min(74vw, calc(50dvh * 63 / 88), 20rem); --gap: 14px; --step: calc(var(--card-w) + var(--gap)); display: flex; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding-block: 8px 12px; }
+.rail.big { --card-w: min(86vw, calc(72dvh * 63 / 88), 24rem); }
+@media (width >= 48rem) { .rail { --card-w: 20rem; --gap: 20px; mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); } .rail.big { --card-w: 23rem; } }
+.rail::before, .rail::after { content: ""; flex: 0 0 calc((100% - var(--step)) / 2); }
+.rail > i { flex: 0 0 calc(var(--n) * var(--step)); }
+.slide { flex: 0 0 var(--step); padding-inline: calc(var(--gap) / 2); scroll-snap-align: center; scroll-snap-stop: always; view-timeline: --paso inline; }
+.lamina { display: block; width: 100%; border-radius: 4.75% / 3.4%; will-change: scale, opacity; }
+.lamina[data-on="false"] { scale: .92; opacity: .45; }
+/* Con la animación ligada al desplazamiento lo hace todo el navegador, sin pasar por el código en cada fotograma. */
+@supports (animation-timeline: view()) {
+  @media not (prefers-reduced-motion: reduce) { :root:not([data-effects="off"]) .lamina { animation: paso linear both; animation-timeline: --paso; } }
+}
+@keyframes paso { 0%, 7% { scale: .92; opacity: .4; } 50% { scale: 1; opacity: 1; } 93%, 100% { scale: .92; opacity: .4; } }
 
 /* El buscador, pegado arriba al bajar. Su fondo solo aparece entonces: en su sitio se ve el de la página. */
 .stick { container-type: scroll-state; }
@@ -150,9 +168,8 @@ a:hover > .plate path:first-child, a:active > .plate path:first-child { stroke: 
 /* Símbolo de una expansión: la imagen hace de plantilla y el oro lo pone la paleta. */
 .set-symbol { display: inline-block; flex: none; background: var(--gold); mask: var(--shape) center / contain no-repeat; }
 
-/* La ilustración, desenfocada, detrás de la carta. */
-.backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: cover; filter: blur(26px) saturate(1.2); opacity: .5; mask-image: linear-gradient(#000 45%, transparent 92%); pointer-events: none; }
-:root[data-theme="claro"] .backdrop { opacity: .35; }
+/* La ilustración, desenfocada y muy tenue, detrás de la carta. */
+.backdrop { position: absolute; top: -10%; left: -10%; width: 120%; height: 36rem; max-width: none; object-fit: cover; filter: blur(30px) saturate(.9); opacity: .22; mask-image: radial-gradient(60% 60% at 50% 42%, #000, transparent); pointer-events: none; }
 [data-effects="off"] .backdrop { display: none; }
 
 /* Resplandor del color de la rareza (--glow) y reflejo de foil que sigue al ratón (--x, --y). */

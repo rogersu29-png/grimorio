@@ -55,12 +55,14 @@ function Few({ card, copies }: { card: Card; copies: number }) {
   return copies > 0 ? <b className="copies flex items-center gap-1 font-semibold text-(--title-soft)">×{num(copies)}{wait && <i className="wait size-1.5 rounded-full bg-primary" title="Sin guardar todavía" />}</b> : null;
 }
 
-interface ItemProps { card: Card; copies: number; price: number | null; /** El precio es el valor de las copias del usuario. */ own?: boolean; change: Variation | null; old: string | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void; finish?: Finish }
+const Note = ({ children }: { children: React.ReactNode }) => <span className="note block text-xs font-normal text-muted-foreground">{children}</span>;
+
+interface ItemProps { card: Card; copies: number; price: number | null; /** El precio es el valor de las copias del usuario. */ own?: boolean; change: Variation | null; old: string | null; /** Lo que se dice bajo el precio, en lugar del cambio. */ note?: string; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void; finish?: Finish }
 
 /** Las grandes y las medianas van en su marco. A las pequeñas se lo comería. */
 const FRAME: Record<CardSize, string> = { l: "tile rounded-2xl p-1.5 [contain-intrinsic-size:auto_340px]", m: "tile rounded-xl p-1 [contain-intrinsic-size:auto_270px]", s: "-m-1 p-1 [contain-intrinsic-size:auto_160px]" };
 
-const Tile = memo(function Tile({ card, copies, price, own, change, old, onOpen, showSet, lit, mark, finish }: ItemProps) {
+const Tile = memo(function Tile({ card, copies, price, own, change, old, note, onOpen, showSet, lit, mark, finish }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language), { cardSize: size, showName, showPrice, showCopies } = prefs;
   const set = showSet && showName && <span className="block truncate text-xs text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}</span>;
@@ -76,13 +78,13 @@ const Tile = memo(function Tile({ card, copies, price, own, change, old, onOpen,
       {size === "l" ? (showPrice || showCopies || set) && (
         <div className="flex min-h-11 items-center justify-between gap-1 pl-1">
           <span className="min-w-0">
-            {showPrice && <><span className="block text-sm font-medium"><Price value={price} own={own} /></span><Change v={change} old={old} own={own} className="block" /></>}
+            {showPrice && <><span className="block text-sm font-medium"><Price value={price} own={own} /></span>{note ? <Note>{note}</Note> : <Change v={change} old={old} own={own} className="block" />}</>}
             {set}
           </span>
           {counter}
         </div>
       ) : size === "m" ? <>
-        {showPrice && <p className="flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-medium"><Price value={price} own={own} /><Change v={change} old={old} own={own} /></p>}
+        {showPrice && <p className="flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-medium"><Price value={price} own={own} />{note ? <Note>{note}</Note> : <Change v={change} old={old} own={own} />}</p>}
         {set}
         {/* Los botones se reparten el ancho: en un móvil estrecho no caben a su medida. */}
         {counter && <div className="flex [&_button]:w-auto [&_button]:flex-1 [&>.counter]:mr-0 [&>.counter]:w-full">{counter}</div>}
@@ -93,7 +95,7 @@ const Tile = memo(function Tile({ card, copies, price, own, change, old, onOpen,
   );
 });
 
-const Row = memo(function Row({ card, copies, price, own, change, old, onOpen, showSet, mark, finish }: ItemProps) {
+const Row = memo(function Row({ card, copies, price, own, change, old, note, onOpen, showSet, mark, finish }: ItemProps) {
   const { prefs, setMap } = useStore();
   const name = displayName(card, prefs.language);
   return (
@@ -104,15 +106,15 @@ const Row = memo(function Row({ card, copies, price, own, change, old, onOpen, s
           <span className={cn("block truncate", copies ? "font-medium" : "text-muted-foreground")}><NumberedName card={card} /></span>
           <span className="block truncate text-xs text-muted-foreground"><Rarity rarity={card.rarity} />{showSet && `, ${setMap.get(card.set_code)?.name ?? card.set_code}`}</span>
         </span>
-        {prefs.showPrice && <span className="flex w-18 shrink-0 flex-col items-end text-sm"><Price value={price} own={own} /><Change v={change} old={old} own={own} /></span>}
+        {prefs.showPrice && <span className="flex w-18 shrink-0 flex-col items-end text-sm"><Price value={price} own={own} />{note ? <Note>{note}</Note> : <Change v={change} old={old} own={own} />}</span>}
       </button>
       {prefs.showCopies && <Counter card={card} copies={copies} name={name} onOpen={onOpen} finish={finish} />}
     </li>
   );
 });
 
-export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark, finish, view }: {
-  cards: Card[]; copies: (id: string) => number; onOpen: (c: Card) => void; showSet?: boolean; priceOf?: (c: Card) => number | null; lit?: boolean;
+export function CardList({ cards, copies, onOpen, showSet, priceOf, note, lit, mark, finish, view }: {
+  cards: Card[]; copies: (id: string) => number; onOpen: (c: Card) => void; showSet?: boolean; priceOf?: (c: Card) => number | null; /** Lo que se dice bajo el precio, en lugar del cambio. */ note?: (c: Card) => string; lit?: boolean;
   /** Con «mark», tocar una carta la marca como «tengo» o «no tengo» en vez de abrirla. */
   mark?: (c: Card) => void;
   /** Precio, cambio y copias de este acabado. Sin él, normal o, si no existe, foil. */
@@ -132,7 +134,7 @@ export function CardList({ cards, copies, onOpen, showSet, priceOf, lit, mark, f
     return dates.length && dates.every(Boolean) ? dates[0] : null;
   };
   const Item = grid ? Tile : Row;
-  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : finish ? priceFor(c, finish) : c.eur ?? c.eur_min} own={!!priceOf} change={changeOf(c)} old={oldOf(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} finish={finish} />);
+  const list = cards.slice(0, limit).map((c) => <Item key={c.id} card={c} copies={copies(c.id)} price={priceOf ? priceOf(c) : finish ? priceFor(c, finish) : c.eur ?? c.eur_min} own={!!priceOf} change={changeOf(c)} old={oldOf(c)} note={note?.(c)} onOpen={onOpen} showSet={showSet} lit={lit} mark={mark} finish={finish} />);
   return (
     <>
       {grid ? <div className={CARD_GRID[prefs.cardSize]}>{list}</div> : <ul>{list}</ul>}

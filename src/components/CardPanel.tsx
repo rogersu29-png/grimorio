@@ -1,20 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, SquareStack, X } from "lucide-react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, RefreshCw, SquareStack, X } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
 import { artUrl, cardKey, useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
 import { typeLine } from "../lib/cardTypes";
 import { cn } from "../lib/cn";
-import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, missingSince, num, priceFor, rarityColor, variation } from "../lib/cards";
+import { copiesOf, defaults, displayName, eur, finishLabel, langLabel, missingSince, num, priceFor, variation } from "../lib/cards";
 import { CARD_CONDITIONS, CARD_LANGUAGES, FORMAT_LABELS, LEGALITY_LABELS } from "../lib/mtg";
 import { DeckPicker } from "./DeckPanels";
 import { Button } from "./ui/button";
 import { Rarity, Skeleton } from "./ui/display";
 import { ManaCost, NumberedName, RulesText } from "./Mana";
 import { Segmented, SelectField } from "./ui/fields";
-import { Corner, Panel, PanelClose, PanelTitle } from "./ui/panel";
-import { CardImage, followPointer } from "./CardList";
+import { Layer, LayerClose, LayerTitle } from "./ui/panel";
+import { CardRail, type Rail } from "./CardRail";
 import { Change } from "./Change";
 import { CopiesToggle, CopyLine, SingleCopy, eachCopy } from "./Copies";
 import { FullCard, Versions, useVersions, type Version } from "./CardVersions";
@@ -40,7 +40,7 @@ function useOracle(id: string | null) {
   return !id ? { oracle: null, failed: false } : got?.id === id ? { oracle: got.oracle, failed: !!got.failed } : { oracle: undefined, failed: false };
 }
 
-/** Deslizar a los lados. En vertical, el dedo sigue moviendo el panel. */
+/** Deslizar a los lados sobre los datos. En vertical, el dedo sigue moviendo la ficha. */
 function useSwipe(go: (d: 1 | -1) => void) {
   const from = useRef<{ x: number; y: number } | null>(null);
   return {
@@ -53,37 +53,40 @@ function useSwipe(go: (d: 1 | -1) => void) {
   };
 }
 
-/** Ficha de una carta. Con «list» se pasa a la anterior y a la siguiente sin cerrarla. */
+/** Ficha de una carta: la carta puesta encima de la pantalla y sus datos debajo. Con «list» se arrastra a la anterior y a la siguiente sin cerrarla. */
 export function CardPanel({ card, onClose, start, tab = "versiones", list }: { card: Card; onClose: () => void; start?: Finish; tab?: CardTab; list?: Stop[] }) {
   const { prefs, setMap } = useStore();
   // La lista se queda como estaba al abrir: añadir una carta la quitaría de «Me faltan» y se perdería el sitio.
-  const [stops] = useState(() => (list && list.length > 1 ? list : null));
-  const [at, setAt] = useState(() => { const same = (s: Stop) => s.card.id === card.id, i = stops?.findIndex((s) => same(s) && (!start || !s.finish || s.finish === start)) ?? 0; return i >= 0 ? i : Math.max(0, stops!.findIndex(same)); });
+  const [stops] = useState<Stop[]>(() => (list && list.length > 1 ? list : [{ card, finish: start }]));
+  const [at, setAt] = useState(() => { const same = (s: Stop) => s.card.id === card.id, i = stops.findIndex((s) => same(s) && (!start || !s.finish || s.finish === start)); return i >= 0 ? i : Math.max(0, stops.findIndex(same)); });
   const [shown, setShown] = useState<Version>(() => ({ card, finish: start ?? defaults(card, prefs.language).finish }));
-  const [part, setPart] = useState<CardTab>(tab), [full, setFull] = useState<Version | null>(null), [spanish, setSpanish] = useState(prefs.language === "es");
-  const top = useRef<HTMLDivElement>(null);
-  const { versions, state } = useVersions(shown.card), { oracle, failed } = useOracle(shown.card.oracle_id);
-  const show = (v: Version) => { setShown(v); setFull(null); top.current?.scrollIntoView({ block: "start" }); };
+  const [part, setPart] = useState<CardTab>(tab), [full, setFull] = useState<Version | null>(null), [spanish, setSpanish] = useState(prefs.language === "es"), [face, setFace] = useState<"front" | "back">("front");
+  const top = useRef<HTMLDivElement>(null), info = useRef<HTMLDivElement>(null), rail = useRef<Rail>(null);
+  const seen = full ?? shown, { versions, state } = useVersions(shown.card), { oracle, failed } = useOracle(shown.card.oracle_id);
+  const up = () => top.current?.scrollIntoView({ block: "start" });
+  const show = (v: Version) => { setShown(v); setFull(null); setFace("front"); up(); };
   const fullAt = full ? Math.max(0, versions.findIndex((v) => v.card.id === full.card.id && v.finish === full.finish)) : 0;
-  const [place, count] = full ? [fullAt, versions.length] : [at, stops?.length ?? 1];
-  const go = (d: 1 | -1) => {
-    const to = place + d;
-    if (to < 0 || to >= count) return;
-    if (full) { setFull(versions[to]); return; }
-    const s = stops![to];
-    setAt(to);
-    show({ card: s.card, finish: s.finish ?? defaults(s.card, prefs.language).finish });
-  };
-  const back = () => { if (!full) return false; setFull(null); return true; };
+  const [place, count] = full ? [fullAt, versions.length] : [at, stops.length];
+  const slides = useMemo(() => full ? versions : stops.map((s, i): Version => (i === at ? shown : { card: s.card, finish: s.finish ?? defaults(s.card, prefs.language).finish })), [full ? versions : null, stops, at, shown, prefs.language]);
+  // La carta ya está en su sitio: lo de debajo se cambia sin frenar otro arrastre que haya empezado.
+  const land = (i: number) => startTransition(() => {
+    setFace("front");
+    if (full) { setFull(versions[i]); return; }
+    setAt(i);
+    setShown(slides[i]);
+  });
+  const moving = (on: boolean) => { if (info.current) info.current.dataset.moving = String(on); };
+  useEffect(() => moving(false), [seen]);
+  const go = (d: 1 | -1) => rail.current?.go(d);
+  const back = () => { if (!full) return false; setFull(null); setFace("front"); return true; };
 
   // En el PC, con las flechas del teclado. Dentro de un campo, unas pestañas o la gráfica, las flechas son suyas.
-  const latest = useRef(go);
-  latest.current = go;
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-      if (!d || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest?.("input,select,textarea,svg,[role=tablist],[role=group],[role=radiogroup]")) return;
-      latest.current(d);
+      if (!d || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest?.("input,select,textarea,svg,[role=tablist],[role=radiogroup],.toggle")) return;
+      e.preventDefault();
+      go(d);
     };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
@@ -94,30 +97,34 @@ export function CardPanel({ card, onClose, start, tab = "versiones", list }: { c
   const text = oracle === undefined ? <div className="flex flex-col gap-2" role="status" aria-label="Cargando el texto"><Skeleton className="h-4" /><Skeleton className="h-4 w-4/5" /></div>
     : failed ? <p className="text-sm text-muted-foreground">No se ha podido cargar el texto de la carta.</p>
     : rules ? <p lang={spanish && translated ? "es" : "en"} className="rules max-w-prose text-base leading-7 whitespace-pre-line"><RulesText text={rules} /></p> : null;
-  const what = full ? "versión" : "carta";
-  const bar = (
-    <header className="card-bar flex min-h-12 items-center justify-between gap-2 px-2 pt-1 md:px-4 md:pt-3">
-      <span className="flex w-24">{full ? <Button variant="ghost" size="icon" aria-label="Volver a la ficha" onClick={back}><ArrowLeft size={20} strokeWidth={1.75} /></Button>
-        : <PanelClose><Button variant="ghost" size="icon" aria-label="Cerrar"><X size={20} strokeWidth={1.75} /></Button></PanelClose>}</span>
-      <p className="text-sm text-muted-foreground" role="status">{count > 1 && `${what[0].toUpperCase()}${what.slice(1)} ${num(place + 1)} de ${num(count)}`}</p>
-      <span className="flex w-24 justify-end">{count > 1 && <>
-        <Button variant="ghost" size="icon" aria-label={`${what === "carta" ? "Carta" : "Versión"} anterior`} disabled={place === 0} onClick={() => go(-1)}><ChevronLeft size={20} strokeWidth={1.75} /></Button>
-        <Button variant="ghost" size="icon" aria-label={`${what === "carta" ? "Carta" : "Versión"} siguiente`} disabled={place === count - 1} onClick={() => go(1)}><ChevronRight size={20} strokeWidth={1.75} /></Button></>}</span>
-    </header>
-  );
+  const what = full ? "Versión" : "Carta", art = artUrl(seen.card), lang = full ? (spanish ? "es" : "en") : prefs.language;
+  const arrow = (d: 1 | -1) => <Button variant="ghost" size="icon" className="text-foreground" aria-label={`${what} ${d < 0 ? "anterior" : "siguiente"}`} disabled={d < 0 ? place === 0 : place === count - 1} onClick={() => go(d)}>{d < 0 ? <ChevronLeft size={20} strokeWidth={1.75} /> : <ChevronRight size={20} strokeWidth={1.75} />}</Button>;
   return (
-    <Panel wide bar={bar} onBack={back} title={displayName(shown.card, prefs.language)} description={setMap.get(shown.card.set_code)?.name ?? shown.card.set_code} onClose={onClose}>
-      <div ref={top} className="scroll-mt-4">
-        {full ? <div {...swipe}><PanelTitle className="sr-only">{full.card.collector_number} - {displayName(full.card, prefs.language)}</PanelTitle>
-            <FullCard key={`${full.card.id} ${full.finish}`} version={full} spanish={spanish} onSpanish={setSpanish} canSwitch={translated || !!full.card.id_es} text={text} /></div>
-          : <CardSheet key={shown.card.id} {...shown} onFinish={(finish) => setShown({ ...shown, finish })} part={part} onPart={setPart} versions={versions} state={state} oracle={oracle} text={text} spanish={spanish} onSpanish={setSpanish} onOpen={show} onFull={(v) => { setFull(v); top.current?.scrollIntoView({ block: "start" }); }} swipe={swipe} />}
+    <Layer onBack={back} title={displayName(shown.card, prefs.language)} description={setMap.get(shown.card.set_code)?.name ?? shown.card.set_code} onClose={onClose}>
+      {art && <img key={art} src={art} alt="" aria-hidden="true" decoding="async" className="backdrop animate-in duration-300 fade-in-0" onError={(e) => { e.currentTarget.hidden = true; }} />}
+      <div ref={top} data-veil="" className="relative mx-auto flex min-h-dvh w-full max-w-5xl flex-col md:px-6">
+        <header className="card-bar sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between px-2 pt-[env(safe-area-inset-top)] md:h-18">
+          {full ? <Button variant="ghost" size="icon" className="text-foreground" aria-label="Volver a la ficha" onClick={back}><ArrowLeft size={20} strokeWidth={1.75} /></Button>
+            : <LayerClose><Button variant="ghost" size="icon" className="text-foreground" aria-label="Cerrar"><X size={20} strokeWidth={1.75} /></Button></LayerClose>}
+          {count > 1 && <span className="flex items-center">{arrow(-1)}<p className="min-w-30 text-center text-sm text-muted-foreground" role="status">{what} {num(place + 1)} de {num(count)}</p>{arrow(1)}</span>}
+          <span className="size-11" />
+        </header>
+        <div data-veil="" className="md:grid md:grid-cols-[27rem_minmax(0,1fr)] md:items-start md:gap-x-10">
+          <div className="md:sticky md:top-18">
+            <CardRail key={full ? "versiones" : "cartas"} ref={rail} className={full ? "big" : undefined} slides={slides} at={place} onAt={land} onMove={moving} onTap={full ? undefined : () => { setFull(seen); up(); }} lang={lang} face={face} />
+            <p className="flex min-h-11 items-center justify-between gap-4 px-6 text-xs text-muted-foreground md:px-14"><span className="min-w-0 truncate">{seen.card.artist && `Ilustración de ${seen.card.artist}`}</span>
+              {seen.card.has_back && <button type="button" className="flip inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-medium text-foreground" onClick={() => setFace(face === "front" ? "back" : "front")}><RefreshCw size={16} strokeWidth={1.75} />Girar</button>}</p>
+          </div>
+          <div ref={info} className="info min-w-0 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-0 md:pt-3 md:pb-12">
+            {full ? <FullCard key={`${full.card.id} ${full.finish}`} version={full} spanish={spanish} onSpanish={setSpanish} canSwitch={translated || !!full.card.id_es} text={text} />
+              : <CardSheet key={shown.card.id} {...shown} onFinish={(finish) => setShown({ ...shown, finish })} part={part} onPart={setPart} versions={versions} state={state} oracle={oracle} text={text} spanish={spanish} onSpanish={setSpanish} onOpen={show} onFull={(v) => { setFull(v); setFace("front"); up(); }} swipe={swipe} />}
+          </div>
+        </div>
       </div>
-    </Panel>
+    </Layer>
   );
 }
 
-/** Las cuatro esquinas del marco de la carta. */
-const CORNERS = ["top-2 left-3 md:top-1.5 md:left-1.5", "top-2 right-3 -scale-x-100 md:top-1.5 md:right-1.5", "bottom-2 left-3 -scale-y-100 md:bottom-1.5 md:left-1.5", "right-3 bottom-2 -scale-100 md:right-1.5 md:bottom-1.5"];
 const link = "inline-flex min-h-9 items-center rounded-sm text-foreground underline underline-offset-4 hover:no-underline";
 
 function CardSheet({ card, finish, onFinish, part, onPart, versions, state, oracle, text, spanish, onSpanish, onOpen, onFull, swipe }: Version & {
@@ -135,25 +142,14 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
     return () => { live = false; };
   }, [card.id, wanted]);
 
-  const name = displayName(card, prefs.language), art = artUrl(card), price = priceFor(card, finish), set = setMap.get(card.set_code), translated = !!oracle?.text_es;
+  const price = priceFor(card, finish), set = setMap.get(card.set_code), translated = !!oracle?.text_es;
   const legal = oracle ? Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal") : [];
   const inDecks = (decks ?? []).flatMap((k) => { const n = k.cards.reduce((a, r) => a + (cardKey(r.card) === cardKey(card) ? r.quantity : 0), 0); return n ? [{ id: k.id, name: k.name, n }] : []; });
   const others = [...new Map(versions.map((v) => [v.card.id, v.card])).values()].filter((c) => c.id !== card.id);
-  const whole = () => onFull({ card, finish });
   return (
-    <div className="sheet animate-in duration-150 fade-in-0 md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-x-8">
-      <div {...swipe} className="-mx-4 -mt-2 md:sticky md:top-0 md:mx-0 md:mt-0 md:self-start">
-        {/* La carta entera. En el móvil se ajusta al alto para que el nombre y el precio queden a la vista, sobre su propia ilustración desenfocada. */}
-        <div className="stage relative flex justify-center overflow-hidden px-4 py-4 md:block md:rounded-2xl md:border md:border-(--edge) md:bg-(image:--disc) md:p-6">
-          {CORNERS.map((c) => <Corner key={c} className={cn("md:size-6", c)} />)}
-          {art && <img src={art} alt="" aria-hidden="true" decoding="async" className="backdrop md:hidden" onError={(e) => { e.currentTarget.hidden = true; }} />}
-          <button type="button" className="foil glow whole relative block w-[min(18rem,calc(46dvh*63/88))] rounded-[4.75%/3.4%] md:w-full" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={`Ampliar la carta: ${name}`} onClick={whole}><CardImage card={card} lang={prefs.language} size="large" /></button>
-        </div>
-        <p className="flex min-h-9 items-center justify-between gap-4 px-4 text-xs text-muted-foreground md:px-0"><span className="min-w-0 truncate">{card.artist && `Ilustración de ${card.artist}`}</span><button type="button" className="min-h-9 shrink-0 rounded-sm underline underline-offset-4 hover:text-foreground hover:no-underline" onClick={whole}>{card.has_back ? "Ver las dos caras" : "Ampliar"}</button></p>
-      </div>
-      <div className="min-w-0">
-        <div {...swipe} className="flex flex-col gap-3 pt-1">
-          <div className="flex items-start justify-between gap-4"><PanelTitle className="text-2xl leading-7 font-semibold tracking-tight text-balance"><NumberedName card={card} /></PanelTitle><span className="shrink-0 pt-1 text-lg"><ManaCost cost={card.mana_cost} /></span></div>
+    <div className="sheet animate-in duration-150 fade-in-0">
+        <div {...swipe} className="flex flex-col gap-2">
+          <div className="flex items-start justify-between gap-4"><LayerTitle className="text-2xl leading-7 font-semibold tracking-tight text-balance"><NumberedName card={card} /></LayerTitle><span className="shrink-0 pt-1 text-lg"><ManaCost cost={card.mana_cost} /></span></div>
           <div className="flex items-baseline justify-between gap-4 text-sm"><p className="text-muted-foreground">{(spanish && oracle?.type_es) || typeLine(card.type_line, prefs.language)}</p>{oracle?.power != null && oracle.toughness != null && <p className="power shrink-0 text-base font-semibold" aria-label={`Fuerza ${oracle.power}, resistencia ${oracle.toughness}`}>{oracle.power}/{oracle.toughness}</p>}</div>
         </div>
 
@@ -201,7 +197,6 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
             <Tabs.Content value="precio" className="py-4"><MarketPrice card={card} finish={finish} history={history} others={others} /></Tabs.Content>
           </div>
         </Tabs.Root>
-      </div>
     </div>
   );
 }

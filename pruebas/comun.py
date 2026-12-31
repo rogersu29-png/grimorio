@@ -325,6 +325,8 @@ EVE=[V(9,'Torneo pasado','Modern','Madrid',None,'2026-12-01','2026-12-02',None,'
 COPIA={'v':[dict(checked_at=datetime.datetime.now(datetime.timezone.utc).isoformat())]}; MALP=set()
 # ---------- Catálogo de mazos: de tienda y de torneo. Todo inventado menos los nombres de los tipos ----------
 TIPOS=[('Commander Deck','2026-06-13'),('Theme Deck','1998-03-02'),('Jumpstart','2024-11-15'),('Duel Deck','2012-09-07'),('World Championship Deck','2003-08-10'),('Arena Starter Deck','2025-02-01'),('Tipo Nuevo','2026-11-01')]
+# De qué expansión es cada mazo: dos con sus mazos de Commander aparte, dos con pocos y unos que no salieron con ninguna.
+DE_SET=lambda i:'sos' if i%12==4 else ['hob','hoc','trk','trc','msh','q01'][i%6]
 def CAT():
     """Listas de números como las de la base de datos, y sus cartas."""
     if CATALOGO: return CATALOGO
@@ -336,7 +338,7 @@ def CAT():
     tienda=[]; k=0
     for i in range(84):
         t,day=TIPOS[i%7]; cs=[(X[(i*7+j*3)%N],1 if t=='Commander Deck' else 2,'commander' if t=='Commander Deck' and j==0 else 'main') for j in range(12)]
-        cs=[c for m,c in enumerate(cs) if c[0]['id'] not in [y[0]['id'] for y in cs[:m]]]; cs.append((B[i%len(B)],24,'main')); tienda.append(fila(1000+i,f'Mazo de prueba {i+1}',t,'hob',day,cs,None,None,None,3 if i==1 else 0))
+        cs=[c for m,c in enumerate(cs) if c[0]['id'] not in [y[0]['id'] for y in cs[:m]]]; cs.append((B[i%len(B)],24,'main')); tienda.append(fila(1000+i,f'Mazo de prueba {i+1}',t,DE_SET(i),day,cs,None,None,None,3 if i==1 else 0))
     eventos=[[1,'World Championship 32 in Atlanta, USA','Standard','2026-11-13',127,3],[2,'Regional Championship - SCG CON Los Angeles - Season 5 - Round 1 - Saturday - 9:00 am','Modern','2026-10-10',1228,3]]+[[3+i,f'{["Modern","Legacy","Pauper"][i%3]} Challenge 32',['Modern','Legacy','Pauper'][i%3],f'2026-12-{27-i:02d}',32,1] for i in range(20)]+[[30,'cEDH $5K Commander Celebration','Commander','2026-10-09',76,2]]
     torneo=[]
     for e in eventos:

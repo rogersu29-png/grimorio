@@ -18,6 +18,7 @@ import { DeckView } from "./views/DeckView";
 import { SettingsView } from "./views/SettingsView";
 import { AppearanceView } from "./views/AppearanceView";
 import { dateTime, num, plural, shortDate } from "./lib/cards";
+import { clearFilters } from "./lib/filters";
 import { later } from "./lib/later";
 import { paletteOf } from "./lib/uiPrefs";
 
@@ -42,6 +43,9 @@ function parse(hash: string): Loc {
   return { route: ROUTES[path] ?? "portal", param: param ? decodeURIComponent(param) : null };
 }
 const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks" || l.route === "shelf") && l.param !== null) || l.param === "valor";
+
+/** En qué apartado se está. La ficha de una expansión o de un mazo es del apartado desde el que se abrió. */
+const sectionOf = (l: Loc): string => (isDetail(l) ? sectionOf(parse(list)) : l.route === "collection" ? `collection/${l.param ?? ""}` : l.route);
 
 // Al volver de una expansión o un mazo, la lista sigue por donde estaba.
 window.history.scrollRestoration = "manual";
@@ -108,10 +112,11 @@ function Main({ email, userId }: { email: string; userId: string }) {
 
   useEffect(() => {
     const onHash = () => {
-      const from = parse(hash), prev = hash;
+      const from = parse(hash), prev = hash, was = sectionOf(from);
       hash = window.location.hash;
       const to = parse(hash);
       if (isDetail(to) && !isDetail(from)) list = from.route === "collection" && prev ? prev : "#/coleccion";
+      if (sectionOf(to) !== was) clearFilters();
       setLoc(to);
       const y = isDetail(from) && !isDetail(to) ? scrolls.get(hash) ?? 0 : 0;
       requestAnimationFrame(() => window.scrollTo(0, y));

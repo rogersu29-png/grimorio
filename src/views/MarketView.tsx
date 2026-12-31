@@ -3,6 +3,7 @@ import { Bookmark, ChevronDown, Search, SearchX } from "lucide-react";
 import { SEARCH_LIMIT, type Card, type Finish, type Follow, type Quote } from "../lib/api";
 import { copiesOf, displayName, eur, finishLabel, matchesPicks, missingSince, normalize, num, plural, priceFor, variation } from "../lib/cards";
 import { cn } from "../lib/cn";
+import { filters } from "../lib/filters";
 import { isPartial } from "../lib/find";
 import { reached, useFollows } from "../lib/follows";
 import { quoteFor } from "../lib/market";
@@ -22,8 +23,7 @@ type Order = "cheap" | "dear" | "new" | "name";
 const ORDERS: [Order, string][] = [["cheap", "Más baratas primero"], ["dear", "Más caras primero"], ["new", "Más nuevas primero"], ["name", "De la A a la Z"]];
 const FINISHES: Finish[] = ["nonfoil", "foil", "etched"];
 interface Filters { q: string; finish: Finish; set: string; owned: boolean; colors: string[]; rarities: string[]; order: Order }
-// Al volver a la sección, la búsqueda sigue como estaba.
-let kept: Filters = { q: "", finish: "nonfoil", set: "", owned: false, colors: [], rarities: [], order: "cheap" };
+const kept = filters<Filters>({ q: "", finish: "nonfoil", set: "", owned: false, colors: [], rarities: [], order: "cheap" });
 const PAGE = 60;
 /** A partir de cuántas cartas en seguimiento compensa poder filtrarlas. */
 const MANY = 6;
@@ -72,8 +72,8 @@ export function MarketView({ following }: { following: boolean }) {
 /** Todas las versiones de una carta, cada una con su precio. Normal y foil nunca se mezclan. */
 function Finder({ onOpen }: { onOpen: Open }) {
   const { byCard, setMap, prefs, setPrefs } = useStore();
-  const [f, setF] = useState(kept), [limit, setLimit] = useState(PAGE), text = f.q.trim(), { cards, busy, error, few } = useCardSearch(text);
-  const upd = (p: Partial<Filters>) => { setLimit(PAGE); setF((old) => (kept = { ...old, ...p })); };
+  const [f, setF] = useState({ ...kept }), [limit, setLimit] = useState(PAGE), text = f.q.trim(), { cards, busy, error, few } = useCardSearch(text);
+  const upd = (p: Partial<Filters>) => { setLimit(PAGE); Object.assign(kept, p); setF({ ...kept }); };
 
   const all = cards ?? [], finishes = FINISHES.filter((x) => all.some((c) => c.finishes.includes(x)));
   const finish = finishes.includes(f.finish) ? f.finish : finishes[0] ?? "nonfoil";

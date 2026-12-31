@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { fetchQuotes, type Card, type Finish, type Quote } from "../lib/api";
-import { copiesOf, displayName, eur, finishLabel, missingSince, num, priceFor, rarityColor, variation } from "../lib/cards";
+import { copiesOf, displayName, eur, finishLabel, missingSince, num, priceFor, variation } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { cardKey, fetchPrintings } from "../lib/decks";
 import { quoteFor } from "../lib/market";
 import { useStore } from "../lib/store";
-import { CardImage, followPointer } from "./CardList";
+import { CardImage } from "./CardList";
 import { Change } from "./Change";
 import { SetSymbol } from "./SetRow";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/display";
 import { Segmented } from "./ui/fields";
+import { LayerTitle } from "./ui/panel";
 
 /** Una impresión en un acabado. */
 export interface Version { card: Card; finish: Finish }
@@ -88,27 +89,21 @@ export function Versions({ versions, state, current, onOpen, onFull }: { version
   );
 }
 
-/** La carta entera, con el texto debajo y no encima. */
+/** Los datos de una versión, bajo la carta en grande. */
 export function FullCard({ version: { card, finish }, spanish, onSpanish, canSwitch, text }: { version: Version; spanish: boolean; onSpanish: (v: boolean) => void; canSwitch: boolean; text: React.ReactNode }) {
-  const { byCard, refs, setMap, prefs, quickChange } = useStore(), [face, setFace] = useState<"front" | "back">("front");
+  const { byCard, refs, setMap, prefs, quickChange } = useStore();
   const lang = spanish ? "es" : "en", price = priceFor(card, finish), low = quoteFor(useQuotes([card.id]).get(card.id), finish).low;
   const n = copiesOf((byCard.get(card.id) ?? []).filter((c) => c.finish === finish));
   return (
-    <div className="full grid gap-6 md:grid-cols-[22rem_minmax(0,1fr)] md:gap-10">
-      <div className="mx-auto flex w-full max-w-72 flex-col gap-3 md:max-w-none">
-        <div className="foil glow rounded-[4.75%/3.4%]" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer}><CardImage card={card} lang={lang} size="large" face={face} /></div>
-        {card.has_back && <Button variant="outline" onClick={() => setFace(face === "front" ? "back" : "front")}><RefreshCw size={16} strokeWidth={1.75} />Girar</Button>}
+    <div className="full flex min-w-0 animate-in flex-col gap-5 duration-150 fade-in-0">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0"><LayerTitle className="text-lg leading-6 font-semibold">{card.collector_number} - {displayName(card, lang)}</LayerTitle><p className="text-sm text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}, {finishLabel(finish).toLowerCase()}</p>{n > 0 && <p className="text-sm">Tienes {num(n)}</p>}</div>
+        <div className="shrink-0 text-right"><p className={price === null ? "text-sm text-muted-foreground" : "text-lg leading-6 font-semibold"}>{price === null ? "Sin precio" : eur(price)}</p><Change v={variation(card, finish, refs.get(card.id))} old={missingSince(card, finish)} />{low !== null && <p className="text-xs text-muted-foreground">desde {eur(low)}</p>}</div>
       </div>
-      <div className="flex min-w-0 flex-col gap-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0"><p className="font-medium">{card.collector_number} - {displayName(card, lang)}</p><p className="text-sm text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}, {finishLabel(finish).toLowerCase()}</p>{n > 0 && <p className="text-sm">Tienes {num(n)}</p>}</div>
-          <div className="shrink-0 text-right"><p className={price === null ? "text-sm text-muted-foreground" : "text-lg leading-6 font-semibold"}>{price === null ? "Sin precio" : eur(price)}</p><Change v={variation(card, finish, refs.get(card.id))} old={missingSince(card, finish)} />{low !== null && <p className="text-xs text-muted-foreground">desde {eur(low)}</p>}</div>
-        </div>
-        {canSwitch && <Segmented className="lang" label="Idioma de la carta" value={lang} onValue={(v) => onSpanish(v === "es")} options={[{ id: "es", label: "Español" }, { id: "en", label: "Original" }]} />}
-        {text}
-        <Button className="w-full" onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} />Añadir a mi álbum</Button>
-        {spanish && prefs.language === "es" && card.name_es && !card.id_es && <p className="text-xs text-muted-foreground">Esta edición no se imprimió en español.</p>}
-      </div>
+      {canSwitch && <Segmented className="lang" label="Idioma de la carta" value={lang} onValue={(v) => onSpanish(v === "es")} options={[{ id: "es", label: "Español" }, { id: "en", label: "Original" }]} />}
+      {text}
+      <Button className="w-full" onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} />Añadir a mi álbum</Button>
+      {spanish && prefs.language === "es" && card.name_es && !card.id_es && <p className="text-xs text-muted-foreground">Esta edición no se imprimió en español.</p>}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { Card, MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
 import { useMore } from "../lib/more";
 import { useCardSearch } from "../lib/search";
+import { filters } from "../lib/filters";
 import { fit } from "../lib/find";
 import { setMatches } from "../lib/setNames";
 import { copiesOf, groupOf, normalize, num, plural, SET_GROUPS, type SetGroup } from "../lib/cards";
@@ -15,9 +16,8 @@ import { Button } from "../components/ui/button";
 import { CardsSkeleton, Empty, Notice } from "../components/ui/display";
 import { Chips, SelectField, SwitchField } from "../components/ui/fields";
 
-// Se conservan al entrar en una expansión y volver.
 const START = { q: "", every: false, group: "main" as SetGroup | "all", sort: "date", started: false, mine: "recent", rows: 60 };
-const memory = { ...START };
+const memory = filters(START);
 /** Cuántas de las empezadas salen arriba, en una fila que se desliza. Todas, al pedirlas. */
 const TOP = 12;
 const SHIELDS = "grid grid-cols-3 gap-x-3 gap-y-7 pt-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9";

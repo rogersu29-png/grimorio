@@ -2,6 +2,7 @@ import { Suspense, useMemo, useState } from "react";
 import { ChevronRight, Layers } from "lucide-react";
 import { TopActions } from "../components/TopActions";
 import { BoxesSkeleton, DecksView } from "./DecksView";
+import { filters } from "../lib/filters";
 import { later } from "../lib/later";
 import { ExpansionsView } from "./ExpansionsView";
 import type { Card, Item } from "../lib/api";
@@ -33,8 +34,7 @@ const MY_SORTS: SortOption[] = [
   { code: "value", label: "Valor de tus copias", up: "Menos valor", down: "Más valor", start: "down" },
   { code: "move", label: "Subida o bajada", up: "Más han bajado", down: "Más han subido", start: "down" }, SORTS.mana
 ];
-// Se conservan al entrar en una expansión y volver.
-const memory = { cards: { ...EMPTY } };
+const memory = filters(EMPTY);
 
 const TABS: { id: CollectionTab; label: string }[] = [{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }, { id: "mazos", label: "Mazos" }];
 const HREF: Record<CollectionTab, string> = { expansiones: "#/coleccion", cartas: "#/coleccion/cartas", repetidas: "#/coleccion/repetidas", mazos: "#/mazos" };
@@ -51,7 +51,7 @@ export function CollectionView({ tab, part = "mios" }: { tab: CollectionTab; par
         {/* Al buscar, los resultados salen justo debajo de lo que se escribe. */}
         {!none && !(tab === "expansiones" && searching) && (tab === "expansiones" ? <Summary /> : tab === "repetidas" ? <SpareLine /> : <SummaryLine />)}
         {none && tab === "expansiones" && <p className="max-w-prose text-muted-foreground">Abre una expansión y pulsa + en cada carta que tengas.</p>}
-        {tab === "expansiones" ? <ExpansionsView onSearch={setSearching} /> : !none ? <MyCards dup={tab === "repetidas"} />
+        {tab === "expansiones" ? <ExpansionsView onSearch={setSearching} /> : !none ? <MyCards key={tab} dup={tab === "repetidas"} />
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Añádelas desde una expansión, buscándolas por su nombre o con el escáner.">
             <Button asChild><a href="#/coleccion">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/mercado">Buscar una carta</a></Button></Empty>}
       </>}
@@ -83,18 +83,15 @@ function SummaryLine() {
   );
 }
 
-/** Lo que valen las repetidas: las copias de sobra, que son las que se pueden cambiar o vender, y todas juntas. */
+/** Lo que valen las repetidas: de cada carta se guarda la copia de más valor y cuentan las demás. */
 function SpareLine() {
   const { items } = useStore(), own = useOwn(), s = useMemo(() => sparesOf(items), [items]);
   if (!s.cards) return null;
-  const part = "flex min-w-0 flex-1 flex-col py-3";
   return (
-    <div className="spare-line glass flex items-start rounded-xl pr-4">
-      <EyeButton className="mx-1 mt-3" />
-      <dl className="flex min-w-0 flex-1 gap-4">
-        <div className={part}><dt className="text-xs text-muted-foreground">Las que te sobran</dt><dd className="text-xl leading-7 font-semibold">{own.eur(s.spareValue)}</dd><dd className="text-xs text-muted-foreground">{plural(s.spare, "copia", "copias")}, guardando la mejor</dd></div>
-        <div className={part}><dt className="text-xs text-muted-foreground">Todas las repetidas</dt><dd className="text-xl leading-7 font-semibold">{own.eur(s.value)}</dd><dd className="text-xs text-muted-foreground">{plural(s.copies, "copia", "copias")} de {plural(s.cards, "carta", "cartas")}</dd></div>
-      </dl>
+    <div className="spare-line glass flex min-h-16 items-center gap-1 rounded-xl py-2 pr-4 pl-1">
+      <EyeButton />
+      <dl className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4"><div><dt className="text-xs text-muted-foreground">Valor de tus repetidas</dt><dd className="text-xl leading-7 font-semibold">{own.eur(s.spareValue)}</dd></div>
+        <dd className="text-right"><span className="block text-sm font-medium">{plural(s.spare, "copia repetida", "copias repetidas")}</span><span className="block text-xs text-muted-foreground">de {plural(s.cards, "carta", "cartas")}</span></dd></dl>
     </div>
   );
 }
@@ -127,9 +124,9 @@ function Summary() {
 
 function MyCards({ dup }: { dup: boolean }) {
   const { items, setMap, prefs, refs } = useStore(), own = useOwn();
-  const [f, setF] = useState({ ...memory.cards });
+  const [f, setF] = useState({ ...memory });
   const [open, setOpen] = useState<Card | null>(null);
-  const upd = (p: Partial<typeof EMPTY>) => { Object.assign(memory.cards, p); setF({ ...memory.cards }); };
+  const upd = (p: Partial<typeof EMPTY>) => { Object.assign(memory, p); setF({ ...memory }); };
 
   const mySets = useMemo(() => [...new Set(items.map((i) => i.card.set_code))].map((c) => ({ code: c, label: setMap.get(c)?.name ?? c })).sort((a, b) => a.label.localeCompare(b.label)), [items, setMap]);
   const langs = useMemo(() => [...new Set(items.map((i) => i.language))], [items]);
@@ -164,7 +161,9 @@ function MyCards({ dup }: { dup: boolean }) {
       mana: (a, b) => cards(a.card, b.card)
     };
     type Row = { card: Card; copies: number; value: number; last: string; move: number; lines: Item[] };
-    return [...m.values()].filter((r) => !dup || r.copies > 1).sort(by[f.sort]);
+    const list = [...m.values()];
+    // En Repetidas solo cuentan las que sobran: también al ordenar por valor.
+    return (dup ? list.filter((r) => r.copies > 1).map((r) => ({ ...r, value: sparesOf(r.lines).spareValue })) : list).sort(by[f.sort]);
   }, [items, f, dup, prefs.language, setMap, refs]);
 
   const map = useMemo(() => new Map(rows.map((r) => [r.card.id, r])), [rows]);
@@ -175,7 +174,7 @@ function MyCards({ dup }: { dup: boolean }) {
   return (
     <>
       <FilterBar q={f.q} onQ={(q) => upd({ q })} label={dup ? "Buscar en tus repetidas" : "Buscar en tus cartas"} active={active} result={`Ver ${plural(rows.length, "carta", "cartas")}`} onReset={reset}>
-        <SortField options={MY_SORTS} sort={f.sort} dir={f.dir} onSort={(sort, dir) => upd({ sort, dir })} />
+        <SortField options={dup ? MY_SORTS.map((o) => (o.code === "value" ? { ...o, label: "Valor de las repetidas" } : o)) : MY_SORTS} sort={f.sort} dir={f.dir} onSort={(sort, dir) => upd({ sort, dir })} />
         <SelectField label="Expansión" value={f.set} onValue={(set) => upd({ set })} options={[{ code: "", label: "Todas" }, ...mySets]} />
         <SelectField label="Acabado" value={f.finish} onValue={(finish) => upd({ finish })} options={[{ code: "", label: "Todos" }, ...["nonfoil", "foil", "etched"].map((x) => ({ code: x, label: finishLabel(x) }))]} />
         <SelectField label="Idioma" value={f.lang} onValue={(lang) => upd({ lang })} options={[{ code: "", label: "Todos" }, ...langs.map((l) => ({ code: l, label: langLabel(l) }))]} />
@@ -187,10 +186,10 @@ function MyCards({ dup }: { dup: boolean }) {
           ? <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Ninguna carta coincide" text="Prueba con otro nombre o quita los filtros."><Button variant="outline" onClick={() => upd(EMPTY)}>Quitar todo</Button></Empty>
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="No tienes repetidas" text="Cuando tengas más de una copia de una carta, aparecerá aquí." />
       ) : <>
-        {dup && some && <p className="spare-some text-sm text-muted-foreground">{plural(rows.length, "carta repetida", "cartas repetidas")}, {plural(spare.spare, "copia", "copias")} de sobra: {own.eur(spare.spareValue)}.</p>}
+        {dup && some && <p className="spare-some text-sm text-muted-foreground">{plural(spare.spare, "copia repetida", "copias repetidas")} de {plural(rows.length, "carta", "cartas")}: {own.eur(spare.spareValue)}.</p>}
         {dup && <CopiesToggle />}
-        {dup && prefs.copies === "single" ? <SingleList items={rows.flatMap((r) => r.lines)} onOpen={setOpen} />
-          : <CardList cards={rows.map((r) => r.card)} copies={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} onOpen={setOpen} showSet />}
+        {dup && prefs.copies === "single" ? <SingleList items={rows.flatMap((r) => r.lines)} spare onOpen={setOpen} />
+          : <CardList cards={rows.map((r) => r.card)} copies={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} note={dup ? (c) => plural((map.get(c.id)?.copies ?? 1) - 1, "repetida", "repetidas") : undefined} onOpen={setOpen} showSet />}
       </>}
       {open && <CardPanel card={open} list={rows.map((r) => ({ card: r.card }))} onClose={() => setOpen(null)} />}
     </>

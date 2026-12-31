@@ -15,6 +15,13 @@ import { Field, Input, Segmented, SelectField } from "./ui/fields";
 
 export interface Copy { key: string; item: Item; n: number; of: number }
 
+/** De cada carta se guarda la copia de más valor: esto deja solo las que sobran. */
+function spares(copies: Copy[]): Copy[] {
+  const keep = new Map<string, Copy>(), worth = (c: Copy) => priceFor(c.item.card, c.item.finish) ?? 0, seen = new Map<string, number>();
+  for (const c of copies) { const k = keep.get(c.item.card_id); if (!k || worth(c) > worth(k)) keep.set(c.item.card_id, c); }
+  return copies.filter((c) => keep.get(c.item.card_id) !== c).map((c) => { const n = (seen.get(c.item.card_id) ?? 0) + 1; seen.set(c.item.card_id, n); return { ...c, n, of: c.of - 1 }; });
+}
+
 /** Una entrada por copia física. «n de m» cuenta las copias de la misma impresión. */
 export function eachCopy(items: Item[]): Copy[] {
   const total = new Map<string, number>(), seen = new Map<string, number>();
@@ -96,7 +103,7 @@ export function CopyLine({ item }: { item: Item }) {
 }
 
 /** Una sola copia física. Con «onOpen» lleva también la carta, para las listas. */
-export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen?: (c: Card) => void }) {
+export function SingleCopy({ item, n, of, word = "Copia", onOpen }: Omit<Copy, "key"> & { word?: string; onOpen?: (c: Card) => void }) {
   const { prefs, refs, setMap, changeLine } = useStore(), own = useOwn();
   const [open, setOpen] = useState(false);
   const name = displayName(item.card, prefs.language);
@@ -106,7 +113,7 @@ export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen
         {onOpen && <button type="button" className="w-12 shrink-0 rounded-[4.75%/3.4%]" aria-label={`Ver ${name}`} onClick={() => onOpen(item.card)}><CardImage card={item.card} lang={prefs.language} size="small" /></button>}
         <span className="min-w-0 flex-1 text-sm">
           {onOpen && <span className="block truncate text-base font-medium"><NumberedName card={item.card} /></span>}
-          <span className="block"><span className="text-muted-foreground">Copia {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code}`}</span></span>
+          <span className="block"><span className="text-muted-foreground">{word} {n} de {of}{onOpen && `, ${setMap.get(item.card.set_code)?.name ?? item.card.set_code}`}</span></span>
           <span className="block">{about(item)}, <span className="text-muted-foreground">{extra(item, own.hidden).replace(/^./, (c) => c.toLowerCase())}</span></span>
         </span>
         <span className="flex shrink-0 flex-col items-end text-sm font-medium">{own.eur(priceFor(item.card, item.finish))}<Change own v={variation(item.card, item.finish, refs.get(item.card_id))} old={missingSince(item.card, item.finish)} /></span>
@@ -120,12 +127,12 @@ export function SingleCopy({ item, n, of, onOpen }: Omit<Copy, "key"> & { onOpen
   );
 }
 
-export function SingleList({ items, onOpen }: { items: Item[]; onOpen: (c: Card) => void }) {
+export function SingleList({ items, spare, onOpen }: { items: Item[]; /** Solo las repetidas, sin la que se guarda. */ spare?: boolean; onOpen: (c: Card) => void }) {
   const [limit, setLimit] = useState(100);
-  const list = eachCopy(items);
+  const copies = eachCopy(items), list = spare ? spares(copies) : copies;
   return (
     <>
-      <ul>{list.slice(0, limit).map(({ key, ...c }) => <SingleCopy key={key} {...c} onOpen={onOpen} />)}</ul>
+      <ul>{list.slice(0, limit).map(({ key, ...c }) => <SingleCopy key={key} {...c} word={spare ? "Repetida" : "Copia"} onOpen={onOpen} />)}</ul>
       {list.length > limit && <Button variant="outline" className="mx-auto flex" onClick={() => setLimit(limit + 200)}>Mostrar más ({num(list.length - limit)} restantes)</Button>}
     </>
   );

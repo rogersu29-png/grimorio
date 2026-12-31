@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { SearchX, SquareStack } from "lucide-react";
+import type { MtgSet } from "../lib/api";
 import { cn } from "../lib/cn";
 import { eur, normalize, num, plural, shortDate } from "../lib/cards";
+import { filters } from "../lib/filters";
 import { useMore } from "../lib/more";
 import { SHOP_GROUPS, deckTitle, eventFormat, eventName, groupOfType, leadArt, placeText, typeLabel, useShelf, type ShelfDeck, type ShopGroup } from "../lib/shelf";
 import { useStore } from "../lib/store";
 import { DeckTile, Have } from "../components/DeckBox";
 import { ColorField, FilterBar } from "../components/FilterBar";
-import { SetSymbol } from "../components/SetRow";
+import { Medal, SetSymbol, setHref, useSetCount } from "../components/SetRow";
 import { Button } from "../components/ui/button";
 import { Empty, Notice } from "../components/ui/display";
 import { Chips, SelectField, SwitchField } from "../components/ui/fields";
@@ -48,46 +50,73 @@ const Foot = ({ children }: { children: React.ReactNode }) => <p className="max-
 const Stale = ({ error, retry }: { error: string; retry: () => void }) => <Notice>{error} Ves lo último que se guardó.<Button variant="outline" onClick={retry}>Reintentar</Button></Notice>;
 const Failed = ({ error, retry }: { error: string; retry: () => void }) => <Notice>{error}<Button variant="outline" onClick={retry}>Reintentar</Button></Notice>;
 
-// Se conservan al abrir un mazo y volver.
-const SHOP = { q: "", group: "all" as ShopGroup | "all", colors: [] as string[], year: "", sort: "new" as Sort, rows: PAGE };
-const shopMemory = { ...SHOP };
+const SHOP = { q: "", group: "all" as ShopGroup | "all", colors: [] as string[], year: "", set: "", sort: "new" as Sort, rows: PAGE, /** Expansiones con muchos mazos que se han pedido enteras. */ open: [] as string[] };
+const shopMemory = filters(SHOP);
 
-/** Todos los mazos que se han vendido hechos. */
+interface SetDecks { key: string; set?: MtgSet; name: string; year: string; decks: ShelfDeck[] }
+/** Los mazos por expansiones, cada una donde salga su primer mazo. Los de Commander van con la expansión a la que acompañan. */
+function bySet(decks: ShelfDeck[], setMap: Map<string, MtgSet>): SetDecks[] {
+  const all = new Map<string, SetDecks>();
+  for (const d of decks) {
+    const own = d.set ? setMap.get(d.set) : undefined, main = own && ["commander", "eternal"].includes(own.set_type) && own.parent_set_code ? setMap.get(own.parent_set_code) : undefined;
+    // Unos pocos no salieron con ninguna expansión: van por tipo y año.
+    const set = main ?? own, year = (set?.released_at ?? d.day).slice(0, 4), key = set?.code ?? `${d.type} ${year}`, had = all.get(key);
+    if (had) had.decks.push(d); else all.set(key, { key, set, name: set?.name ?? typeLabel(d.type), year, decks: [d] });
+  }
+  return [...all.values()];
+}
+/** Con más mazos que estos, una expansión enseña unos pocos y el resto al pedirlos: de Jumpstart hay más de cien. */
+const MANY = 12;
+
+function SetTitle({ of: g }: { of: SetDecks }) {
+  const says = <span className="min-w-0"><h2 className="truncate">{g.name}</h2><span className="block text-sm text-muted-foreground">{g.year && `${g.year}, `}{plural(g.decks.length, "mazo", "mazos")}</span></span>, look = "flex items-center gap-3 border-b border-(--edge) pb-3";
+  return g.set ? <a href={setHref(g.set.code)} className={cn(look, "transition-colors hover:border-primary active:opacity-80")}><SetMedal set={g.set} />{says}</a> : <div className={look}>{says}</div>;
+}
+const SetMedal = ({ set }: { set: MtgSet }) => <Medal set={set} pct={useSetCount(set).pct} size={44} />;
+
+/** Todos los mazos que se han vendido hechos, por expansiones. */
 export function ShopView() {
   const { shelf, error, retry } = useShelf("shop"), { setMap } = useStore(), [f, setF] = useState({ ...shopMemory });
-  const upd = (p: Partial<typeof SHOP>) => { Object.assign(shopMemory, "rows" in p ? p : { ...p, rows: PAGE }); setF({ ...shopMemory }); };
+  const upd = (p: Partial<typeof SHOP>) => { Object.assign(shopMemory, "rows" in p || "open" in p ? p : { ...p, rows: PAGE, open: [] }); setF({ ...shopMemory }); };
   const decks = shelf?.decks ?? [];
   const years = useMemo(() => [...new Set(decks.map((d) => d.day.slice(0, 4)).filter(Boolean))].sort().reverse(), [shelf]);
-  const groups = useMemo(() => { const has = new Set(decks.map((d) => groupOfType(d.type))); return SHOP_GROUPS.filter((g) => g.id === "all" || has.has(g.id)); }, [shelf]);
+  const kinds = useMemo(() => { const has = new Set(decks.map((d) => groupOfType(d.type))); return SHOP_GROUPS.filter((g) => g.id === "all" || has.has(g.id)); }, [shelf]);
+  const sets = useMemo(() => bySet(decks, setMap), [shelf, setMap]);
   const shown = useMemo(() => {
-    const word = normalize(f.q);
-    return decks.filter((d) => (f.group === "all" || groupOfType(d.type) === f.group) && (!f.year || d.day.startsWith(f.year)) && hasColors(d, f.colors)
-      && (!word || says(word, d.name, d.lead?.name, d.lead?.es, d.set && setMap.get(d.set)?.name, typeLabel(d.type)))).sort(by[f.sort]);
-  }, [shelf, f.q, f.group, f.year, f.colors, f.sort, setMap]);
+    const word = normalize(f.q), only = f.set ? new Set(sets.find((s) => s.key === f.set)?.decks) : null;
+    return bySet(decks.filter((d) => (!only || only.has(d)) && (f.group === "all" || groupOfType(d.type) === f.group) && (!f.year || d.day.startsWith(f.year)) && hasColors(d, f.colors)
+      && (!word || says(word, d.name, d.lead?.name, d.lead?.es, d.set && setMap.get(d.set)?.name, d.set && setMap.get(d.set)?.name_en, typeLabel(d.type)))).sort(by[f.sort]), setMap);
+  }, [shelf, sets, f.q, f.group, f.year, f.set, f.colors, f.sort, setMap]);
+  // Se van montando expansiones enteras hasta llenar lo que toca.
+  let room = f.rows;
+  const some = shown.filter((g) => { const fits = room > 0; room -= Math.min(g.decks.length, MANY); return fits; }), more = some.length < shown.length, end = useMore(more, () => upd({ rows: shopMemory.rows + PAGE }));
   if (!shelf) return error ? <Failed error={error} retry={retry} /> : <BoxesSkeleton n={6} />;
-  const active = Number(!!f.year) + f.colors.length + Number(f.sort !== SHOP.sort);
+  const active = Number(!!f.year) + Number(!!f.set) + f.colors.length + Number(f.sort !== SHOP.sort), total = shown.reduce((n, g) => n + g.decks.length, 0), few = window.matchMedia("(min-width: 64rem)").matches ? MANY : 6;
   return (
     <div className="shop flex flex-col gap-6">
       {error && <Stale error={error} retry={retry} />}
-      <FilterBar q={f.q} onQ={(q) => upd({ q })} label="Mazo o comandante" active={active} result={`Ver ${plural(shown.length, "mazo", "mazos")}`} onReset={() => upd({ year: "", colors: [], sort: SHOP.sort })}>
+      <FilterBar q={f.q} onQ={(q) => upd({ q })} label="Mazo, carta o expansión" active={active} result={`Ver ${plural(total, "mazo", "mazos")}`} onReset={() => upd({ year: "", set: "", colors: [], sort: SHOP.sort })}>
+        <SelectField label="Expansión" value={f.set} options={[{ code: "", label: "Todas" }, ...sets.map((s) => ({ code: s.key, label: s.year ? `${s.name} (${s.year})` : s.name })).sort((a, b) => a.label.localeCompare(b.label, "es"))]} onValue={(set) => upd({ set })} />
         <SelectField label="Ordenar por" value={f.sort} options={SORTS} onValue={(sort) => upd({ sort: sort as Sort })} />
         <SelectField label="Año" value={f.year} options={[{ code: "", label: "Todos" }, ...years.map((y) => ({ code: y, label: y }))]} onValue={(year) => upd({ year })} />
         <ColorField value={f.colors} onValue={(colors) => upd({ colors })} />
       </FilterBar>
-      <Chips label="Tipo de mazo" value={f.group} onValue={(group) => upd({ group })} options={groups} />
-      <p className="-mt-2 text-sm text-muted-foreground" role="status">{plural(shown.length, "mazo", "mazos")}</p>
-      {shown.length === 0 ? <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="Ningún mazo coincide" text="Prueba con otro nombre o quita los filtros."><Button variant="outline" onClick={() => upd(SHOP)}>Quitar todo</Button></Empty>
-        : <Boxes decks={shown} rows={f.rows} onRows={(rows) => upd({ rows })}>{(d) => {
-          const set = d.set ? setMap.get(d.set) : undefined;
-          return <Box key={d.id} deck={d} about={`${typeLabel(d.type)}${d.day ? `, ${d.day.slice(0, 4)}` : ""}`} stamp={set?.icon_svg_uri ? <SetSymbol set={set} size={20} /> : undefined} />;
-        }}</Boxes>}
+      <Chips label="Tipo de mazo" value={f.group} onValue={(group) => upd({ group })} options={kinds} />
+      <p className="-mt-2 text-sm text-muted-foreground" role="status">{plural(total, "mazo", "mazos")}{total > 0 && ` de ${plural(shown.length, "expansión", "expansiones")}`}</p>
+      {total === 0 ? <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="Ningún mazo coincide" text="Prueba con otro nombre o quita los filtros."><Button variant="outline" onClick={() => upd(SHOP)}>Quitar todo</Button></Empty>
+        : <div className="flex flex-col gap-10">{some.map((g) => { const all = g.decks.length <= MANY || f.open.includes(g.key); return (
+          <section key={g.key} className="set-decks flex flex-col gap-4" aria-label={g.name}>
+            <SetTitle of={g} />
+            <div className={BOX_GRID}>{(all ? g.decks : g.decks.slice(0, few)).map((d) => { const set = d.set ? setMap.get(d.set) : undefined; return <Box key={d.id} deck={d} about={`${typeLabel(d.type)}${d.day ? `, ${d.day.slice(0, 4)}` : ""}`} stamp={set?.icon_svg_uri ? <SetSymbol set={set} size={20} /> : undefined} />; })}</div>
+            {!all && <Button variant="outline" className="self-center" onClick={() => upd({ open: [...f.open, g.key] })}>Ver los {num(g.decks.length)}</Button>}
+          </section>); })}{more && <div ref={end} aria-hidden="true" />}</div>}
       <Foot>Listas de MTGJSON.</Foot>
     </div>
   );
 }
 
 const EVENT = { q: "", format: "all", level: "", winners: true, colors: [] as string[], sort: "new" as Sort, rows: PAGE };
-const eventMemory = { ...EVENT };
+const eventMemory = filters(EVENT);
 const ORDER = ["Standard", "Pioneer", "Modern", "Legacy", "Vintage", "Pauper", "Commander", "Duel Commander"];
 
 /** Los mazos que ganan torneos de nivel. La lista se renueva sola. */
