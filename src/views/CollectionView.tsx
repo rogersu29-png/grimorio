@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { ChevronRight, Layers } from "lucide-react";
 import { TopActions } from "../components/TopActions";
-import { DecksView } from "./DecksView";
+import { BoxesSkeleton, DecksView } from "./DecksView";
+import { later } from "../lib/later";
 import { ExpansionsView } from "./ExpansionsView";
 import type { Card, Item } from "../lib/api";
 import { useStore } from "../lib/store";
 import { inPeriod, moveOf, priceIndex } from "../lib/value";
-import { cardText, copiesOf, displayName, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, totalVariation, variation } from "../lib/cards";
+import { cardText, copiesOf, displayName, finishLabel, groupOf, itemValue, langLabel, matchesPicks, normalize, num, percent, plural, shortDate, sparesOf, totalVariation, variation } from "../lib/cards";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { HistoryChart } from "../components/HistoryChart";
 import { ValueRing } from "../components/ValueRing";
@@ -17,10 +18,14 @@ import { CardPanel } from "../components/CardPanel";
 import { SetRow, setHref } from "../components/SetRow";
 import { Button } from "../components/ui/button";
 import { Empty } from "../components/ui/display";
-import { Segmented, SelectField } from "../components/ui/fields";
+import { Chips, Segmented, SelectField } from "../components/ui/fields";
 import { SORTS, SortField, compareCards, type Dir, type SortOption } from "../components/SortField";
 
+const ShopView = later(() => import("./ShelfView").then((m) => ({ default: m.ShopView }))), EventsView = later(() => import("./ShelfView").then((m) => ({ default: m.EventsView })));
+
 export type CollectionTab = "expansiones" | "cartas" | "repetidas" | "mazos";
+export type DeckPart = "mios" | "preconstruidos" | "torneos";
+const PARTS: { id: DeckPart; label: string }[] = [{ id: "mios", label: "Tus mazos" }, { id: "preconstruidos", label: "Preconstruidos" }, { id: "torneos", label: "De torneo" }];
 const EMPTY = { q: "", set: "", colors: [] as string[], rarities: [] as string[], finish: "", lang: "", sort: "recent", dir: "down" as Dir };
 const MY_SORTS: SortOption[] = [
   { code: "recent", label: "Fecha en que la añadiste", up: "Más antiguas", down: "Más recientes", start: "down" },
@@ -34,16 +39,19 @@ const memory = { cards: { ...EMPTY } };
 const TABS: { id: CollectionTab; label: string }[] = [{ id: "expansiones", label: "Expansiones" }, { id: "cartas", label: "Cartas" }, { id: "repetidas", label: "Repetidas" }, { id: "mazos", label: "Mazos" }];
 const HREF: Record<CollectionTab, string> = { expansiones: "#/coleccion", cartas: "#/coleccion/cartas", repetidas: "#/coleccion/repetidas", mazos: "#/mazos" };
 
-export function CollectionView({ tab }: { tab: CollectionTab }) {
-  const { items } = useStore(), none = items.length === 0;
+export function CollectionView({ tab, part = "mios" }: { tab: CollectionTab; part?: DeckPart }) {
+  const { items } = useStore(), none = items.length === 0, [searching, setSearching] = useState(false);
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between"><h1>Colección</h1><TopActions /></div>
+      <div className="flex items-center justify-between"><h1>Álbum</h1><TopActions /></div>
       <Segmented label="Qué ver" className="collection-tabs lg:max-w-xl [&>button]:flex-auto max-[350px]:[&>button]:text-xs" value={tab} onValue={(t) => { window.location.hash = HREF[t]; }} options={TABS} />
-      {tab === "mazos" ? <DecksView /> : <>
-        {!none && (tab === "expansiones" ? <Summary /> : <SummaryLine />)}
+      {tab === "mazos" ? <>
+        <div className="deck-parts -mt-2"><Chips label="Qué mazos ver" value={part} onValue={(p) => { window.location.hash = p === "mios" ? "#/mazos" : `#/mazos/${p}`; }} options={PARTS} /></div>
+        <Suspense fallback={<BoxesSkeleton n={6} />}>{part === "preconstruidos" ? <ShopView /> : part === "torneos" ? <EventsView /> : <DecksView />}</Suspense></> : <>
+        {/* Al buscar, los resultados salen justo debajo de lo que se escribe. */}
+        {!none && !(tab === "expansiones" && searching) && (tab === "expansiones" ? <Summary /> : tab === "repetidas" ? <SpareLine /> : <SummaryLine />)}
         {none && tab === "expansiones" && <p className="max-w-prose text-muted-foreground">Abre una expansión y pulsa + en cada carta que tengas.</p>}
-        {tab === "expansiones" ? <ExpansionsView /> : !none ? <MyCards dup={tab === "repetidas"} />
+        {tab === "expansiones" ? <ExpansionsView onSearch={setSearching} /> : !none ? <MyCards dup={tab === "repetidas"} />
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Aún no has añadido cartas" text="Añádelas desde una expansión, buscándolas por su nombre o con el escáner.">
             <Button asChild><a href="#/coleccion">Ver expansiones</a></Button><Button asChild variant="outline"><a href="#/mercado">Buscar una carta</a></Button></Empty>}
       </>}
@@ -60,7 +68,7 @@ function useTotals() {
   return { total, points, full, ring, since };
 }
 
-/** En Cartas y Repetidas lo primero son las cartas: el resumen cabe en una línea. */
+/** En Cartas lo primero son las cartas: el resumen cabe en una línea. */
 function SummaryLine() {
   const { items, byCard } = useStore(), { total, ring, since } = useTotals(), own = useOwn(), up = ring && Math.round(ring.pct * 1000) / 10;
   return (
@@ -71,6 +79,22 @@ function SummaryLine() {
       <span className="shrink-0 text-right"><span className="block text-sm font-medium">{plural(copiesOf(items), "carta", "cartas")}</span><span className="block text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></span>
       <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" />
     </a>
+    </div>
+  );
+}
+
+/** Lo que valen las repetidas: las copias de sobra, que son las que se pueden cambiar o vender, y todas juntas. */
+function SpareLine() {
+  const { items } = useStore(), own = useOwn(), s = useMemo(() => sparesOf(items), [items]);
+  if (!s.cards) return null;
+  const part = "flex min-w-0 flex-1 flex-col py-3";
+  return (
+    <div className="spare-line glass flex items-start rounded-xl pr-4">
+      <EyeButton className="mx-1 mt-3" />
+      <dl className="flex min-w-0 flex-1 gap-4">
+        <div className={part}><dt className="text-xs text-muted-foreground">Las que te sobran</dt><dd className="text-xl leading-7 font-semibold">{own.eur(s.spareValue)}</dd><dd className="text-xs text-muted-foreground">{plural(s.spare, "copia", "copias")}, guardando la mejor</dd></div>
+        <div className={part}><dt className="text-xs text-muted-foreground">Todas las repetidas</dt><dd className="text-xl leading-7 font-semibold">{own.eur(s.value)}</dd><dd className="text-xs text-muted-foreground">{plural(s.copies, "copia", "copias")} de {plural(s.cards, "carta", "cartas")}</dd></div>
+      </dl>
     </div>
   );
 }
@@ -88,10 +112,10 @@ function Summary() {
   const fact = "flex min-w-0 flex-col gap-1 py-4";
   return (
     <section className="summary glass relative flex items-center gap-4 rounded-xl py-3 pr-4 pl-3 lg:gap-10 lg:px-8 lg:py-6">
-      <a href="#/coleccion/valor" className="rounded-full transition-[scale,background-color] hover:bg-foreground/3 active:scale-[.98]" aria-label={`Valor de tu colección: ${own.say(total)}. Ver el detalle`}>
+      <a href="#/coleccion/valor" className="rounded-full transition-[scale,background-color] hover:bg-foreground/3 active:scale-[.98]" aria-label={`Valor de tu álbum: ${own.say(total)}. Ver el detalle`}>
         <ValueRing index={priceIndex(points)} total={total} move={ring} note={since ?? (historyOk ? "Mañana verás aquí el primer cambio" : "No se ha podido cargar el histórico")} />
       </a>
-      {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} own title="Valor de la colección" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
+      {points.length > 1 && <div className="hidden min-w-0 flex-1 lg:block"><HistoryChart points={points} height={168} own title="Valor del álbum" idle={full ? "Últimos 30 días" : `Desde el ${shortDate(points[0].day)}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col divide-y divide-border lg:max-w-52">
         <div className={fact}><span className="text-xs text-muted-foreground">Cartas</span><strong className="text-xl leading-7 font-semibold">{num(copiesOf(items))}</strong><span className="text-xs text-muted-foreground">{plural(byCard.size, "distinta", "distintas")}</span></div>
         {last && <a href={setHref(last.set.code)} className={`${fact} transition-colors hover:text-foreground active:opacity-80`}><span className="text-xs text-muted-foreground">Progreso</span><strong className="text-xl leading-7 font-semibold">{percent(last.owned, last.total)}</strong><span className="truncate text-xs text-muted-foreground">{last.set.name}</span></a>}
@@ -102,7 +126,7 @@ function Summary() {
 }
 
 function MyCards({ dup }: { dup: boolean }) {
-  const { items, setMap, prefs, refs } = useStore();
+  const { items, setMap, prefs, refs } = useStore(), own = useOwn();
   const [f, setF] = useState({ ...memory.cards });
   const [open, setOpen] = useState<Card | null>(null);
   const upd = (p: Partial<typeof EMPTY>) => { Object.assign(memory.cards, p); setF({ ...memory.cards }); };
@@ -144,7 +168,7 @@ function MyCards({ dup }: { dup: boolean }) {
   }, [items, f, dup, prefs.language, setMap, refs]);
 
   const map = useMemo(() => new Map(rows.map((r) => [r.card.id, r])), [rows]);
-  const spare = rows.reduce((n, r) => n + r.copies - 1, 0);
+  const spare = useMemo(() => sparesOf(dup ? rows.flatMap((r) => r.lines) : []), [rows, dup]), some = !!f.q || [f.set, f.colors.length, f.rarities.length, f.finish, f.lang].some(Boolean);
   const sorted = f.sort !== EMPTY.sort || f.dir !== EMPTY.dir;
   const active = [f.set, f.colors.length, f.rarities.length, f.finish, f.lang, sorted].filter(Boolean).length;
   const reset = () => upd({ ...EMPTY, q: f.q });
@@ -163,7 +187,7 @@ function MyCards({ dup }: { dup: boolean }) {
           ? <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="Ninguna carta coincide" text="Prueba con otro nombre o quita los filtros."><Button variant="outline" onClick={() => upd(EMPTY)}>Quitar todo</Button></Empty>
           : <Empty icon={<Layers size={32} strokeWidth={1.5} />} title="No tienes repetidas" text="Cuando tengas más de una copia de una carta, aparecerá aquí." />
       ) : <>
-        {dup && <p className="text-sm text-muted-foreground">{plural(rows.length, "carta repetida", "cartas repetidas")}, {plural(spare, "copia", "copias")} de sobra.</p>}
+        {dup && some && <p className="spare-some text-sm text-muted-foreground">{plural(rows.length, "carta repetida", "cartas repetidas")}, {plural(spare.spare, "copia", "copias")} de sobra: {own.eur(spare.spareValue)}.</p>}
         {dup && <CopiesToggle />}
         {dup && prefs.copies === "single" ? <SingleList items={rows.flatMap((r) => r.lines)} onOpen={setOpen} />
           : <CardList cards={rows.map((r) => r.card)} copies={(id) => map.get(id)?.copies ?? 0} priceOf={(c) => map.get(c.id)?.value ?? null} onOpen={setOpen} showSet />}

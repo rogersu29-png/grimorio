@@ -9,7 +9,9 @@ const id = () => crypto.randomUUID();
 const coste = (m: string | null) => ((m ?? "").split(" // ")[0].match(/\{([^}]+)\}/g) ?? []).reduce((n, x) => { const v = x.slice(1, -1); return n + (/^\d+$/.test(v) ? +v : v === "X" ? 0 : 1); }, 0);
 
 // ---------- Datos ----------
-const sets: Fila[] = (datos as any).sets.map((s: Fila, n: number) => ({ ...s, cover_id: n % 9 ? `portada-${n}` : null, cover_artist: "Autor de ejemplo", ...(s.total ? {} : { total: 200, total_base: 200, cards_synced_at: dia(1) }) }));
+// Símbolos inventados: tres formas sencillas que la app pinta en oro.
+const FORMAS = ["M50 5 61 38 96 38 68 59 79 93 50 72 21 93 32 59 4 38 39 38Z", "M50 4 90 30V70L50 96 10 70V30ZM50 24 28 38V62L50 76 72 62V38Z", "M10 90 50 8 90 90 50 66Z"];
+const sets: Fila[] = (datos as any).sets.map((s: Fila, n: number) => ({ ...s, icon_svg_uri: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill-rule="evenodd" d="${FORMAS[n % 3]}"/></svg>`)}`, cover_id: n % 9 ? `portada-${n}` : null, cover_artist: "Autor de ejemplo", ...(s.total ? {} : { total: 200, total_base: 200, cards_synced_at: dia(1) }) }));
 const cartas = new Map<string, Fila>();
 const mete = (c: Fila) => { const x = { ...c, cmc: coste(c.mana_cost), artist: "Autor de ejemplo" }; cartas.set(x.id, x); return x; };
 const hob: Fila[] = (datos as any).cards.map(mete);
@@ -46,6 +48,27 @@ function reglas(oracle: string) {
 }
 const mazos = () => [...decks].reverse().map((d) => ({ ...d, cards: rows.filter((r) => r.deck === d.id).map((r) => { const c = cartas.get(r.card)!; return { id: r.id, board: r.board, quantity: r.quantity, pinned: r.pinned, legal: d.format === "libre" ? null : "legal", identity: c.colors, copies: (c.type_line ?? "").startsWith("Basic") ? 0 : null, low: c.eur_min, card: c }; }).sort((a, b) => a.card.cmc - b.card.cmc || a.card.name.localeCompare(b.card.name)) }));
 const conCarta = (x: Fila) => ({ ...x, card: cartas.get(x.card_id) });
+// Catálogo de mazos: unos cuantos de tienda y de torneo, con nombres inventados.
+const TIENDA: [string, string, string][] = [["Raíces y colmillos", "Commander Deck", "2026-06-13"], ["Marea de acero", "Theme Deck", "1998-03-02"], ["Duendes con prisa", "Jumpstart", "2024-11-15"], ["Fuego contra hielo", "Duel Deck", "2012-09-07"], ["Final de Yokohama", "World Championship Deck", "2003-08-10"], ["Primeros hechizos", "Starter Kit", "2025-08-01"], ["La corte de ceniza", "Commander Deck", "2025-02-14"], ["Vuelo rasante", "Intro Pack", "2011-10-01"]];
+const TORNEOS: [string, string, string, number, number][] = [["Campeonato mundial de ejemplo", "Standard", "2026-11-13", 127, 3], ["Regional de ejemplo, Lille", "Modern", "2026-10-10", 1194, 3], ["Challenge de ejemplo 32", "Pauper", "2026-12-27", 32, 1], ["Challenge de ejemplo 32", "Legacy", "2026-12-26", 32, 1], ["Commander de ejemplo a cuatro", "Commander", "2026-12-20", 76, 2]];
+const hechizos = hob.filter((c) => !/Land/.test(c.type_line ?? "")), basicas = hob.filter((c) => /^Basic/.test(c.type_line ?? ""));
+const surtido = (k: number, jefe: boolean) => [...new Set(Array.from({ length: 14 }, (_, j) => hechizos[(k * 11 + j * 5) % hechizos.length]))].map((c, j) => ({ c, n: jefe ? 1 : 3, b: jefe && !j ? "commander" : !jefe && j > 11 ? "side" : "main" })).concat({ c: basicas[k % basicas.length], n: jefe ? 36 : 22, b: "main" });
+const catalogo = [...TIENDA.map(([name, type, released], k) => ({ id: 100 + k, name, type, released, evento: -1, place: null as number | null, cartas: surtido(k, type === "Commander Deck") })),
+  ...TORNEOS.flatMap((t, e) => [1, 2, 3].map((place) => ({ id: 200 + e * 10 + place, name: null as string | null, type: null as string | null, released: null as string | null, evento: e, place, cartas: surtido(20 + e * 3 + place, t[1] === "Commander") })))];
+const letras = (l: Fila[]) => ["W", "U", "B", "R", "G"].reduce((n, x, i) => n | (l.some((c) => c.colors?.includes(x)) ? 1 << i : 0), 0);
+function estante(torneo: boolean) {
+  const tengo = new Map<string, number>(); for (const i of items) { const o = cartas.get(i.card_id)!.oracle_id; tengo.set(o, (tengo.get(o) ?? 0) + i.quantity); }
+  return { events: torneo ? TORNEOS.map(([name, format, held, players, level], i) => [i, name, format, held, players, level]) : [], decks: catalogo.filter((d) => (d.evento >= 0) === torneo).map((d) => {
+    const [a, b] = d.cartas, basica = (x: Fila) => /^Basic/.test(x.c.type_line ?? ""), libres = d.cartas.filter(basica).reduce((n, x) => n + x.n, 0), jefe = a.b === "commander";
+    return [d.id, d.name, d.type, torneo ? null : "hob", d.released, letras(d.cartas.filter((x) => x.b !== "side").map((x) => x.c)), d.cartas.reduce((n, x) => n + x.n, 0), Math.round(d.cartas.reduce((n, x) => n + (basica(x) ? 0 : x.n * (x.c.eur_min ?? 0)), 0) * 100), 0, libres + d.cartas.reduce((n, x) => n + (basica(x) ? 0 : Math.min(x.n, tengo.get(x.c.oracle_id) ?? 0)), 0), a.c.id, a.c.name, a.c.name_es, "Autor de ejemplo", torneo ? d.evento : null, d.place, torneo ? "Persona de ejemplo" : null, d.name || jefe ? null : b.c.name, d.name || jefe ? null : b.c.name_es, libres, Math.round(d.cartas.reduce((n, x) => n + (basica(x) ? 0 : Math.min(x.n, tengo.get(x.c.oracle_id) ?? 0) * (x.c.eur_min ?? 0)), 0) * 100)];
+  }) };
+}
+function delEstante(n: number) {
+  const d = catalogo.find((x) => x.id === n); if (!d) return null;
+  const [a, b] = d.cartas, e = d.evento >= 0 ? TORNEOS[d.evento] : null, jefe = a.b === "commander";
+  return { id: d.id, name: d.name, type: d.type, set_code: e ? null : "hob", released: d.released, lost: 0, place: d.place, player: e ? "Persona de ejemplo" : null, url: null, lead: a.c.name, lead_es: a.c.name_es, mate: d.name || jefe ? null : b.c.name, mate_es: d.name || jefe ? null : b.c.name_es, lead_id: a.c.id,
+    event: e && { name: e[0], format: e[1], held: e[2], players: e[3], level: e[4], url: null }, format: e ? e[1].toLowerCase() : jefe ? "commander" : "libre", cards: d.cartas.map((x) => ({ id: `${x.b}-${x.c.id}`, board: x.b, quantity: x.n, pinned: false, legal: "legal", identity: x.c.colors, copies: /^Basic/.test(x.c.type_line ?? "") ? 0 : null, low: x.c.eur_min, card: x.c })) };
+}
 const noticia = (n: number, source: string, title: string) => ({ id: n, source, title, url: "https://example.com/", rumor: false, published_at: `2026-12-${28 - n}T12:00:00Z` });
 
 // ---------- Cambios ----------
@@ -81,6 +104,8 @@ function contesta(metodo: string, url: URL, b: any): any {
     case "search_deck_cards": return [...new Map(busca(a("q")).map((c) => [c.oracle_id, c])).values()].slice(0, 40);
     case "match_cards": return b.p.flatMap((x: Fila) => { const c = busca(x.name)[0]; return c ? [{ i: x.i, exact: false, card: c }] : []; });
     case "my_decks": return mazos().filter((d) => !a("p_deck") || d.id === a("p_deck"));
+    case "shelf": return estante(a("p_kind") === "event");
+    case "shelf_deck": return delEstante(Number(a("p_id")));
     case "decks": { const d = decks.find((x) => x.id === eq("id")); if (d && metodo === "PATCH") Object.assign(d, b); if (metodo === "DELETE") decks = decks.filter((x) => x !== d); return []; }
     case "edit_deck_card": { const r = rows.find((x) => x.id === b.p_row); if (r) { if (b.p_board) r.board = b.p_board; if (b.p_card) r.card = b.p_card; if (b.p_pinned !== null) r.pinned = b.p_pinned; } return null; }
     case "price_follows": {

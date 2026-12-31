@@ -57,7 +57,7 @@ export function ArchivistView({ part, userId }: { part: string | null; userId: s
 }
 
 // ---------- Cambios ----------
-const changeTitle = (c: Change) => (c.area === "collection" ? "Tu colección" : c.area === "deck" ? `Mazo ${c.deck_name}` : "Mazo nuevo");
+const changeTitle = (c: Change) => (c.area === "collection" ? "Tu álbum" : c.area === "deck" ? `Mazo ${c.deck_name}` : "Mazo nuevo");
 const STATE = { pending: "Propuesta, sin aplicar", applied: "Hecho", discarded: "Descartado", stale: "No aplicado", undone: "Deshecho" } as const;
 
 function Lines({ c }: { c: Change }) {
@@ -152,7 +152,7 @@ function Talk({ archive, userId }: { archive: Archive; userId: string }) {
   // Ejemplos con cosas suyas: su última expansión y uno de sus mazos.
   const hints = useMemo(() => {
     const code = items.reduce<(typeof items)[0] | null>((a, i) => (!a || i.created_at > a.created_at ? i : a), null)?.card.set_code, set = code && progress.has(code) ? sets.find((s) => s.code === code)?.name : undefined, deck = decks?.[0]?.name;
-    return ["¿Cuánto vale mi colección?", set && `¿Qué me falta de ${set}?`, "Mis cartas más valiosas", "¿Qué repetidas me sobran?", deck && `¿Qué le falta a ${deck}?`, "¿Qué ha subido esta semana?", deck && `¿Qué cartas mías encajan en ${deck}?`].filter((x): x is string => !!x);
+    return ["¿Cuánto vale mi álbum?", set && `¿Qué me falta de ${set}?`, "Mis cartas más valiosas", "¿Qué repetidas me sobran?", deck && `¿Qué le falta a ${deck}?`, "¿Qué ha subido esta semana?", deck && `¿Qué cartas mías encajan en ${deck}?`].filter((x): x is string => !!x);
   }, [items, progress, sets, decks]);
   const Hints = <div className="hints flex flex-wrap gap-2">{hints.map((q) => <button key={q} type="button" className={pill} onClick={() => void run(q)}>{q}</button>)}</div>;
   const off = archive.can && !archive.can.enabled;
@@ -190,7 +190,7 @@ const Back = ({ title }: { title: string }) => (
 
 const ZONES: { name: string; read: keyof Permissions; propose?: keyof Permissions }[] = [
   { name: "Catálogo y expansiones", read: "read_catalog" }, { name: "Precios e histórico", read: "read_prices" },
-  { name: "Colección", read: "read_collection", propose: "propose_collection" }, { name: "Mazos", read: "read_decks", propose: "propose_decks" }
+  { name: "Álbum", read: "read_collection", propose: "propose_collection" }, { name: "Mazos", read: "read_decks", propose: "propose_decks" }
 ];
 function PermissionsPage({ archive: { can, error, load, save } }: { archive: Archive }) {
   const na = <span className="text-muted-foreground" aria-label="No aplica">—</span>;

@@ -11,6 +11,8 @@
   --mythic: #f0833f; --rare: #d4af37; --uncommon: #a9c3d6; --common: #a0a6b2;
   --ink-w: #ece6d2; --ink-u: #6da9cf; --ink-b: #9a8bb0; --ink-r: #e07f5c; --ink-g: #82b57f; --ink-m: #d4af37; --ink-c: #8b8b94;
   --symbol: invert(1);
+  --gold: linear-gradient(118deg, #a77c22 4%, #e3bd55 30%, #fff3c4 48%, #e0b548 64%, #a87a1e 96%);
+  --mana-light: saturate(1.35) brightness(1.06);
 }
 :root[data-theme="negro"] { --background: #000000; --card: #0b0b0d; --muted: #1a1a1e; --border: rgb(255 255 255 / .12); --haze: transparent; }
 :root[data-theme="medianoche"] {
@@ -25,6 +27,8 @@
   --mythic: #b04a0c; --rare: #8a5a00; --uncommon: #4b5f6d; --common: #63636b;
   --ink-w: #7d6a2c; --ink-u: #2f6e96; --ink-b: #5b4c72; --ink-r: #b5492a; --ink-g: #3f7a45; --ink-m: #8a5a00; --ink-c: #71717a;
   --symbol: none;
+  --gold: linear-gradient(118deg, #6b4703 4%, #9a6a0b 32%, #b98a25 48%, #8f6007 64%, #694502 96%);
+  --mana-light: saturate(1.25);
 }
 
 @theme inline {
@@ -53,7 +57,36 @@
 /* Luz tenue al fondo: da profundidad a los paneles translúcidos. */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60rem 32rem at 70% -12rem, var(--haze), transparent 70%); }
 
+/* Caja de mazo: frente con la ilustración, y tapa, canto y techo del color del mazo. Las medidas van en tanto por ciento para que valga a cualquier tamaño. */
+:root {
+  --box-w: #b8ab84; --box-u: #1f5d8a; --box-b: #3b3346; --box-r: #97361f; --box-g: #2c6a41; --box-c: #656b75; --box-m: linear-gradient(100deg, #7a5a17, #b48a34 50%, #7a5a17);
+}
+/* La caja es igual en todas las paletas, y su oro también. */
+.deck-box { --gold: linear-gradient(118deg, #a77c22 4%, #e3bd55 30%, #fff3c4 48%, #e0b548 64%, #a87a1e 96%); position: relative; aspect-ratio: 10 / 11; container-type: inline-size; transition: translate .2s; }
+.deck-box > * { position: absolute; display: block; }
+.deck-box-floor { inset: 88% -3% -5% 3%; background: radial-gradient(closest-side, rgb(0 0 0 / .6), transparent); filter: blur(4px); }
+.deck-box-top { inset: 0 0 92% 0; background: linear-gradient(rgb(255 255 255 / .28), rgb(255 255 255 / .12)), var(--dye); clip-path: polygon(0 100%, 11% 0, 100% 0, 89% 100%); }
+.deck-box-side { inset: 0 0 0 88.6%; background: linear-gradient(90deg, rgb(0 0 0 / .62), rgb(0 0 0 / .42)), var(--dye); clip-path: polygon(0 8%, 100% 0, 100% 92%, 0 100%); }
+.deck-box-front { inset: 7.8% 11% 0 0; overflow: hidden; border-radius: 2px 0 0 3px; background: linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .55)), var(--dye); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); }
+.deck-box-front::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, rgb(255 255 255 / .2), transparent 34%), linear-gradient(transparent 62%, rgb(0 0 0 / .45)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
+/* La tapa cae por delante y se cierra con una lengüeta. La sombra de debajo la separa de la ilustración. */
+.deck-box-lid { inset: 7.8% 11% 63% 0; filter: drop-shadow(0 2px 2px rgb(0 0 0 / .55)); }
+.deck-box-lid::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(255 255 255 / .22), transparent 22%, transparent 60%, rgb(0 0 0 / .22)), var(--dye); clip-path: polygon(0 0, 100% 0, 100% 62%, 68% 62%, 62% 100%, 38% 100%, 32% 62%, 0 62%); }
+.deck-box-lid i { position: absolute; left: 50%; top: 77%; width: 7%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: var(--gold); box-shadow: 0 1px 1px rgb(0 0 0 / .6), inset 0 0 0 1px rgb(0 0 0 / .25); }
+.deck-box-stamp { position: absolute; right: 6%; top: 10%; display: grid; place-items: center; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .7)); }
+.deck-box-place { padding: 1px 6px; border-radius: 999px; background: var(--gold); color: #1a1503; font-size: .75rem; line-height: 1.125rem; font-weight: 700; }
+.deck-box-mana { position: absolute; left: 5%; bottom: 5%; z-index: 1; display: inline-flex; padding: 3px 5px; font-size: clamp(.5rem, 7.4cqi, .8125rem); border-radius: 999px; background: rgb(0 0 0 / .62); }
+@media (hover: hover) { a:hover > .deck-box { translate: 0 -3px; } }
+
+/* Símbolo de una expansión: la imagen hace de plantilla y el oro lo pone la paleta. */
+.set-symbol { display: inline-block; flex: none; background: var(--gold); mask: var(--shape) center / contain no-repeat; }
+
 @utility glass { background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(16px); }
+
+/* La ilustración, desenfocada, detrás de la carta. */
+.backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: cover; filter: blur(26px) saturate(1.2); opacity: .5; mask-image: linear-gradient(#000 45%, transparent 92%); pointer-events: none; }
+:root[data-theme="claro"] .backdrop { opacity: .35; }
+[data-effects="off"] .backdrop { display: none; }
 
 /* Resplandor del color de la rareza (--glow) y reflejo de foil que sigue al ratón (--x, --y). */
 .glow { transition: box-shadow .25s; }

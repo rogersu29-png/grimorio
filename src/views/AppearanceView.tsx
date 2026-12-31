@@ -41,7 +41,7 @@ function Preview() {
   const cards = [...mine, ...more].slice(0, n), total = items.reduce((v, i) => v + itemValue(i), 0);
   return (
     <section aria-label="Vista previa" className="preview glass flex flex-col gap-4 rounded-xl p-4 md:p-6">
-      <div className="-my-2 flex items-center justify-between gap-4"><p className="text-sm text-muted-foreground">Tu colección <span className="ml-1 text-base font-semibold text-foreground">{own.eur(total)}</span></p><EyeButton className="-mr-2" /></div>
+      <div className="-my-2 flex items-center justify-between gap-4"><p className="text-sm text-muted-foreground">Tu álbum <span className="ml-1 text-base font-semibold text-foreground">{own.eur(total)}</span></p><EyeButton className="-mr-2" /></div>
       {/* Es una muestra: ni se pulsa ni se lee. */}
       <div inert aria-hidden="true">
         {cards.length ? <CardList cards={cards} copies={(id) => copiesOf(byCard.get(id))} onOpen={() => undefined} lit priceOf={(c) => (byCard.has(c.id) ? byCard.get(c.id)!.reduce((v, i) => v + itemValue(i), 0) : c.eur_min)} />
@@ -78,7 +78,7 @@ export function AppearanceView() {
                   </ToggleGroup.Item>))}
               </ToggleGroup.Root></div>
           </Group>
-          <Group title="Privacidad" hint="Tapa lo que valen tu colección, tus copias y tus mazos. Los precios de mercado se siguen viendo.">
+          <Group title="Privacidad" hint="Tapa lo que valen tu álbum, tus copias y tus mazos. Los precios de mercado se siguen viendo.">
             <SwitchField label="Ocultar mis importes" checked={prefs.hideAmounts} onChecked={(hideAmounts) => setPrefs({ hideAmounts })} />
           </Group>
         </div>

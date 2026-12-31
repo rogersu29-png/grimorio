@@ -28,10 +28,11 @@ jobs:
       - run: bash supabase/tests/probar.sh
       - run: node --experimental-strip-types supabase/functions/sync-news/parse.test.ts
       - run: node --experimental-strip-types supabase/functions/sync-cardmarket/sane.test.ts
+      - run: node --experimental-strip-types supabase/functions/sync-torneos/nivel.test.ts
       - run: node --experimental-strip-types pruebas/escaner.test.ts
       - run: node --experimental-strip-types pruebas/caja.test.ts
-      - run: node --experimental-strip-types pruebas/partida.test.ts
       - run: node --experimental-strip-types pruebas/creador.test.ts
+      - run: node --experimental-strip-types pruebas/catalogo.test.ts
   pantalla:
     name: Pantalla (${{ matrix.pruebas }})
     runs-on: ubuntu-latest
@@ -39,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pruebas: ["menu mercado buscar expansiones", "ficha propios", "simulador", "escaner caja", "conexion copias", "cola", "creador"]
+        pruebas: ["menu mercado buscar expansiones", "ficha", "catalogo", "escaner caja", "conexion copias", "cola", "creador"]
     services:
       postgres:
         image: postgres:17

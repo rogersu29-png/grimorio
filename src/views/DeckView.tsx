@@ -1,17 +1,16 @@
-import { memo, useState } from "react";
-import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Hand, Plus, SearchX, SquareStack, WandSparkles } from "lucide-react";
-import { artUrl, deckColors, deckCover, formatLabel, groupRows, manaCurve, ownText, review, shortName, useDecks, cardKey, type Deck, type DeckRow } from "../lib/decks";
+import { useState } from "react";
+import { ChevronLeft, CircleCheck, CircleHelp, Ellipsis, Plus, SearchX, SquareStack, WandSparkles } from "lucide-react";
+import { artUrl, deckColors, deckCover, formatLabel, groupRows, manaCurve, ownText, review, useDecks, cardKey, type Deck, type DeckRow } from "../lib/decks";
 import type { Card } from "../lib/api";
-import { eur, normalize, num, plural, rarityColor, shortDate } from "../lib/cards";
+import { eur, normalize, num, plural, shortDate } from "../lib/cards";
 import { useStore } from "../lib/store";
-import { cn } from "../lib/cn";
 import { AddCardsPanel, DeckCardPanel, DeckOptionsPanel } from "../components/DeckPanels";
-import { CardImage, followPointer } from "../components/CardList";
 import { Curve } from "../components/Curve";
+import { DeckBox } from "../components/DeckBox";
+import { DeckCards } from "../components/DeckCards";
 import { Metrics } from "../components/Metrics";
 import { Button } from "../components/ui/button";
 import { Empty, Notice, RowsSkeleton } from "../components/ui/display";
-import { ManaCost } from "../components/Mana";
 import { Segmented, SelectField } from "../components/ui/fields";
 import { ColorField, FilterBar } from "../components/FilterBar";
 import { CardPanel } from "../components/CardPanel";
@@ -26,40 +25,6 @@ export function DeckView({ id }: { id: string }) {
   return <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="No encuentro ese mazo" text="Puede que lo hayas borrado."><Button asChild><a href="#/mazos">Ver mazos</a></Button></Empty>;
 }
 
-interface RowProps { row: DeckRow; have: number; warning?: string; lang: string; onOpen: (r: DeckRow) => void }
-const stateText = (row: DeckRow, have: number) => { const n = row.quantity - have; return n <= 0 ? (row.quantity === 1 ? "La tienes" : "Las tienes") : n === 1 ? "Falta 1" : `Faltan ${n}`; };
-const State = ({ row, have, warning }: { row: DeckRow; have: number; warning?: string }) => (
-  <span className={cn("text-xs", warning || have < row.quantity ? "font-medium text-(--down)" : "text-muted-foreground")}>{warning ?? stateText(row, have)}</span>
-);
-
-const Tile = memo(function Tile({ row, have, warning, lang, onOpen }: RowProps) {
-  const name = shortName(row.card, lang);
-  return (
-    <article className="deck-card -m-2 p-2 [contain-intrinsic-size:auto_220px] [content-visibility:auto]">
-      <button type="button" className="foil glow group block w-full rounded-[4.75%/3.4%]" data-owned={have > 0} style={{ "--glow": rarityColor(row.card.rarity) } as React.CSSProperties} onPointerMove={followPointer} onClick={() => onOpen(row)}
-        aria-label={`${row.quantity} ${name}, ${(warning ?? stateText(row, have)).toLowerCase()}`}>
-        <CardImage card={row.card} lang={lang} className={cn("transition-opacity", have === 0 && "opacity-40 group-hover:opacity-90")} />
-      </button>
-      <span className="mt-2 flex items-baseline justify-between gap-1"><b className="text-sm font-semibold">{row.quantity}×</b><State row={row} have={have} warning={warning} /></span>
-    </article>
-  );
-});
-
-const Line = memo(function Line({ row, have, warning, lang, onOpen, elsewhere, edition }: RowProps & { elsewhere: string; edition: string }) {
-  const price = row.card.eur ?? row.card.eur_min;
-  return (
-    <li className="deck-card border-b last:border-0">
-      <button type="button" className="flex min-h-14 w-full items-center gap-3 rounded-md py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted" onClick={() => onOpen(row)}>
-        <b className="w-7 shrink-0 text-right font-semibold">{row.quantity}</b>
-        <span className="min-w-0 flex-1"><span className="block truncate font-medium">{shortName(row.card, lang)}</span>
-          <span className="block truncate text-xs text-muted-foreground"><State row={row} have={have} warning={warning} />{warning && have < row.quantity && `, ${stateText(row, have).toLowerCase()}`}{have < row.quantity && elsewhere}{row.pinned && `, ${edition}`}</span></span>
-        <ManaCost cost={row.card.mana_cost?.split(" // ")[0]} />
-        <span className="w-16 shrink-0 text-right text-sm">{eur(price === null ? null : price * row.quantity)}</span>
-      </button>
-    </li>
-  );
-});
-
 function DeckContent({ deck }: { deck: Deck }) {
   const { prefs, setPrefs, setMap } = useStore(), own = useOwn();
   const { holds, status } = useDecks();
@@ -69,7 +34,6 @@ function DeckContent({ deck }: { deck: Deck }) {
   const [tab, setTab] = useState<"all" | "missing" | "owned">("all"), [q, setQ] = useState(""), [colors, setColors] = useState<string[]>([]), [type, setType] = useState("");
   const s = status.get(deck.id)!, check = review(deck, prefs.language);
   const cover = deckCover(deck), art = cover && artUrl(cover.card);
-  const symbols = deckColors(deck).map((c) => `{${c}}`).join("");
   const have = (r: DeckRow) => s.have.get(r.id) ?? 0;
   const missing = s.total - s.owned;
   const text = normalize(q);
@@ -97,8 +61,8 @@ function DeckContent({ deck }: { deck: Deck }) {
           {!empty && <Button onClick={() => setPanel("add")}><Plus size={18} strokeWidth={1.75} />Añadir cartas</Button>}</span>
       </div>
       <header className="flex items-center gap-4">
-        <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground md:h-32 md:w-48">{art ? <img src={art} alt="" className="size-full object-cover" title={cover.card.artist ? `Ilustración de ${cover.card.artist}` : undefined} /> : <SquareStack size={32} strokeWidth={1.5} aria-hidden="true" />}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="flex items-center gap-2 text-sm text-muted-foreground">{symbols && <ManaCost cost={symbols} />}{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
+        <DeckBox art={art} artist={cover?.card.artist} colors={deckColors(deck)} className="w-24 shrink-0 md:w-36" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="text-sm text-muted-foreground">{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
       </header>
       {deck.description && <p className="description -mt-1 max-w-prose text-sm whitespace-pre-line text-muted-foreground">{deck.description}</p>}
       {empty ? (
@@ -109,8 +73,7 @@ function DeckContent({ deck }: { deck: Deck }) {
           { label: "Las tienes", value: `${num(s.owned)} de ${num(s.total)}`, note: missing === 0 ? "Todas" : missing === 1 ? "Falta 1" : `Faltan ${num(missing)}` },
           { label: "Te falta", value: eur(s.cost), note: s.unpriced > 0 ? `${num(s.unpriced)} sin precio` : <>Vale {own.eur(s.value)}</> }
         ]} />
-        {deck.cards.some((r) => r.board === "main") && <div className="flex flex-wrap gap-2"><Button asChild variant="outline" className="grow sm:grow-0"><a href={`#/probar/${deck.id}`}><Hand size={18} strokeWidth={1.75} />Probar el mazo</a></Button>
-          {deck.format === "commander" && !waiting && deck.cards.some((r) => r.board === "commander") && <Button asChild variant="outline" className="improve-link grow sm:grow-0"><a href={`#/mejorar/${deck.id}`}><WandSparkles size={18} strokeWidth={1.75} />Mejorar</a></Button>}</div>}
+        {deck.format === "commander" && !waiting && deck.cards.some((r) => r.board === "main") && deck.cards.some((r) => r.board === "commander") && <div className="flex flex-wrap gap-2"><Button asChild variant="outline" className="improve-link grow sm:grow-0"><a href={`#/mejorar/${deck.id}`}><WandSparkles size={18} strokeWidth={1.75} />Mejorar</a></Button></div>}
         {check.problems.length > 0 && <Notice><ul className="problems flex flex-col gap-1">{check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}{check.problems.length > 5 && <li>Y {check.problems.length - 5} avisos más.</li>}</ul></Notice>}
         {check.goal > 0 && !waiting && <p className="legal -mt-1 flex flex-wrap items-center gap-x-2 text-sm">
           {check.unknown > 0 ? <><CircleHelp size={16} strokeWidth={1.75} className="text-muted-foreground" />Sin comprobar: {plural(check.unknown, "carta no tiene", "cartas no tienen")} datos de legalidad.</>
@@ -128,14 +91,7 @@ function DeckContent({ deck }: { deck: Deck }) {
               </FilterBar>
             </div>
             {shown.length === 0 && <p className="text-sm text-muted-foreground">{tab === "missing" && !text && !active ? "No te falta ninguna carta." : "Ninguna carta del mazo coincide."}</p>}
-            {shown.map((g) => (
-              <section key={g.name} className="flex flex-col gap-2">
-                <h2 className="flex items-baseline gap-2">{g.name}<span className="text-sm font-normal text-muted-foreground">{num(g.rows.reduce((n, r) => n + count(r), 0))}</span></h2>
-                {prefs.deckView === "visual"
-                  ? <div className="grid grid-cols-3 gap-x-3 gap-y-4 pt-1 sm:grid-cols-4 lg:grid-cols-5 lg:gap-x-5">{g.rows.map((r) => <Tile key={r.id} row={r} have={have(r)} warning={check.bad.get(r.id)} lang={prefs.language} onOpen={setOpen} />)}</div>
-                  : <ul>{g.rows.map((r) => <Line key={r.id} row={r} have={have(r)} warning={check.bad.get(r.id)} lang={prefs.language} onOpen={setOpen} elsewhere={elsewhere(r)} edition={`${setMap.get(r.card.set_code)?.name ?? r.card.set_code} ${r.card.collector_number}`} />)}</ul>}
-              </section>
-            ))}
+            <DeckCards groups={shown} have={have} count={count} bad={check.bad} elsewhere={elsewhere} onOpen={setOpen} />
           </div>
           <aside aria-label="Curva de maná" className="mt-8 flex flex-col gap-4 lg:mt-0"><Curve title="Curva de maná" values={manaCurve(deck)} labels={["0", "1", "2", "3", "4", "5", "6+"]} /><p className="text-xs text-muted-foreground">«Te falta» cuenta la edición más barata de cada carta.</p></aside>
         </div>

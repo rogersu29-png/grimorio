@@ -31,6 +31,12 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         runtimeCaching: [
           {
+            // Los símbolos de las expansiones se usan como plantilla y el navegador exige la respuesta completa: las guardadas antes como simple imagen no le valen.
+            urlPattern: ({ url }) => url.hostname === "svgs.scryfall.io" && url.pathname.startsWith("/sets/"),
+            handler: "CacheFirst",
+            options: { cacheName: "simbolos", expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 86400, purgeOnQuotaError: true }, cacheableResponse: { statuses: [200] } }
+          },
+          {
             urlPattern: ({ url }) => url.hostname.endsWith("scryfall.io"),
             handler: "CacheFirst",
             options: { cacheName: "imagenes", expiration: { maxEntries: 4000, maxAgeSeconds: 60 * 86400, purgeOnQuotaError: true }, cacheableResponse: { statuses: [0, 200] } }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCheck, ChevronLeft, SearchX } from "lucide-react";
 import { errorText, openSet, seenSet, type Card, type MtgSet } from "../lib/api";
 import { useStore } from "../lib/store";
-import { cardText, copiesOf, coverUrl, defaults, eur, eurShort, matchesPicks, normalize, num, percent, plural, totalVariation } from "../lib/cards";
+import { cardText, copiesOf, coverUrl, defaults, eur, eurShort, matchesPicks, normalize, num, percent, plural, totalVariation, sparesOf } from "../lib/cards";
 import { tallySet } from "../lib/ranking";
 import { FilterBar, PickBar, VersionField, ViewField } from "../components/FilterBar";
 import { cn } from "../lib/cn";
@@ -89,14 +89,14 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
     <div className="flex flex-col gap-4 sm:gap-6">
       <header className="flex flex-col gap-4 sm:gap-6">
         <a href={back} className="-ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted">
-          <ChevronLeft size={20} strokeWidth={1.75} />Colección
+          <ChevronLeft size={20} strokeWidth={1.75} />Álbum
         </a>
         <div className="flex items-center gap-4">
           <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted md:h-32 md:w-48">
             {cover ? <img src={cover} alt="" className="size-full object-cover" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} /> : <SetSymbol set={set} size={40} />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h1 className="text-3xl leading-8 md:text-5xl md:leading-13">{set.name}</h1>
+            <div className="flex items-center gap-3">{cover && <SetSymbol set={set} size={28} />}<h1 className="min-w-0 text-3xl leading-8 md:text-5xl md:leading-13">{set.name}</h1></div>
             <Progress pct={total ? (owned / total) * 100 : 0} label={`Tienes ${num(owned)} de ${num(total)}`} className="h-2" />
           </div>
         </div>
@@ -122,7 +122,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
       {!cards && !error && <CardsSkeleton size={prefs.cardSize} />}
       {cards?.length === 0 && <Empty icon={<SetSymbol set={set} size={32} />} title="Todavía no hay cartas" text={set.cards_synced_at ? "Aún no se ha publicado ninguna carta de esta expansión." : "Se están descargando. Vuelve en un rato."} />}
       {cards && cards.length > 0 && shown.length === 0 && <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title={emptyTitle} text={emptyText}>{filtered && <Button variant="outline" onClick={() => { setQ(""); setColors([]); setRarities([]); }}>Quitar filtros</Button>}</Empty>}
-      {tab === "dup" && counts.dup > 0 && <p className="text-sm text-muted-foreground">{plural(counts.spare, "copia", "copias")} de sobra.</p>}
+      {tab === "dup" && counts.dup > 0 && <p className="text-sm text-muted-foreground">{plural(counts.spare, "copia", "copias")} de sobra: {own.eur(sparesOf(scope.flatMap((c) => byCard.get(c.id) ?? [])).spareValue)}.</p>}
       {tab === "dup" && counts.dup > 0 && <CopiesToggle />}
       {tab === "dup" && prefs.copies === "single" ? <SingleList items={shown.flatMap((c) => byCard.get(c.id) ?? [])} onOpen={setOpen} /> : <CardList key={`${tab}${colors}${rarities}${sort}${dir}${prefs.baseOnly}`} cards={shown} copies={copies} onOpen={setOpen} lit={tab === "missing"} mark={marking ? mark : undefined} />}
       {open && <CardPanel card={open} list={shown.map((card) => ({ card }))} onClose={() => setOpen(null)} />}

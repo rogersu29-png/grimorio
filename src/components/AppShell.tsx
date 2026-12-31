@@ -3,11 +3,11 @@ import { cn } from "../lib/cn";
 import { Emblem, Wordmark } from "./Marca";
 import { NavGlyphIcon, type NavGlyph } from "./NavIcons";
 
-export type NavRoute = "collection" | "expansions" | "decks" | "simulation" | "portal" | "market" | "scan" | "play" | "forge" | "improve" | "archivist" | "settings";
+export type NavRoute = "collection" | "expansions" | "decks" | "simulation" | "portal" | "market" | "scan" | "forge" | "improve" | "archivist" | "settings" | "shelf";
 
 const NAV: { id: NavRoute; href: string; label: string; glyph: NavGlyph; holds: NavRoute[] }[] = [
-  { id: "collection", href: "#/coleccion", label: "Colección", glyph: "collection", holds: ["collection", "expansions", "decks", "forge", "improve"] },
-  { id: "simulation", href: "#/simulacion", label: "Simulación", glyph: "play", holds: ["simulation", "play"] },
+  { id: "collection", href: "#/coleccion", label: "Álbum", glyph: "collection", holds: ["collection", "expansions", "decks", "shelf", "forge", "improve"] },
+  { id: "simulation", href: "#/simulacion", label: "Simulación", glyph: "play", holds: ["simulation"] },
   { id: "portal", href: "#/portal", label: "Portal", glyph: "portal", holds: ["portal"] },
   { id: "market", href: "#/mercado", label: "Mercado", glyph: "market", holds: ["market"] },
   { id: "scan", href: "#/escanear", label: "Escáner", glyph: "scan", holds: ["scan"] }

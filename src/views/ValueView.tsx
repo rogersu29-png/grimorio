@@ -82,7 +82,7 @@ export function ValueView() {
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-4">
         <a href="#/coleccion" className="-ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted"><ChevronLeft size={20} strokeWidth={1.75} />Colección</a>
-        <h1 className="sr-only">Valor de tu colección</h1>
+        <h1 className="sr-only">Valor de tu álbum</h1>
         <Segmented label="Periodo" value={period} onValue={setPeriod} options={PERIODS} className="max-w-xl" />
       </header>
 
@@ -90,8 +90,8 @@ export function ValueView() {
         <div className="relative flex justify-center lg:row-span-2"><ValueRing big index={priceIndex(points)} total={total} move={ringMove} note={note} /><EyeButton className="absolute top-0 right-0" size={20} /></div>
         <Moves amounts cells={collectionMoves(items, yesterday, valuation, sync)} />
         <div className="flex min-w-0 flex-col gap-2">
-          {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} own title="Valor de la colección" />
-            : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu colección empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Precio».</p>}
+          {points.length > 1 ? <HistoryChart points={points} before={compare ? before : null} height={224} own title="Valor del álbum" />
+            : historyOk && <p className="max-w-prose text-sm text-muted-foreground">El histórico de tu álbum empieza hoy. Mañana habrá dos días y aparecerá la gráfica. Cada carta ya tiene el suyo: ábrela y entra en «Precio».</p>}
           {before && <SwitchField label="Comparar con el periodo anterior" checked={compare} onChecked={setCompare} />}
         </div>
       </section>

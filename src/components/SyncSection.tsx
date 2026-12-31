@@ -15,7 +15,7 @@ export function SyncSection() {
   const [sure, setSure] = useState("");
   const broken = all.filter(isBroken), pending = all.filter((e) => !isBroken(e));
   const send = (now?: boolean) => void flush(now).then((ok) => { if (ok) void reload(); });
-  const where = (e: Entry) => (e.op === "set_deck_card" ? `en ${decks?.find((d) => d.id === e.p.deck)?.name ?? "un mazo"}` : "en tu colección"), rest = pending.length - FEW;
+  const where = (e: Entry) => (e.op === "set_deck_card" ? `en ${decks?.find((d) => d.id === e.p.deck)?.name ?? "un mazo"}` : "en tu álbum"), rest = pending.length - FEW;
   return (
     <div className="sync flex flex-col gap-4 text-sm">
       {!pending.length ? !broken.length && <p className="flex items-center gap-2"><Check size={18} strokeWidth={1.75} className="shrink-0 text-(--up)" aria-hidden="true" />Todo guardado.{freshness.at && <span className="text-muted-foreground">Última lectura: {dateTime(freshness.at)}.</span>}</p> : <>

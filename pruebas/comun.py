@@ -56,7 +56,7 @@ def dibujo(texto,w,h,n=0):
     return p
 def img(r):
     u=r.request.url; n=sum(map(ord,u.split('/')[-1]))
-    if u.endswith('.svg') or 'svgs' in u or 'card-symbols' in u: return r.fulfill(status=200,content_type='image/svg+xml',body='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#cbb26a"/></svg>')
+    if u.endswith('.svg') or 'svgs' in u or 'card-symbols' in u: return r.fulfill(status=200,headers={**H,'content-type':'image/svg+xml'},body='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#cbb26a"/></svg>')
     return r.fulfill(path=dibujo('',626,457,n) if 'art_crop' in u else dibujo('Carta',488,680,n))
 def api(r):
     q=r.request; u=urlparse(q.url); p=u.path; a={k:v[0] for k,v in parse_qs(u.query).items()}
@@ -323,8 +323,53 @@ NEWS=[N(1,'mtggoldfish','Podcast 620: Grading Magic in 2026','2026-12-28T20:13:5
 V=lambda i,n,f,c,p,a,z,t,u:dict(id=i,name=n,format=f,city=c,place=p,starts=a,ends=z,note=t,url=u)
 EVE=[V(9,'Torneo pasado','Modern','Madrid',None,'2026-12-01','2026-12-02',None,'https://pasado.es/'),V(1,'Regional Championship Bilbao','Standard','Bilbao','Bilbao Exhibition Centre','2027-02-12','2027-02-14','Hay que clasificarse para el torneo principal. Los paralelos son aparte.','https://www.fanfinity.gg/bilbao'),V(2,'Magic Spotlight: Zhalfir','Pioneer','Valencia','Feria Valencia','2027-10-15','2027-10-17','Se juega con entrada.','https://www.fanfinity.gg/zhalfir'),V(3,'CommandFest Valencia','Commander','Valencia','Feria Valencia','2027-10-15','2027-10-17','Un fin de semana de partidas de Commander.','https://www.fanfinity.gg/commandfest'),V(4,'Spanish Legacy Nationals','Legacy','Toda España',None,None,None,'Ligas locales que clasifican para el nacional de Legacy.','https://slnreporter.vercel.app/'),V(5,'Circuito cEDH España','Commander','Toda España',None,None,None,'Commander competitivo: torneos que puntúan para una final por invitación.','https://cedhspain.github.io/')]
 COPIA={'v':[dict(checked_at=datetime.datetime.now(datetime.timezone.utc).isoformat())]}; MALP=set()
+# ---------- Catálogo de mazos: de tienda y de torneo. Todo inventado menos los nombres de los tipos ----------
+TIPOS=[('Commander Deck','2026-06-13'),('Theme Deck','1998-03-02'),('Jumpstart','2024-11-15'),('Duel Deck','2012-09-07'),('World Championship Deck','2003-08-10'),('Arena Starter Deck','2025-02-01'),('Tipo Nuevo','2026-11-01')]
+def CAT():
+    """Listas de números como las de la base de datos, y sus cartas."""
+    if CATALOGO: return CATALOGO
+    B=[c for c in hob if 'Basic' in (c['type_line'] or '')]; X=[c for c in hob if 'Basic' not in (c['type_line'] or '') and 'Land' not in (c['type_line'] or '')]; N=len(X)
+    def bits(l): return sum(b for k,b in zip('WUBRG',(1,2,4,8,16)) if any(k in (c['colors'] or []) for c in l))
+    def fila(id,name,typ,sc,day,cs,ev,place,player,lost=0):
+        lead,mate=cs[0][0],cs[1][0]; CARTAS[id]=dict(cs=cs,name=name,typ=typ,set=sc,day=day,ev=ev,place=place,player=player,lost=lost)
+        return [id,name,typ,sc,day,bits([c for c,_,b in cs]),sum(n for _,n,_ in cs),round(sum(n*(c['eur_min'] or 0) for c,n,_ in cs if 'Basic' not in c['type_line'])*100),0,0,lead['id'],lead['name'],lead['name_es'],'Kekai Kotaki',ev,place,player,None if name or cs[0][2]=='commander' else mate['name'],None if name or cs[0][2]=='commander' else mate['name_es'],0,0]
+    tienda=[]; k=0
+    for i in range(84):
+        t,day=TIPOS[i%7]; cs=[(X[(i*7+j*3)%N],1 if t=='Commander Deck' else 2,'commander' if t=='Commander Deck' and j==0 else 'main') for j in range(12)]
+        cs=[c for m,c in enumerate(cs) if c[0]['id'] not in [y[0]['id'] for y in cs[:m]]]; cs.append((B[i%len(B)],24,'main')); tienda.append(fila(1000+i,f'Mazo de prueba {i+1}',t,'hob',day,cs,None,None,None,3 if i==1 else 0))
+    eventos=[[1,'World Championship 32 in Atlanta, USA','Standard','2026-11-13',127,3],[2,'Regional Championship - SCG CON Los Angeles - Season 5 - Round 1 - Saturday - 9:00 am','Modern','2026-10-10',1228,3]]+[[3+i,f'{["Modern","Legacy","Pauper"][i%3]} Challenge 32',['Modern','Legacy','Pauper'][i%3],f'2026-12-{27-i:02d}',32,1] for i in range(20)]+[[30,'cEDH $5K Commander Celebration','Commander','2026-10-09',76,2]]
+    torneo=[]
+    for e in eventos:
+        # Del regional falta el mazo del campeón: la fuente solo trae el de draft y no se guarda.
+        for p in range(2 if e[0]==2 else 1,5):
+            k+=1; four=e[2]=='Commander'; cs=[(X[(e[0]*11+p*5+j*4)%N],1 if four else 4,'commander' if four and j==0 else 'side' if j==9 and not four else 'main') for j in range(10)]
+            cs=[c for m,c in enumerate(cs) if c[0]['id'] not in [y[0]['id'] for y in cs[:m]]]; cs.append((B[k%len(B)],20,'main')); torneo.append(fila(5000+k,None,None,None,None,cs,e[0],p,f'Jugadora {p}'))
+    torneo.sort(key=lambda d:next(e[3] for e in eventos if e[0]==d[14]),reverse=True)
+    CATALOGO.update(shop=dict(decks=tienda,events=[]),event=dict(decks=torneo,events=sorted(eventos,key=lambda e:e[3],reverse=True))); return CATALOGO
+CATALOGO={}; CARTAS={}; MALC={'v':False}
+def estante(kind,basicas):
+    """Como la función «shelf»: cuenta las que se tienen de cada mazo y lo que valen, y aparte las básicas que se dan por hechas."""
+    o=collections.Counter()
+    for i in items: o[cards[i['card_id']]['oracle_id']]+=i['quantity']
+    out=[]
+    for d in CAT()[kind]['decks']:
+        cs=CARTAS[d[0]]['cs']; libre=sum(n for c,n,_ in cs if 'Basic' in c['type_line']) if basicas else 0
+        mias=[(c,min(n,o[c['oracle_id']])) for c,n,_ in cs if not(basicas and 'Basic' in c['type_line'])]
+        out.append(d[:9]+[libre+sum(n for _,n in mias)]+d[10:19]+[libre,round(sum(n*(c['eur_min'] or 0) for c,n in mias if 'Basic' not in c['type_line'])*100)])
+    return dict(decks=out,events=CAT()[kind]['events'])
+def uno_del_estante(id):
+    CAT(); d=CARTAS.get(id)
+    if not d: return None
+    e=next((dict(name=x[1],format=x[2],held=x[3],players=x[4],level=x[5],url='https://melee.gg/Tournament/View/1') for x in CAT()['event']['events'] if x[0]==d['ev']),None); a,b=d['cs'][0][0],d['cs'][1][0]
+    return dict(id=id,name=d['name'],type=d['typ'],set_code=d['set'],released=d['day'],lost=d['lost'],place=d['place'],player=d['player'],url=f'https://melee.gg/Decklist/View/{id}' if e else None,lead=a['name'],lead_es=a['name_es'],mate=None if d['name'] or d['cs'][0][2]=='commander' else b['name'],mate_es=None if d['name'] or d['cs'][0][2]=='commander' else b['name_es'],lead_id=a['id'],event=e,
+        format=e['format'].lower() if e else 'commander' if d['typ']=='Commander Deck' else 'libre',cards=[dict(id=f"{b}-{c['id']}",board=b,quantity=n,pinned=False,legal='legal',identity=c['colors'] or [],copies=0 if 'Basic' in c['type_line'] else None,low=c['eur_min'],card=MINI(c)) for c,n,b in d['cs']])
 def api19(r):
-    q=r.request; p=urlparse(q.url).path.split('/')[-1]; T={'market_movers':MOV,'news':NEWS,'events':EVE}
+    q=r.request; p=urlparse(q.url).path.split('/')[-1]
+    if q.method=='GET' and p in ('shelf','shelf_deck'):
+        a={k:v[0] for k,v in parse_qs(urlparse(q.url).query).items()}
+        if MALC['v']: return r.fulfill(status=500,headers=H,json={'message':'fallo simulado'})
+        return r.fulfill(status=200,headers=H,json=estante(a['p_kind'],a.get('p_basics','true')=='true') if p=='shelf' else uno_del_estante(int(a['p_id'])))
+    T={'market_movers':MOV,'news':NEWS,'events':EVE}
     if q.method=='GET' and p in T:
         if p in MALP: return r.fulfill(status=500,headers=H,json={'message':'fallo simulado'})
         return r.fulfill(status=200,headers=H,json=[{**m,'card':MINI(m['card'])} for m in MOV] if p=='market_movers' else T[p])

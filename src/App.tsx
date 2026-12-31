@@ -9,7 +9,7 @@ import { AppShell, type NavRoute } from "./components/AppShell";
 import { Button } from "./components/ui/button";
 import { Notice, RowsSkeleton } from "./components/ui/display";
 import { LoginView } from "./views/LoginView";
-import { CollectionView, type CollectionTab } from "./views/CollectionView";
+import { CollectionView, type CollectionTab, type DeckPart } from "./views/CollectionView";
 import { SetView } from "./views/SetView";
 import { PortalView } from "./views/PortalView";
 import { MarketView } from "./views/MarketView";
@@ -24,32 +24,33 @@ import { paletteOf } from "./lib/uiPrefs";
 
 const ValueView = later(() => import("./views/ValueView").then((m) => ({ default: m.ValueView })));
 const ScanView = later(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
-const PlayView = later(() => import("./views/PlayView").then((m) => ({ default: m.PlayView })));
-const MatchView = later(() => import("./views/MatchView").then((m) => ({ default: m.MatchView })));
 const ForgeView = later(() => import("./views/ForgeView").then((m) => ({ default: m.ForgeView })));
 const ImproveView = later(() => import("./views/ImproveView").then((m) => ({ default: m.ImproveView })));
+const ShelfDeckView = later(() => import("./views/ShelfDeckView").then((m) => ({ default: m.ShelfDeckView })));
 const ArchivistView = later(() => import("./views/ArchivistView").then((m) => ({ default: m.ArchivistView })));
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", probar: "play", crear: "forge", mejorar: "improve" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", crear: "forge", mejorar: "improve", catalogo: "shelf" };
+/** Los apartados de Mazos que no son los propios. */
+const DECK_PARTS = ["preconstruidos", "torneos"];
 
 interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
   const [path, param] = hash.replace(/^#\/?/, "").split("/");
   if (path === "valoracion") return { route: "collection", param: "valor" };
-  // Las listas de expansiones y de mazos están en Colección. Sus fichas siguen teniendo pantalla propia.
+  // La mesa y las partidas se quitaron: sus direcciones llevan a la sección.
+  if (path === "probar" || path === "partida") return { route: "simulation", param: null };
+  // Las listas de expansiones y de mazos están en Álbum. Sus fichas siguen teniendo pantalla propia.
   if (path === "expansiones" && !param) return { route: "collection", param: null };
-  if (path === "mazos" && !param) return { route: "collection", param: "mazos" };
+  if (path === "mazos" && (!param || DECK_PARTS.includes(param))) return { route: "collection", param: param || "mazos" };
   return { route: ROUTES[path] ?? "portal", param: param ? decodeURIComponent(param) : null };
 }
-const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks") && l.param !== null) || l.param === "valor";
+const isDetail = (l: Loc) => ((l.route === "expansions" || l.route === "decks" || l.route === "shelf") && l.param !== null) || l.param === "valor";
 
 // Al volver de una expansión o un mazo, la lista sigue por donde estaba.
 window.history.scrollRestoration = "manual";
 const scrolls = new Map<string, number>();
 let hash = window.location.hash;
 let list = "#/coleccion";
-// La prueba de un mazo vuelve a su ficha o a Simulación, según de dónde se venga.
-let playFromDeck = false;
 window.addEventListener("scroll", () => { if (window.location.hash === hash) scrolls.set(hash, window.scrollY); }, { passive: true });
 
 const OPENING_MS = 900, SLOW_MS = 4000;
@@ -114,7 +115,6 @@ function Main({ email, userId }: { email: string; userId: string }) {
       hash = window.location.hash;
       const to = parse(hash);
       if (isDetail(to) && !isDetail(from)) list = from.route === "collection" && prev ? prev : "#/coleccion";
-      if (to.route === "play" && from.route !== "play") playFromDeck = from.route === "decks";
       setLoc(to);
       const y = isDetail(from) && !isDetail(to) ? scrolls.get(hash) ?? 0 : 0;
       requestAnimationFrame(() => window.scrollTo(0, y));
@@ -137,8 +137,6 @@ function Main({ email, userId }: { email: string; userId: string }) {
   const queued = pending.length ? `${plural(pending.length, "cambio sin guardar: se guardará solo", "cambios sin guardar: se guardarán solos")}.` : "";
   const status = pending.length && (stuck || !online) ? plural(pending.length, "cambio sin guardar", "cambios sin guardar") : !online ? "Sin conexión" : sync?.prices_day ? `Precios: ${shortDate(sync.prices_day)}` : "Conectado";
 
-  // La partida ocupa toda la pantalla. Se abre desde Simulación.
-  if (/^#\/?partida(\/|$)/.test(hash) && !loading) return <Suspense fallback={<RowsSkeleton />}><MatchView id={param} /></Suspense>;
   return (
     <AppShell active={route} status={status} news={news ? { market: "hay cartas que han llegado a tu precio" } : undefined}>
       {(!online || error || slow || stuck) && <div className="net mb-4"><Notice>{!online ? `Sin conexión. ${seen} ${queued || "Puedes sumar y quitar cartas: se guardarán al volver."}` : error ? `${error}${freshness.at ? ` ${seen} Se actualizará solo.` : ""} ${queued}` : stuck ? (broken ? `El servidor falla con ${plural(pending.length, "cambio", "cambios")}. Lo demás se guarda con normalidad. Lo tienes en Ajustes.` : `El servidor tarda en contestar. ${queued}`) : freshness.at ? `La conexión va lenta. ${seen}` : "La conexión va lenta. Sigo intentándolo."}
@@ -146,11 +144,11 @@ function Main({ email, userId }: { email: string; userId: string }) {
       {refused.length > 0 && route !== "settings" && <div className="refused-notice mb-4"><Notice>{refused.length === 1 ? "Un cambio no se ha podido guardar." : `${num(refused.length)} cambios no se han podido guardar.`}<Button asChild variant="outline"><a href="#/ajustes">Ver cuál{refused.length > 1 && "es"}</a></Button></Notice></div>}
       {loading ? <RowsSkeleton /> : sets.length === 0 ? null : (
         <Suspense fallback={<RowsSkeleton />}>
-          {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={(["cartas", "repetidas", "mazos"].includes(param ?? "") ? param : "expansiones") as CollectionTab} />)}
+          {route === "collection" && (param === "valor" ? <ValueView /> : <CollectionView tab={DECK_PARTS.includes(param ?? "") ? "mazos" : (["cartas", "repetidas", "mazos"].includes(param ?? "") ? param : "expansiones") as CollectionTab} part={DECK_PARTS.includes(param ?? "") ? (param as DeckPart) : "mios"} />)}
           {route === "expansions" && param && <SetView key={param} code={param} back={list} />}
           {route === "decks" && param && <DeckView key={param} id={param} />}
+          {route === "shelf" && param && <ShelfDeckView key={param} id={Number(param) || 0} />}
           {route === "simulation" && <SimulationView />}
-          {route === "play" && <PlayView key={param} id={param ?? ""} fromDeck={playFromDeck} />}
           {route === "forge" && <ForgeView part={param} />}
           {route === "improve" && param && <ImproveView key={param} id={param} />}
           {route === "portal" && <PortalView />}

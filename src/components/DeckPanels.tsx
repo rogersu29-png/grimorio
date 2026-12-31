@@ -36,7 +36,7 @@ export function DeckPicker({ card }: { card: Card }) {
         const row = d.cards.find((r) => r.board === "main" && cardKey(r.card) === cardKey(card));
         return <li key={d.id} className="flex min-h-14 items-center gap-3 border-b py-1.5 last:border-0"><span className="min-w-0 flex-1 truncate text-sm font-medium">{d.name}</span><Stepper n={n} name={`${name} en ${d.name}`} onStep={(k) => changeCard(d.id, row?.card ?? card, k < 0 && !row ? "side" : "main", k)} /></li>;
       })}</ul>
-      <p className="border-t py-3 text-xs text-muted-foreground">Añadirla a un mazo no cambia tu colección.</p>
+      <p className="border-t py-3 text-xs text-muted-foreground">Añadirla a un mazo no cambia tu álbum.</p>
     </div>
   );
 }
@@ -163,7 +163,7 @@ export function AddCardsPanel({ deck, onClose }: { deck: Deck; onClose: () => vo
         {error && <Notice>{error}</Notice>}
         {!cards && !error && (!text ? <p className="text-sm text-muted-foreground">Escribe su nombre en español o en inglés.</p> : <RowsSkeleton rows={4} />)}
         {!mine && text && cards && isPartial(text, cards) && <p className="few text-sm text-muted-foreground">Las más jugadas que empiezan por «{text}». Escribe más para verlas todas.</p>}
-        {cards?.length === 0 && <p className="text-sm text-muted-foreground">{mine && items.length === 0 ? "Tu colección está vacía. Quita el filtro para buscar entre todas las cartas." : "No hay ninguna carta con ese nombre."}</p>}
+        {cards?.length === 0 && <p className="text-sm text-muted-foreground">{mine && items.length === 0 ? "Tu álbum está vacío. Quita el filtro para buscar entre todas las cartas." : "No hay ninguna carta con ese nombre."}</p>}
         <ul>{cards?.slice(0, 60).map((c) => {
           const k = cardKey(c), name = displayName(c, prefs.language), n = owned.get(k) ?? 0;
           return (
@@ -269,7 +269,7 @@ export function DeckOptionsPanel({ deck, onClose }: { deck: Deck; onClose: () =>
           <Button variant="outline" disabled={!missing} onClick={() => void copy(missing, "Lista de lo que falta copiada")}><ClipboardCopy size={18} strokeWidth={1.75} />Copiar lo que falta</Button>
         </div>
         <div className="border-t pt-4">
-          {sure ? <div className="flex flex-wrap items-center gap-2"><span className="w-full text-sm text-muted-foreground">Se borra el mazo. Las cartas siguen en tu colección. No se puede deshacer.</span>
+          {sure ? <div className="flex flex-wrap items-center gap-2"><span className="w-full text-sm text-muted-foreground">Se borra el mazo. Las cartas siguen en tu álbum. No se puede deshacer.</span>
               <Button variant="destructive" onClick={() => void remove(deck.id).then((ok) => { if (ok) window.location.hash = "#/mazos"; })}>Sí, borrar</Button><Button variant="ghost" onClick={() => setSure(false)}>Cancelar</Button></div>
             : <Button variant="destructive" onClick={() => setSure(true)}><Trash2 size={18} strokeWidth={1.75} />Borrar mazo</Button>}
         </div>

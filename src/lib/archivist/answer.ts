@@ -36,7 +36,7 @@ export interface Answer {
 }
 
 const TOP = 8;
-const AREAS = { read_collection: "consultar tu colección", read_decks: "consultar tus mazos", read_prices: "consultar los precios", read_catalog: "consultar el catálogo", propose_collection: "proponer cambios en tu colección", propose_decks: "proponer cambios en tus mazos" } as const;
+const AREAS = { read_collection: "consultar tu álbum", read_decks: "consultar tus mazos", read_prices: "consultar los precios", read_catalog: "consultar el catálogo", propose_collection: "proponer cambios en tu álbum", propose_decks: "proponer cambios en tus mazos" } as const;
 type Area = keyof typeof AREAS;
 const NEEDS: Partial<Record<Ask["intent"], Area[]>> = {
   value: ["read_collection", "read_prices"], count: ["read_collection"], set: ["read_collection", "read_catalog"], dups: ["read_collection"], top: ["read_collection", "read_prices"], movers: ["read_collection", "read_prices"],
@@ -121,7 +121,7 @@ export async function answer(ask: Ask, w: World): Promise<Answer> {
 
 async function reply(ask: Ask, w: World): Promise<Answer> {
   const { items, decks, can } = w, copies = copiesOf(items);
-  const empty = none("Tu colección está vacía. Añade cartas desde una expansión o con el buscador y podré contestarte.", { links: [{ label: "Ver expansiones", href: "#/expansiones" }] });
+  const empty = none("Tu álbum está vacío. Añade cartas desde una expansión o con el buscador y podré contestarte.", { links: [{ label: "Ver expansiones", href: "#/expansiones" }] });
   const cost = (v: number | null) => (can.read_prices ? eur(v) : null);
   const deck = ask.deck ? decks.find((d) => d.id === ask.deck) : undefined;
   const pickDeck = (q: string): Answer => decks.length === 0 ? none("Aún no tienes mazos.", { links: [{ label: "Crear uno", href: "#/mazos" }] }) : none(ask.deck ? `No encuentro el mazo «${ask.deck}». ${q}` : q, { options: decks.slice(0, 8).map((d) => ({ label: d.name, ask: { ...ask, deck: d.id } })) });
@@ -134,7 +134,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
     case "count": {
       if (!copies) return empty;
       const foil = copiesOf(items.filter((i) => i.finish !== "nonfoil"));
-      return { kind: "data", text: `Tienes ${plural(copies, "carta", "cartas")}: ${plural(new Set(items.map((i) => i.card_id)).size, "distinta", "distintas")} de ${plural(new Set(items.map((i) => i.card.set_code)).size, "expansión", "expansiones")}${foil ? `. ${plural(foil, "es foil", "son foil")}` : ""}.`, basis: "Dato de tu colección." };
+      return { kind: "data", text: `Tienes ${plural(copies, "carta", "cartas")}: ${plural(new Set(items.map((i) => i.card_id)).size, "distinta", "distintas")} de ${plural(new Set(items.map((i) => i.card.set_code)).size, "expansión", "expansiones")}${foil ? `. ${plural(foil, "es foil", "son foil")}` : ""}.`, basis: "Dato de tu álbum." };
     }
 
     case "value": {
@@ -143,7 +143,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       const moves = collectionMoves(items, w.refs, w.valuation, w.sync), one = ask.days === 1 ? moves[0] : ask.days === 7 ? moves[1] : ask.days === 30 ? moves[2] : null;
       const said = one ? one.move ? ` En ${one.name === "Día" ? "el último día" : one.name === "Semana" ? "una semana" : "un mes"} ha ${one.move.diff > 0.0049 ? `subido ${eur(one.move.diff)}` : one.move.diff < -0.0049 ? `bajado ${eur(-one.move.diff)}` : "quedado igual"} por los precios.` : " Todavía no tengo datos de todo ese tiempo." : "";
       const best = w.valuation.reduce<Point | null>((a, p) => (!a || p.value > a.value ? p : a), null);
-      return { kind: "calc", text: `Tu colección vale ${eur(total)}.${said}`, moves, facts: [{ label: "Cartas", value: num(copies) }, ...(best && w.valuation.length > 1 ? [{ label: "Máximo", value: `${eur(best.value)}, ${shortDate(best.day)}` }] : [])], links: [{ label: "Ver el valor con detalle", href: "#/coleccion/valor" }],
+      return { kind: "calc", text: `Tu álbum vale ${eur(total)}.${said}`, moves, facts: [{ label: "Cartas", value: num(copies) }, ...(best && w.valuation.length > 1 ? [{ label: "Máximo", value: `${eur(best.value)}, ${shortDate(best.day)}` }] : [])], links: [{ label: "Ver el valor con detalle", href: "#/coleccion/valor" }],
         basis: `Calculado con tus cartas y ${prices(w)}.${blind ? ` ${plural(blind, "copia no tiene precio y no suma", "copias no tienen precio y no suman")}.` : ""}` };
     }
 
@@ -155,7 +155,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       if (!all.length) return none(`Aún no tengo las cartas de ${set.name}.`);
       return { kind: "calc", text: lack.length === 0 ? `Tienes ${set.name} completa: ${plural(all.length, "carta", "cartas")}.` : `Tienes ${num(t.own)} de ${num(all.length)} cartas de ${set.name} (${percent(t.own, all.length)})${mine > t.own ? `, ${num(mine)} contando repetidas` : ""}. ${lack.length === 1 ? "Te falta 1" : `Te faltan ${num(lack.length)}`}${can.read_prices ? `, y completarla cuesta unos ${eur(t.cost)}` : ""}.`,
         rows: lack.slice(0, TOP).map((c) => ({ card: c, note: "Te falta", value: cost(c.eur_min) ?? undefined })), links: [{ label: lack.length > TOP ? `Ver las ${num(lack.length)} que faltan` : `Abrir ${set.name}`, href: `#/expansiones/${set.code}` }],
-        basis: `Calculado con tu colección${can.read_prices ? ` y ${prices(w)}, con la versión más barata de cada carta` : ""}. ${w.prefs.baseOnly ? "Cuenta la colección base." : "Cuenta también las versiones."}${t.unpriced && can.read_prices ? ` ${plural(t.unpriced, "carta que falta no tiene precio", "cartas que faltan no tienen precio")}.` : ""}` };
+        basis: `Calculado con tu álbum${can.read_prices ? ` y ${prices(w)}, con la versión más barata de cada carta` : ""}. ${w.prefs.baseOnly ? "Cuenta la colección base." : "Cuenta también las versiones."}${t.unpriced && can.read_prices ? ` ${plural(t.unpriced, "carta que falta no tiene precio", "cartas que faltan no tienen precio")}.` : ""}` };
     }
 
     case "dups": {
@@ -163,7 +163,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       for (const l of lines) per.set(l.card.id, (per.get(l.card.id) ?? 0) + l.copies);
       const dup = [...per.values()].filter((n) => n > 1), extra = dup.reduce((n, x) => n + x - 1, 0);
       if (!copies) return empty;
-      if (!dup.length) return { kind: "data", text: `No tienes cartas repetidas${ask.set ? ` de ${w.setMap.get(ask.set)?.name}` : ""}.`, basis: "Dato de tu colección." };
+      if (!dup.length) return { kind: "data", text: `No tienes cartas repetidas${ask.set ? ` de ${w.setMap.get(ask.set)?.name}` : ""}.`, basis: "Dato de tu álbum." };
       // Sobra lo que queda al guardar una de cada edición y todas las que usa algún mazo.
       const spare: { l: Line; n: number }[] = [], keep = new Map<string, number>();
       if (can.read_decks) for (const k of new Set(lines.map((l) => cardKey(l.card)))) {
@@ -192,7 +192,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       const what = [filterText(ask.filters), ask.set && `de ${w.setMap.get(ask.set)?.name}`, ask.filters?.unused && "sin usar en ningún mazo"].filter(Boolean).join(" ");
       if (!l.length) return none(`No tienes cartas con precio${what ? ` ${what}` : ""}.`);
       const some = l.slice(0, ask.filters?.limit ?? TOP), sum = some.reduce((n, x) => n + x.price! * x.copies, 0);
-      return { kind: "calc", text: `${some.length === 1 ? "La más valiosa" : `Las ${some.length} más valiosas`}${what ? `, ${what}` : ""}. ${some.length === 1 ? "Es" : "Son"} el ${percent(sum, all)} del valor de tu colección.`, rows: some.map((x) => lineRow(x, w)), links: [{ label: "Ver el valor con detalle", href: "#/coleccion/valor" }], basis: `Calculado con tus cartas y ${prices(w)}. El precio es por copia.` };
+      return { kind: "calc", text: `${some.length === 1 ? "La más valiosa" : `Las ${some.length} más valiosas`}${what ? `, ${what}` : ""}. ${some.length === 1 ? "Es" : "Son"} el ${percent(sum, all)} del valor de tu álbum.`, rows: some.map((x) => lineRow(x, w)), links: [{ label: "Ver el valor con detalle", href: "#/coleccion/valor" }], basis: `Calculado con tus cartas y ${prices(w)}. El precio es por copia.` };
     }
 
     case "movers": {
@@ -208,7 +208,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
     case "decks": {
       if (!decks.length) return pickDeck("");
       const near = decks.filter((d) => { const s = w.status.get(d.id)!; return s.total > s.owned; }).sort((a, b) => w.status.get(a.id)!.cost - w.status.get(b.id)!.cost), sum = near.reduce((n, d) => n + w.status.get(d.id)!.cost, 0);
-      return { kind: "data", text: `Tienes ${plural(decks.length, "mazo", "mazos")}: ${list(decks.map((d) => { const s = w.status.get(d.id)!; return `${d.name} (${formatLabel(d.format)}, ${s.total === 0 ? "vacío" : s.owned >= s.total ? "completo" : `${s.total - s.owned === 1 ? "falta 1 carta" : `faltan ${s.total - s.owned} cartas`}${can.read_prices ? `, ${eur(s.cost)}` : ""}`})`; }))}.`, body: can.read_prices && near.length > 1 ? `Completarlos todos cuesta unos ${eur(sum)}. El más barato de completar es ${near[0].name}.` : undefined, links: decks.slice(0, 8).map(deckLink), basis: can.read_prices ? `Calculado con tus mazos, tu colección y ${prices(w)}, con la edición más barata.` : "Dato de tus mazos y tu colección." };
+      return { kind: "data", text: `Tienes ${plural(decks.length, "mazo", "mazos")}: ${list(decks.map((d) => { const s = w.status.get(d.id)!; return `${d.name} (${formatLabel(d.format)}, ${s.total === 0 ? "vacío" : s.owned >= s.total ? "completo" : `${s.total - s.owned === 1 ? "falta 1 carta" : `faltan ${s.total - s.owned} cartas`}${can.read_prices ? `, ${eur(s.cost)}` : ""}`})`; }))}.`, body: can.read_prices && near.length > 1 ? `Completarlos todos cuesta unos ${eur(sum)}. El más barato de completar es ${near[0].name}.` : undefined, links: decks.slice(0, 8).map(deckLink), basis: can.read_prices ? `Calculado con tus mazos, tu álbum y ${prices(w)}, con la edición más barata.` : "Dato de tus mazos y tu álbum." };
     }
 
     case "deck": {
@@ -217,7 +217,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       if (!deck.cards.length) return { kind: "data", text: `${deck.name} está vacío.`, links: [deckLink(deck)], basis: "Dato de tus mazos." };
       return { kind: "calc", text: n === 0 ? `Tienes ${deck.name} entero: ${plural(s.total, "carta", "cartas")}.` : `A ${deck.name} le ${n === 1 ? "falta 1 carta" : `faltan ${num(n)} cartas`} de ${num(s.total)}${can.read_prices ? `, unos ${eur(s.cost)}` : ""}.`,
         rows: lack.slice(0, TOP).map(({ r, n: k }) => ({ card: r.card, note: `${k === 1 ? "Falta 1" : `Faltan ${k}`} de ${r.quantity}${r.pinned ? `, solo vale ${print(r.card, w)}` : ""}`, value: cost(r.low === null ? null : r.low * k) ?? undefined })), links: [{ label: lack.length > TOP ? `Ver las ${lack.length} en ${deck.name}` : `Abrir ${deck.name}`, href: `#/mazos/${deck.id}` }],
-        basis: `Calculado con tu mazo, tu colección${can.read_prices ? ` y ${prices(w)}, con la edición más barata` : ""}. Las copias de mazos montados no cuentan.${s.unpriced && can.read_prices ? ` ${plural(s.unpriced, "copia no tiene precio", "copias no tienen precio")}.` : ""}` };
+        basis: `Calculado con tu mazo, tu álbum${can.read_prices ? ` y ${prices(w)}, con la edición más barata` : ""}. Las copias de mazos montados no cuentan.${s.unpriced && can.read_prices ? ` ${plural(s.unpriced, "copia no tiene precio", "copias no tienen precio")}.` : ""}` };
     }
 
     case "deckLegal": {
@@ -255,9 +255,9 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       const card = await need(ask, ask.card, w, (x) => ({ ...ask, card: x }));
       if (isAnswer(card)) return card;
       const k = cardKey(card), mine = linesOf(items.filter((i) => cardKey(i.card) === k), w.refs).sort((a, b) => (b.price ?? 0) - (a.price ?? 0)), n = mine.reduce((s, l) => s + l.copies, 0), about = { ...ask, card: { n: 1, name: card.name, exact: true } };
-      if (n) return { kind: "data", about, text: `Tienes ${plural(n, "copia", "copias")} de ${named(card, w)}${mine.length > 1 ? `, en ${mine.length} versiones` : ""}.${mine.length > 1 && can.read_prices && mine[0].price ? ` La que más vale es ${print(mine[0].card, w)}${mine[0].finish === "nonfoil" ? "" : ` ${finishLabel(mine[0].finish).toLowerCase()}`}: ${eur(mine[0].price)}.` : ""}`, rows: mine.slice(0, TOP).map((l) => lineRow(l, w)), basis: `Dato de tu colección${can.read_prices ? ` y ${prices(w)}. El precio es por copia` : ""}.` };
+      if (n) return { kind: "data", about, text: `Tienes ${plural(n, "copia", "copias")} de ${named(card, w)}${mine.length > 1 ? `, en ${mine.length} versiones` : ""}.${mine.length > 1 && can.read_prices && mine[0].price ? ` La que más vale es ${print(mine[0].card, w)}${mine[0].finish === "nonfoil" ? "" : ` ${finishLabel(mine[0].finish).toLowerCase()}`}: ${eur(mine[0].price)}.` : ""}`, rows: mine.slice(0, TOP).map((l) => lineRow(l, w)), basis: `Dato de tu álbum${can.read_prices ? ` y ${prices(w)}. El precio es por copia` : ""}.` };
       const all = (await fetchPrintings(k)).filter((c) => w.setMap.has(c.set_code) && c.eur_min !== null).sort((a, b) => a.eur_min! - b.eur_min!);
-      return { kind: "data", about, text: `No tienes ${named(card, w)}.${can.read_prices ? all.length ? ` La edición más barata cuesta ${eur(all[0].eur_min)}.` : " Cardmarket no da precio de ninguna edición." : ""}`, rows: (all.length ? all : [card]).slice(0, 3).map((c) => ({ card: c, note: w.setMap.get(c.set_code)?.name ?? c.set_code, value: cost(c.eur_min) ?? undefined })), basis: `Dato de tu colección${can.read_prices ? ` y ${prices(w)}` : ""}.` };
+      return { kind: "data", about, text: `No tienes ${named(card, w)}.${can.read_prices ? all.length ? ` La edición más barata cuesta ${eur(all[0].eur_min)}.` : " Cardmarket no da precio de ninguna edición." : ""}`, rows: (all.length ? all : [card]).slice(0, 3).map((c) => ({ card: c, note: w.setMap.get(c.set_code)?.name ?? c.set_code, value: cost(c.eur_min) ?? undefined })), basis: `Dato de tu álbum${can.read_prices ? ` y ${prices(w)}` : ""}.` };
     }
 
     case "cardMove": {
@@ -293,7 +293,7 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       if (isAnswer(card)) return card;
       const k = cardKey(card), used = decksWith(k, w), n = w.owned.get(k) ?? 0, held = w.holds.get(k) ?? [], free = freeOf(k, w), about = { ...ask, card: { n: 1, name: card.name, exact: true } };
       const where = used.length ? `${named(card, w)} está en ${list(used.map((x) => `${x.deck.name} (${plural(x.n, "copia", "copias")})`))}.` : `${named(card, w)} no está en ningún mazo.`;
-      return { kind: "data", about, text: `${where} ${n === 0 ? "No la tienes." : held.length ? `Tienes ${n} y ${free === 0 ? "no te queda ninguna libre" : free === 1 ? "te queda 1 libre" : `te quedan ${free} libres`}: ${list(held.map((h) => `${h.deck.name} reserva ${h.n}`))}.` : `Tienes ${n}, y ninguna está reservada.`}`, links: used.map((x) => deckLink(x.deck)), basis: "Dato de tus mazos y tu colección. Solo los mazos montados reservan copias." };
+      return { kind: "data", about, text: `${where} ${n === 0 ? "No la tienes." : held.length ? `Tienes ${n} y ${free === 0 ? "no te queda ninguna libre" : free === 1 ? "te queda 1 libre" : `te quedan ${free} libres`}: ${list(held.map((h) => `${h.deck.name} reserva ${h.n}`))}.` : `Tienes ${n}, y ninguna está reservada.`}`, links: used.map((x) => deckLink(x.deck)), basis: "Dato de tus mazos y tu álbum. Solo los mazos montados reservan copias." };
     }
 
     case "deleteDeck": return none("No puedo borrar mazos. Puedes hacerlo tú: ábrelo y entra en sus opciones.", { links: deck ? [deckLink(deck)] : [{ label: "Ver mazos", href: "#/mazos" }] });
@@ -302,17 +302,17 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
     case "newDeck": {
       if (!ask.name) return none("Puedo crear el mazo vacío. Dime cómo se llama, por ejemplo: «Crea un mazo de Modern llamado Fuego rápido». Cuando tenga algunas cartas, pregúntame cuáles de las tuyas encajan.");
       const change = await proposeNewDeck({ name: ask.name.slice(0, 80), format: ask.format ?? "libre", cards: [] });
-      return { kind: "change", text: "Lo he preparado. Se crea solo si tú lo apruebas.", change, effects: "Nace vacío. Tu colección no cambia." };
+      return { kind: "change", text: "Lo he preparado. Se crea solo si tú lo apruebas.", change, effects: "Nace vacío. Tu álbum no cambia." };
     }
     case "copyDeck": {
       if (!deck) return pickDeck("¿Qué mazo copio?");
       const change = await proposeNewDeck({ name: `Copia de ${deck.name}`.slice(0, 80), format: deck.format, cards: deck.cards.map((r) => ({ card: r.card.id, board: r.board, quantity: r.quantity, pinned: r.pinned })) });
-      return { kind: "change", text: "Lo he preparado. Se crea solo si tú lo apruebas.", change, effects: `Lleva las mismas ${plural(deck.cards.reduce((n, r) => n + r.quantity, 0), "carta", "cartas")}, sin montar. Tu colección no cambia.` };
+      return { kind: "change", text: "Lo he preparado. Se crea solo si tú lo apruebas.", change, effects: `Lleva las mismas ${plural(deck.cards.reduce((n, r) => n + r.quantity, 0), "carta", "cartas")}, sin montar. Tu álbum no cambia.` };
     }
     case "swap": return deck ? deckChange(ask, deck, w) : pickDeck("¿En qué mazo?");
     case "add": case "remove": case "set_to": {
       if (!ask.items?.length) return none("Dime qué cartas y cuántas.");
-      if (!ask.to) return none(ask.intent === "add" ? "¿Dónde las añado?" : "¿De dónde?", { options: [{ label: "Mi colección", ask: { ...ask, to: "collection" } }, ...decks.slice(0, 6).map((d) => ({ label: d.name, ask: { ...ask, to: "deck" as const, deck: d.id } }))] });
+      if (!ask.to) return none(ask.intent === "add" ? "¿Dónde las añado?" : "¿De dónde?", { options: [{ label: "Mi álbum", ask: { ...ask, to: "collection" } }, ...decks.slice(0, 6).map((d) => ({ label: d.name, ask: { ...ask, to: "deck" as const, deck: d.id } }))] });
       return ask.to === "collection" ? copyChange(ask, w) : deck ? deckChange(ask, deck, w) : pickDeck("¿En qué mazo?");
     }
   }
@@ -354,7 +354,7 @@ async function deckChange(ask: Ask, deck: Deck, w: World): Promise<Answer> {
   const s0 = w.status.get(deck.id)!, s1 = allocate(w.decks.map((d) => (d.id === deck.id ? after : d)), w.items, w.prefs.basics).status.get(deck.id)!;
   const worse = now.problems.filter((p) => !was.problems.includes(p));
   const effects = [was.size === now.size ? `El mazo se queda en ${plural(now.size, "carta", "cartas")}.` : `El mazo pasa de ${was.size} a ${plural(now.size, "carta", "cartas")}.`,
-    w.can.read_prices && w.can.read_collection && Math.abs(s0.cost - s1.cost) > 0.0049 ? `Completarlo pasa de ${eur(s0.cost)} a ${eur(s1.cost)}.` : "", ...notes, ...worse.map((p) => `Aviso: ${p}`), "Tu colección no cambia."].filter(Boolean).join(" ");
+    w.can.read_prices && w.can.read_collection && Math.abs(s0.cost - s1.cost) > 0.0049 ? `Completarlo pasa de ${eur(s0.cost)} a ${eur(s1.cost)}.` : "", ...notes, ...worse.map((p) => `Aviso: ${p}`), "Tu álbum no cambia."].filter(Boolean).join(" ");
   const change = await proposeDeck(deck.id, merged);
   return { kind: "change", text: "Lo he preparado. Se aplica solo si tú lo apruebas.", change, effects, about: { ...ask, card: undefined } };
 }
@@ -365,7 +365,7 @@ async function copyChange(ask: Ask, w: World): Promise<Answer> {
   let worth = 0, diff = 0;
   for (const [i, x] of items.entries()) {
     const put = (y: Wanted): Ask => ({ ...ask, items: replace(items, i, y) }), adding = ask.intent === "add";
-    const mine = w.items.map((k) => k.card), c = await need(ask, x, w, put, adding || ask.intent === "set_to" ? undefined : mine, " en tu colección");
+    const mine = w.items.map((k) => k.card), c = await need(ask, x, w, put, adding || ask.intent === "set_to" ? undefined : mine, " en tu álbum");
     if (isAnswer(c)) return c;
     const k = cardKey(c), own = w.items.filter((l) => cardKey(l.card) === k), plain = own.filter((l) => l.purchase_price === null && !l.location && !l.notes && (!ask.finish || l.finish === ask.finish) && (!ask.language || l.language === ask.language) && (!x.id || l.card_id === x.id));
     const where = (l: Item) => `${print(l.card, w)}, ${finishLabel(l.finish).toLowerCase()}, ${langLabel(l.language).toLowerCase()}`;
@@ -384,7 +384,7 @@ async function copyChange(ask: Ask, w: World): Promise<Answer> {
       ops.push({ card: card.id, print: print(card, w), finish, language, condition: "NM", after }); diff += after - before; worth += (after - before) * (priceFor(card, finish) ?? 0);
       continue;
     }
-    if (!own.length) return none(`No tienes ${named(c, w)} en tu colección.`);
+    if (!own.length) return none(`No tienes ${named(c, w)} en tu álbum.`);
     if (!plain.length) return none(`Tus copias de ${named(c, w)}${ask.finish || ask.language ? " con esas señas no existen o" : ""} llevan coste, sitio o notas, y esas no las toco. Puedes cambiarlas tú en su ficha.`, { rows: [{ card: own[0].card, note: "Abrir la ficha" }] });
     const total = copiesOf(plain), n = ask.intent === "set_to" ? total - Number(x.n) : x.n === "all" ? total : x.n;
     if (x.n !== "all" && ask.intent === "remove" && n > total) return none(`Solo hay ${plural(total, "copia suelta", "copias sueltas")} de ${named(c, w)}${copiesOf(own) > total ? "; las demás llevan coste, sitio o notas y no las toco" : ""}.`, { rows: [{ card: own[0].card, note: "Abrir la ficha" }] });
@@ -397,5 +397,5 @@ async function copyChange(ask: Ask, w: World): Promise<Answer> {
   if (!diff) return none("Ya está así: no hay nada que cambiar.");
   const change = await proposeCopies(ops), n = copiesOf(w.items);
   const uses = ops.some((o) => { const c = w.items.find((l) => l.card_id === o.card)?.card; return c && o.after < copiesOf(w.byCard.get(o.card)) && decksWith(cardKey(c), w).length > 0; });
-  return { kind: "change", text: "Lo he preparado. Se aplica solo si tú lo apruebas.", change, effects: `Tu colección pasa de ${num(n)} a ${plural(n + diff, "carta", "cartas")}.${w.can.read_prices && Math.abs(worth) > 0.0049 ? ` Su valor ${worth > 0 ? "sube" : "baja"} ${eur(Math.abs(worth))}.` : ""}${diff < 0 && uses && w.can.read_decks ? " Algún mazo usa esa carta: sigue en el mazo, pero puede pasar a faltarte." : " Tus mazos no cambian."}`, about: ask };
+  return { kind: "change", text: "Lo he preparado. Se aplica solo si tú lo apruebas.", change, effects: `Tu álbum pasa de ${num(n)} a ${plural(n + diff, "carta", "cartas")}.${w.can.read_prices && Math.abs(worth) > 0.0049 ? ` Su valor ${worth > 0 ? "sube" : "baja"} ${eur(Math.abs(worth))}.` : ""}${diff < 0 && uses && w.can.read_decks ? " Algún mazo usa esa carta: sigue en el mazo, pero puede pasar a faltarte." : " Tus mazos no cambian."}`, about: ask };
 }

@@ -124,7 +124,7 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
 }) {
   const { byCard, change, prefs, refs, setMap } = useStore(), { decks } = useDecks();
   const mine = byCard.get(card.id) ?? [], copies = copiesOf(mine);
-  const [language, setLanguage] = useState(defaults(card, prefs.language).language), [condition, setCondition] = useState("NM"), [custom, setCustom] = useState(false), [toDeck, setToDeck] = useState(false), [more, setMore] = useState(false), [noArt, setNoArt] = useState(false);
+  const [language, setLanguage] = useState(defaults(card, prefs.language).language), [condition, setCondition] = useState("NM"), [custom, setCustom] = useState(false), [toDeck, setToDeck] = useState(false), [more, setMore] = useState(false);
   const [history, setHistory] = useState<PricePoint[] | null>(null), wanted = part === "precio";
   useEffect(() => {
     if (!wanted) return;
@@ -141,27 +141,17 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
   return (
     <div className="sheet animate-in duration-150 fade-in-0 md:grid md:grid-cols-[18rem_minmax(0,1fr)] md:gap-x-8">
       <div {...swipe} className="-mx-4 -mt-2 md:sticky md:top-0 md:mx-0 md:mt-0 md:self-start">
-        {/* En el móvil, la ilustración; en el PC hay sitio para la carta entera. */}
-        <button type="button" className="art block w-full -outline-offset-2 md:hidden" aria-label={`Ver la carta entera: ${name}`} onClick={whole}>
-          {art && !noArt ? <img src={art} alt="" decoding="async" className="aspect-[16/9] w-full bg-muted object-cover object-[50%_30%]" onError={() => setNoArt(true)} /> : <span className="grid aspect-[16/9] place-content-center bg-muted text-sm text-muted-foreground">Imagen no disponible</span>}
-        </button>
-        <button type="button" className="foil glow hidden w-full rounded-[4.75%/3.4%] md:block" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={`Ver la carta entera: ${name}`} onClick={whole}><CardImage card={card} lang={prefs.language} size="large" /></button>
-        <p className="flex min-h-9 items-center justify-between gap-4 px-4 text-xs text-muted-foreground md:px-0"><span className="min-w-0 truncate">{card.artist && `Ilustración de ${card.artist}`}</span><button type="button" className="min-h-9 shrink-0 rounded-sm underline underline-offset-4 hover:text-foreground hover:no-underline" onClick={whole}>{card.has_back ? "Ver las dos caras" : "Ver carta entera"}</button></p>
+        {/* La carta entera. En el móvil se ajusta al alto para que el nombre y el precio queden a la vista, sobre su propia ilustración desenfocada. */}
+        <div className="stage relative flex justify-center overflow-hidden px-4 pt-3 pb-4 md:block md:overflow-visible md:p-0">
+          {art && <img src={art} alt="" aria-hidden="true" decoding="async" className="backdrop md:hidden" onError={(e) => { e.currentTarget.hidden = true; }} />}
+          <button type="button" className="foil glow whole relative block w-[min(18rem,calc(46dvh*63/88))] rounded-[4.75%/3.4%] md:w-full" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={`Ampliar la carta: ${name}`} onClick={whole}><CardImage card={card} lang={prefs.language} size="large" /></button>
+        </div>
+        <p className="flex min-h-9 items-center justify-between gap-4 px-4 text-xs text-muted-foreground md:px-0"><span className="min-w-0 truncate">{card.artist && `Ilustración de ${card.artist}`}</span><button type="button" className="min-h-9 shrink-0 rounded-sm underline underline-offset-4 hover:text-foreground hover:no-underline" onClick={whole}>{card.has_back ? "Ver las dos caras" : "Ampliar"}</button></p>
       </div>
       <div className="min-w-0">
         <div {...swipe} className="flex flex-col gap-3 pt-1">
           <div className="flex items-start justify-between gap-4"><PanelTitle className="font-display text-3xl leading-8 font-semibold text-balance"><NumberedName card={card} /></PanelTitle><span className="shrink-0 pt-1 text-lg"><ManaCost cost={card.mana_cost} /></span></div>
           <div className="flex items-baseline justify-between gap-4 text-sm"><p className="text-muted-foreground">{(spanish && oracle?.type_es) || typeLine(card.type_line, prefs.language)}</p>{oracle?.power != null && oracle.toughness != null && <p className="power shrink-0 text-base font-semibold" aria-label={`Fuerza ${oracle.power}, resistencia ${oracle.toughness}`}>{oracle.power}/{oracle.toughness}</p>}</div>
-          {text}
-          <div className="-my-1 flex flex-wrap items-center gap-x-5 text-xs text-muted-foreground">
-            <Rarity rarity={card.rarity} />
-            {translated && <button type="button" className={link} onClick={() => onSpanish(!spanish)}>{spanish ? "Ver el original en inglés" : "Ver en español"}</button>}
-            {oracle && (legal.length > 0 || (spanish && oracle.oracle_text)) && <button type="button" className={link} aria-expanded={more} onClick={() => setMore(!more)}>{legal.length ? "Dónde se juega" : "Sobre el texto"}</button>}
-          </div>
-          {more && oracle && <div className="about flex flex-col gap-2 text-sm text-muted-foreground">
-            {legal.length > 0 && <p>Se puede jugar en {legal.map((f) => (oracle.legalities[f] === "legal" ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} (${LEGALITY_LABELS[oracle.legalities[f]].toLowerCase()})`)).join(", ")}.</p>}
-            {oracle.oracle_text && <p>{!translated ? "No está disponible el texto oficial completo en español. Se muestra el original en inglés." : spanish ? `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original.` : "Texto vigente, en inglés."}</p>}
-          </div>}
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
@@ -177,6 +167,19 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
           </div>
           {custom && <div className="grid grid-cols-2 gap-4"><SelectField label="Idioma" value={language} options={CARD_LANGUAGES} onValue={setLanguage} /><SelectField label="Estado" value={condition} options={CARD_CONDITIONS} onValue={setCondition} /></div>}
           {toDeck && <DeckPicker card={card} />}
+        </div>
+
+        <div {...swipe} className="rules-block mt-4 flex flex-col gap-3 border-t pt-4">
+          {text}
+          <div className="-my-1 flex flex-wrap items-center gap-x-5 text-xs text-muted-foreground">
+            <Rarity rarity={card.rarity} />
+            {translated && <button type="button" className={link} onClick={() => onSpanish(!spanish)}>{spanish ? "Ver el original en inglés" : "Ver en español"}</button>}
+            {oracle && (legal.length > 0 || (spanish && oracle.oracle_text)) && <button type="button" className={link} aria-expanded={more} onClick={() => setMore(!more)}>{legal.length ? "Dónde se juega" : "Sobre el texto"}</button>}
+          </div>
+          {more && oracle && <div className="about flex flex-col gap-2 text-sm text-muted-foreground">
+            {legal.length > 0 && <p>Se puede jugar en {legal.map((f) => (oracle.legalities[f] === "legal" ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} (${LEGALITY_LABELS[oracle.legalities[f]].toLowerCase()})`)).join(", ")}.</p>}
+            {oracle.oracle_text && <p>{!translated ? "No está disponible el texto oficial completo en español. Se muestra el original en inglés." : spanish ? `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original.` : "Texto vigente, en inglés."}</p>}
+          </div>}
         </div>
 
         <Tabs.Root value={part} onValueChange={(v) => onPart(v as CardTab)} className="mt-4 min-w-0">

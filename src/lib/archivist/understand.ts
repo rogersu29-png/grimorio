@@ -157,7 +157,8 @@ const first = (t: string, rules: RegExp[]) => { for (const r of rules) { const m
 const TIME = "(?:\\s+(?:de |en |en el |en la |en este |en esta |durante )?(?:hoy|ayer|desde ayer|(?:esta |la |una )?(?:ultima )?semana|(?:este |el |un )?(?:ultimo )?mes|(?:este |el |un )?(?:ultimo )?ano|(?:los )?(?:ultimos )?\\d+ dias|ultimamente|precio))*";
 
 export function understand(raw: string, k: Known): Ask {
-  const t = soft(raw).replace(POLITE, "").trim(), last = k.last ?? null;
+  // El álbum se llamaba colección: se entienden las dos palabras.
+  const t = soft(raw).replace(/\b(?:el|mi) album\b/g, (x) => (x[0] === "m" ? "mi coleccion" : "la coleccion")).replace(/\bdel album\b/g, "de la coleccion").replace(/\bal album\b/g, "a la coleccion").replace(POLITE, "").trim(), last = k.last ?? null;
   const ask = (intent: Intent, rest: Partial<Ask> = {}): Ask => ({ intent, text: raw.trim(), ...rest });
   const one = (name: string | undefined): Wanted | undefined => (name ? { n: 1, name } : undefined);
   if (!t) return ask("unknown");

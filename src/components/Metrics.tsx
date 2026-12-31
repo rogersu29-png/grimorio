@@ -9,10 +9,10 @@ export function Metrics({ items }: { items: Metric[] }) {
       {items.map((m) => {
         const Tag = m.href ? "a" : "div";
         return (
-          <Tag key={m.label} href={m.href} className={cn("flex min-w-0 flex-col gap-1 px-3 py-4 -outline-offset-2 sm:px-6", m.href && "transition-colors hover:bg-foreground/5 active:bg-foreground/10")}>
+          <Tag key={m.label} href={m.href} className={cn("flex min-w-0 flex-col gap-1 px-2 py-4 min-[360px]:px-3 -outline-offset-2 sm:px-6", m.href && "transition-colors hover:bg-foreground/5 active:bg-foreground/10")}>
             <span className="text-xs text-muted-foreground">{m.label}</span>
-            <strong className="truncate text-lg leading-7 font-semibold sm:text-2xl sm:leading-8">{m.value}</strong>
-            <span className="truncate text-xs text-muted-foreground">{m.note}</span>
+            <strong className="truncate text-base leading-7 font-semibold min-[380px]:text-lg min-[380px]:leading-7 sm:text-2xl sm:leading-8">{m.value}</strong>
+            <span className="line-clamp-2 text-xs text-muted-foreground">{m.note}</span>
           </Tag>
         );
       })}

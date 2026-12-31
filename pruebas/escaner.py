@@ -61,7 +61,7 @@ with sync_playwright() as pw:
         g.click('button:has-text("Buscar por nombre")'); g.wait_for_timeout(700); ok('buscar a mano abre la elección','#/escanear/elegir-' in g.url,g.url); g.goto(B+'escanear'); ver(None)
         g.wait_for_selector('.scan-camera'); ok('la cámara vuelve',g.locator('.scan-camera video').count()==1); g.wait_for_timeout(800); MAL['v']=True; ver(arte([2])); ok('sin conexión se guarda para luego',dice('Sin conexión',8000),(txt(E),lista())); MAL['v']=False
         g.click('a:has-text("Revisar")'); g.wait_for_selector('.scan-review'); ok('revisar',g.locator('.scan-review .ready li').count()>=3,txt('.scan-review')); ok('nada ha entrado todavía',ENV==[],ENV)
-        g.click('.scan-review button:has-text("a mi colección")'); g.wait_for_timeout(900); ok('se añade lo que está listo',len(ENV)==1 and dict(card=U(1),finish='nonfoil',language='en',quantity=2) in ENV[0],ENV)
+        g.click('.scan-review button:has-text("a mi álbum")'); g.wait_for_timeout(900); ok('se añade lo que está listo',len(ENV)==1 and dict(card=U(1),finish='nonfoil',language='en',quantity=2) in ENV[0],ENV)
         ok('sin errores',not errs,errs[:4]); c.close()
     # Sin cámara: se puede elegir una foto y se ve lo que sale.
     print('sin camara'); b.close(); b=pw.chromium.launch(**NAVEGADOR); c=b.new_context(viewport=dict(width=390,height=844),service_workers='block',locale='es-ES'); g=c.new_page(); g.route('**/*supabase.co/**',con_once(ap)); g.route('**/*.scryfall.io/**',img); g.route('**/escaner/**',datos); g.route('**/assets/worker-*.js',lambda r:r.fulfill(status=200,content_type='text/javascript',body=HILO))

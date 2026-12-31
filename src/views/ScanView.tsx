@@ -102,13 +102,13 @@ function Review() {
       toast.dismiss();
       sentOk(sent.map((s) => s.id));
       await reload();
-      toast.success(`${plural(n, "copia añadida", "copias añadidas")} a tu colección`, { duration: 10_000, action: { label: "Deshacer", onClick: () => void undo(batch, sent) } });
+      toast.success(`${plural(n, "copia añadida", "copias añadidas")} a tu álbum`, { duration: 10_000, action: { label: "Deshacer", onClick: () => void undo(batch, sent) } });
       if (!open.length) window.location.hash = "#/coleccion/cartas";
     } catch (e) { toast.error(errorText(e), { position: TOP }); }
     finally { setBusy(false); }
   }
   async function undo(batch: string, sent: Scan[]) {
-    try { await undoScanned(batch); restore(sent); await reload(); toast("Quitadas de tu colección. Vuelven a estar en la lista."); }
+    try { await undoScanned(batch); restore(sent); await reload(); toast("Quitadas de tu álbum. Vuelven a estar en la lista."); }
     catch (e) { toast.error(errorText(e), { position: TOP }); }
   }
 
@@ -121,7 +121,7 @@ function Review() {
   return (
     <div className="scan-review flex max-w-2xl flex-col gap-6 pb-24 md:pb-0">
       <div className="flex items-center justify-between gap-4"><h1>Revisar</h1><Button asChild variant="ghost" className="-mr-2 px-3 text-foreground"><a href="#/escanear"><Camera size={20} strokeWidth={1.75} />Seguir</a></Button></div>
-      <p className="-mt-4 text-sm text-muted-foreground">Nada entra en tu colección hasta que lo confirmes.</p>
+      <p className="-mt-4 text-sm text-muted-foreground">Nada entra en tu álbum hasta que lo confirmes.</p>
       {open.length > 0 && <section className="open flex flex-col gap-2 rounded-lg border border-primary/60 px-4 pt-4 pb-1"><h2 className="section">Por resolver</h2><ul>{open.map((s) => {
         const { title, detail } = scanText(s), card = s.why === "versions" ? s.options[0] : null;
         return (
@@ -144,7 +144,7 @@ function Review() {
             </span></li>
         );
       })}</ul></section>}
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t bg-background/90 p-4 backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0"><Button className="w-full md:w-auto" disabled={!copies || busy} onClick={() => void confirm()}>{copies ? `Añadir ${plural(copies, "copia", "copias")} a mi colección` : "Resuelve alguna para añadirla"}</Button></div>
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t bg-background/90 p-4 backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0"><Button className="w-full md:w-auto" disabled={!copies || busy} onClick={() => void confirm()}>{copies ? `Añadir ${plural(copies, "copia", "copias")} a mi álbum` : "Resuelve alguna para añadirla"}</Button></div>
     </div>
   );
 }

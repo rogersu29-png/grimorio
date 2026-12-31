@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bookmark, ChevronDown, Search, SearchX } from "lucide-react";
-import { SEARCH_LIMIT, errorText, searchCards, type Card, type Finish, type Follow, type MarketCard, type Quote } from "../lib/api";
+import { SEARCH_LIMIT, type Card, type Finish, type Follow, type Quote } from "../lib/api";
 import { copiesOf, displayName, eur, finishLabel, matchesPicks, missingSince, normalize, num, plural, priceFor, variation } from "../lib/cards";
 import { cn } from "../lib/cn";
-import { findHere, isPartial, isShort } from "../lib/find";
+import { isPartial } from "../lib/find";
 import { reached, useFollows } from "../lib/follows";
 import { quoteFor } from "../lib/market";
+import { useCardSearch } from "../lib/search";
 import { useStore } from "../lib/store";
 import { CardImage, CardList, Counter } from "../components/CardList";
 import { CardPanel, type Stop } from "../components/CardPanel";
@@ -71,33 +72,8 @@ export function MarketView({ following }: { following: boolean }) {
 /** Todas las versiones de una carta, cada una con su precio. Normal y foil nunca se mezclan. */
 function Finder({ onOpen }: { onOpen: Open }) {
   const { byCard, setMap, prefs, setPrefs } = useStore();
-  const [f, setF] = useState(kept), [found, setFound] = useState<{ q: string; cards: MarketCard[] } | null>(null), [busy, setBusy] = useState(f.q.trim().length > 0), [error, setError] = useState<string | null>(null), [limit, setLimit] = useState(PAGE);
-  const { items } = useStore(), text = f.q.trim();
-  // Lo tuyo sale al momento, también sin conexión. Mientras llega lo demás, se quedan los resultados de antes que siguen valiendo.
-  const own = useMemo(() => [...new Map(items.map((i) => [i.card_id, i.card])).values()], [items]);
-  const fresh = found?.q === text, few = text !== "" && isShort(text);
-  const cards = useMemo<(Card & { quote?: Quote | null })[] | null>(() => {
-    if (!text) return null;
-    const got = found?.cards ?? [];
-    if (fresh && !few) return got;
-    const list = fresh ? got : findHere(got, text), has = new Set(list.map((c) => c.id)), all = [...list, ...findHere(own, text).filter((c) => !has.has(c.id))];
-    return fresh || all.length ? all : null;
-  }, [text, found, fresh, few, own]);
+  const [f, setF] = useState(kept), [limit, setLimit] = useState(PAGE), text = f.q.trim(), { cards, busy, error, few } = useCardSearch(text);
   const upd = (p: Partial<Filters>) => { setLimit(PAGE); setF((old) => (kept = { ...old, ...p })); };
-
-  useEffect(() => {
-    if (!text) { setFound(null); setBusy(false); setError(null); return; }
-    let live = true;
-    const stop = new AbortController();
-    setBusy(true);
-    const t = setTimeout(() => {
-      searchCards(text, stop.signal)
-        .then((c) => { if (live) { setFound({ q: text, cards: c }); setError(null); } })
-        .catch((e) => live && setError(errorText(e)))
-        .finally(() => live && setBusy(false));
-    }, 300);
-    return () => { live = false; stop.abort(); clearTimeout(t); };
-  }, [text]);
 
   const all = cards ?? [], finishes = FINISHES.filter((x) => all.some((c) => c.finishes.includes(x)));
   const finish = finishes.includes(f.finish) ? f.finish : finishes[0] ?? "nonfoil";

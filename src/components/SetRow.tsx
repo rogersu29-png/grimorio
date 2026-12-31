@@ -5,8 +5,9 @@ import { coverUrl, num } from "../lib/cards";
 import { useOwn } from "./Own";
 import { Progress } from "./ui/display";
 
+/** El símbolo de la expansión en oro, como en una carta rara. La imagen solo da la silueta. */
 export const SetSymbol = ({ set, size = 24 }: { set: MtgSet | undefined; size?: number }) =>
-  set?.icon_svg_uri ? <img src={set.icon_svg_uri} alt="" loading="lazy" className="object-contain [filter:var(--symbol)]" style={{ width: size, height: size }} /> : null;
+  set?.icon_svg_uri ? <span className="set-symbol" style={{ width: size, height: size, "--shape": `url("${set.icon_svg_uri}")` } as React.CSSProperties} aria-hidden="true" /> : null;
 
 export function useSetCount(set: MtgSet) {
   const { progress, prefs } = useStore();
@@ -18,7 +19,7 @@ export function useSetCount(set: MtgSet) {
 
 export const setHref = (code: string) => `#/expansiones/${encodeURIComponent(code)}`;
 
-/** Una expansión en una fila. Con ilustración y valor en Colección; con su símbolo en el listado completo. */
+/** Una expansión en una fila. Con ilustración y valor en las empezadas; con su símbolo en el listado completo. */
 export function SetRow({ set, art }: { set: MtgSet; art?: boolean }) {
   const { owned, total, pct, value } = useSetCount(set);
   const own = useOwn();
@@ -28,11 +29,11 @@ export function SetRow({ set, art }: { set: MtgSet; art?: boolean }) {
   return (
     <a href={setHref(set.code)} className="flex items-center gap-4 rounded-lg p-2 transition-colors hover:bg-muted/60 active:bg-muted">
       <span className={cn("grid shrink-0 place-items-center overflow-hidden rounded-md bg-muted", art ? "h-14 w-20" : "size-11")}>
-        {cover ? <img src={cover} alt="" loading="lazy" decoding="async" className="size-full object-cover" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} /> : <SetSymbol set={set} />}
+        {cover ? <img src={cover} alt="" loading="lazy" decoding="async" className="size-full object-cover" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} /> : <SetSymbol set={set} size={28} />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-baseline justify-between gap-4">
-          <strong className="truncate font-medium">{set.name}</strong>
+          <span className="flex min-w-0 items-center gap-2">{cover && <SetSymbol set={set} size={18} />}<strong className="truncate font-medium">{set.name}</strong></span>
           {art && <span className="shrink-0 text-sm">{own.eur(value)}</span>}
         </span>
         <span className="text-sm text-muted-foreground">{count}</span>

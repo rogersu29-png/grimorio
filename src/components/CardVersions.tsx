@@ -106,7 +106,7 @@ export function FullCard({ version: { card, finish }, spanish, onSpanish, canSwi
         </div>
         {canSwitch && <Segmented className="lang" label="Idioma de la carta" value={lang} onValue={(v) => onSpanish(v === "es")} options={[{ id: "es", label: "Español" }, { id: "en", label: "Original" }]} />}
         {text}
-        <Button className="w-full" onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} />Añadir a mi colección</Button>
+        <Button className="w-full" onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} />Añadir a mi álbum</Button>
         {spanish && prefs.language === "es" && card.name_es && !card.id_es && <p className="text-xs text-muted-foreground">Esta edición no se imprimió en español.</p>}
       </div>
     </div>

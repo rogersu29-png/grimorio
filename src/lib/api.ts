@@ -283,12 +283,6 @@ export const fetchPriceHistory = (cardId: string) => all<PricePoint>((a, b) => s
 
 /** Lo que dicen las reglas de varias cartas a la vez. */
 export interface Rules { oracle_id: string; legalities: Record<string, string>; color_identity: string[]; edhrec_rank: number | null }
-/** Texto en inglés de varias cartas, para saber qué maná dan. */
-export async function fetchTexts(oracles: string[]): Promise<Map<string, string>> {
-  const { data, error } = await supabase.from("oracles").select("oracle_id,oracle_text").in("oracle_id", oracles);
-  if (error) throw error;
-  return new Map((data as { oracle_id: string; oracle_text: string | null }[]).map((o) => [o.oracle_id, o.oracle_text ?? ""]));
-}
 export async function fetchRules(oracles: string[]): Promise<Map<string, Rules>> {
   const out = new Map<string, Rules>();
   for (let i = 0; i < oracles.length; i += 100) {

@@ -26,7 +26,7 @@ export function Symbol({ code: raw, className }: { code: string; className?: str
   const code = raw.toUpperCase(), name = symbolName(code);
   const [failed, setFailed] = useState(false);
   if (failed) return <span role="img" aria-label={name} title={name} className={cn("mana inline-grid h-[1.15em] min-w-[1.15em] place-items-center rounded-full bg-zinc-300 px-[.2em] align-[-.2em] text-[.8em] leading-none font-semibold text-zinc-900", className)}>{code}</span>;
-  return <img src={symbolUrl(code)} alt={name} title={name} className={cn("mana inline-block size-[1.15em] align-[-.2em]", INK.has(code) && "[filter:var(--symbol)]", className)} onError={() => setFailed(true)} />;
+  return <img src={symbolUrl(code)} alt={name} title={name} className={cn("mana inline-block size-[1.15em] align-[-.2em]", INK.has(code) ? "[filter:var(--symbol)]" : "[filter:var(--mana-light)]", className)} onError={() => setFailed(true)} />;
 }
 
 /** Coste de maná. Las cartas de dos mitades llevan los dos costes separados. */

@@ -34,6 +34,19 @@ export function priceFor(card: Card, finish: Finish): number | null {
 export const missingSince = (card: Card, finish: Finish) => (priceFor(card, finish) === null ? null : finish === "nonfoil" ? card.eur_missing : card.foil_missing);
 export const itemValue = (i: Item) => (priceFor(i.card, i.finish) ?? 0) * i.quantity;
 
+/** Las cartas repetidas y lo que valen. De cada una se guarda la copia que más vale: las demás son las de sobra. */
+export function sparesOf(items: Item[]): { cards: number; copies: number; value: number; spare: number; spareValue: number } {
+  const m = new Map<string, Item[]>(), out = { cards: 0, copies: 0, value: 0, spare: 0, spareValue: 0 };
+  for (const i of items) m.set(i.card_id, [...(m.get(i.card_id) ?? []), i]);
+  for (const lines of m.values()) {
+    const n = copiesOf(lines);
+    if (n < 2) continue;
+    const all = lines.reduce((v, i) => v + itemValue(i), 0), best = Math.max(...lines.map((i) => priceFor(i.card, i.finish) ?? 0));
+    out.cards++; out.copies += n; out.value += all; out.spare += n - 1; out.spareValue += all - best;
+  }
+  return out;
+}
+
 export interface Variation { now: number; prev: number; since: string }
 const STALE_DAYS = 3;
 
