@@ -59,8 +59,8 @@ function Content({ full }: { full: ShelfFull }) {
     <div className="shelf-full flex flex-col gap-4 sm:gap-6">
       <BackLink href={`#/mazos/${from}`} className="-mb-2">{e ? "Torneos" : "Preconstruidos"}</BackLink>
       <header className="flex items-center gap-4">
-        <DeckBox art={leadArt(full.lead_id)} artist={lead?.artist} colors={colors} className="w-24 shrink-0 md:w-36" stamp={e ? <b className="deck-box-place" aria-hidden="true">{placeText(full.place!)}</b> : set?.icon_svg_uri ? <SetSymbol set={set} size={14} /> : undefined} />
-        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-2xl leading-7 break-words sm:text-3xl sm:leading-8 md:text-5xl md:leading-13">{title}</h1>
+        <DeckBox art={leadArt(full.lead_id)} artist={lead?.artist} colors={colors} className="w-28 shrink-0 md:w-44" stamp={!e && set?.icon_svg_uri ? <SetSymbol set={set} size={14} /> : undefined} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="named text-xl leading-6 break-words sm:text-3xl sm:leading-9 md:text-4xl md:leading-11">{title}</h1>
           {e ? <p className="text-sm text-muted-foreground">{placeText(full.place!)} de {num(e.players)}, {eventFormat(e.format)}</p> : <p className="text-sm text-muted-foreground">{typeLabel(full.type ?? "")}{full.released && `, ${shortDate(full.released)}`}</p>}</div>
       </header>
       {e ? <p className="max-w-prose text-sm"><span className="font-medium">{eventName(e.name)}</span><span className="block text-muted-foreground">{shortDate(e.held)}{full.player && `. Lo llevó ${full.player}`}</span></p>

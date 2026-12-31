@@ -13,7 +13,7 @@ import { Button } from "./ui/button";
 import { Rarity, Skeleton } from "./ui/display";
 import { ManaCost, NumberedName, RulesText } from "./Mana";
 import { Segmented, SelectField } from "./ui/fields";
-import { Panel, PanelClose, PanelTitle } from "./ui/panel";
+import { Corner, Panel, PanelClose, PanelTitle } from "./ui/panel";
 import { CardImage, followPointer } from "./CardList";
 import { Change } from "./Change";
 import { CopiesToggle, CopyLine, SingleCopy, eachCopy } from "./Copies";
@@ -25,7 +25,7 @@ export interface Stop { card: Card; finish?: Finish }
 export type CardTab = "versiones" | "copias" | "precio";
 
 const TabItem = ({ value, children }: { value: CardTab; children: React.ReactNode }) => (
-  <Tabs.Trigger value={value} className="h-11 flex-1 border-b-2 border-transparent px-2 text-sm font-medium text-muted-foreground transition-colors -outline-offset-2 hover:text-foreground active:bg-muted data-[state=active]:border-primary data-[state=active]:text-foreground">{children}</Tabs.Trigger>
+  <Tabs.Trigger value={value} className="h-11 flex-1 border-b-2 border-transparent px-2 text-sm font-medium text-muted-foreground transition-colors -outline-offset-2 hover:text-foreground active:bg-muted data-[state=active]:border-primary data-[state=active]:text-(--title-soft)">{children}</Tabs.Trigger>
 );
 
 /** Texto, tipo y legalidad. undefined mientras llega; «failed» si no se ha podido leer. */
@@ -116,6 +116,8 @@ export function CardPanel({ card, onClose, start, tab = "versiones", list }: { c
   );
 }
 
+/** Las cuatro esquinas del marco de la carta. */
+const CORNERS = ["top-2 left-3 md:top-1.5 md:left-1.5", "top-2 right-3 -scale-x-100 md:top-1.5 md:right-1.5", "bottom-2 left-3 -scale-y-100 md:bottom-1.5 md:left-1.5", "right-3 bottom-2 -scale-100 md:right-1.5 md:bottom-1.5"];
 const link = "inline-flex min-h-9 items-center rounded-sm text-foreground underline underline-offset-4 hover:no-underline";
 
 function CardSheet({ card, finish, onFinish, part, onPart, versions, state, oracle, text, spanish, onSpanish, onOpen, onFull, swipe }: Version & {
@@ -139,10 +141,11 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
   const others = [...new Map(versions.map((v) => [v.card.id, v.card])).values()].filter((c) => c.id !== card.id);
   const whole = () => onFull({ card, finish });
   return (
-    <div className="sheet animate-in duration-150 fade-in-0 md:grid md:grid-cols-[18rem_minmax(0,1fr)] md:gap-x-8">
+    <div className="sheet animate-in duration-150 fade-in-0 md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-x-8">
       <div {...swipe} className="-mx-4 -mt-2 md:sticky md:top-0 md:mx-0 md:mt-0 md:self-start">
         {/* La carta entera. En el móvil se ajusta al alto para que el nombre y el precio queden a la vista, sobre su propia ilustración desenfocada. */}
-        <div className="stage relative flex justify-center overflow-hidden px-4 pt-3 pb-4 md:block md:overflow-visible md:p-0">
+        <div className="stage relative flex justify-center overflow-hidden px-4 py-4 md:block md:rounded-2xl md:border md:border-(--edge) md:bg-(image:--disc) md:p-6">
+          {CORNERS.map((c) => <Corner key={c} className={cn("md:size-6", c)} />)}
           {art && <img src={art} alt="" aria-hidden="true" decoding="async" className="backdrop md:hidden" onError={(e) => { e.currentTarget.hidden = true; }} />}
           <button type="button" className="foil glow whole relative block w-[min(18rem,calc(46dvh*63/88))] rounded-[4.75%/3.4%] md:w-full" data-owned data-foil={finish !== "nonfoil"} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer} aria-label={`Ampliar la carta: ${name}`} onClick={whole}><CardImage card={card} lang={prefs.language} size="large" /></button>
         </div>
@@ -150,13 +153,13 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
       </div>
       <div className="min-w-0">
         <div {...swipe} className="flex flex-col gap-3 pt-1">
-          <div className="flex items-start justify-between gap-4"><PanelTitle className="font-display text-3xl leading-8 font-semibold text-balance"><NumberedName card={card} /></PanelTitle><span className="shrink-0 pt-1 text-lg"><ManaCost cost={card.mana_cost} /></span></div>
+          <div className="flex items-start justify-between gap-4"><PanelTitle className="text-2xl leading-7 font-semibold tracking-tight text-balance"><NumberedName card={card} /></PanelTitle><span className="shrink-0 pt-1 text-lg"><ManaCost cost={card.mana_cost} /></span></div>
           <div className="flex items-baseline justify-between gap-4 text-sm"><p className="text-muted-foreground">{(spanish && oracle?.type_es) || typeLine(card.type_line, prefs.language)}</p>{oracle?.power != null && oracle.toughness != null && <p className="power shrink-0 text-base font-semibold" aria-label={`Fuerza ${oracle.power}, resistencia ${oracle.toughness}`}>{oracle.power}/{oracle.toughness}</p>}</div>
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0"><p className="flex flex-wrap items-baseline gap-x-2"><strong className={price === null ? "text-base font-medium text-muted-foreground" : "price text-2xl leading-8 font-semibold"}>{price === null ? "Sin precio" : eur(price)}</strong><Change v={variation(card, finish, refs.get(card.id))} old={missingSince(card, finish)} long /></p>
+            <div className="min-w-0"><p className="flex flex-wrap items-baseline gap-x-2"><strong className={price === null ? "text-base font-medium text-muted-foreground" : "price rounded-full border border-primary/70 bg-(--tint) px-3.5 text-xl leading-9 font-semibold text-(--lit-ink)"}>{price === null ? "Sin precio" : eur(price)}</strong><Change v={variation(card, finish, refs.get(card.id))} old={missingSince(card, finish)} long /></p>
               <p className="truncate text-sm text-muted-foreground">{set?.name ?? card.set_code.toUpperCase()}, {finishLabel(finish).toLowerCase()}</p></div>
             <Button className="add" onClick={() => void change(card, 1, finish, language, condition)}><Plus size={18} strokeWidth={1.75} />Añadir</Button>
           </div>

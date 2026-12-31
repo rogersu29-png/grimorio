@@ -52,7 +52,7 @@ function Preview() {
 }
 
 const Group = ({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) => (
-  <section className="flex flex-col gap-3"><h2>{title}</h2>{children}{hint && <p className="text-sm text-muted-foreground">{hint}</p>}</section>
+  <section className="flex flex-col gap-3"><h2 className="section">{title}</h2>{children}{hint && <p className="text-sm text-muted-foreground">{hint}</p>}</section>
 );
 
 export function AppearanceView() {
@@ -73,7 +73,7 @@ export function AppearanceView() {
             <div className="flex flex-col gap-2 text-sm text-muted-foreground">Qué se ve en cada una
               <ToggleGroup.Root type="multiple" aria-label="Qué se ve en cada carta" className="card-data grid grid-cols-3 gap-2" value={DATA.filter(([k]) => prefs[k]).map(([k]) => k)} onValueChange={(v) => setPrefs(Object.fromEntries(DATA.map(([k]) => [k, v.includes(k)])))}>
                 {DATA.map(([k, label]) => (
-                  <ToggleGroup.Item key={k} value={k} disabled={k === "showName" && prefs.view === "list"} className="group flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium text-muted-foreground transition-colors hover:border-input hover:text-foreground active:bg-muted disabled:pointer-events-none disabled:opacity-50 data-[state=on]:border-primary data-[state=on]:text-foreground">
+                  <ToggleGroup.Item key={k} value={k} disabled={k === "showName" && prefs.view === "list"} className="group flex h-11 items-center justify-center gap-2 rounded-lg border bg-(--glass) text-sm font-medium text-muted-foreground transition-colors hover:border-input hover:text-foreground active:bg-(--tint) disabled:pointer-events-none disabled:opacity-50 data-[state=on]:lit">
                     <Check size={16} strokeWidth={2} className="hidden text-primary group-data-[state=on]:block" aria-hidden="true" />{label}
                   </ToggleGroup.Item>))}
               </ToggleGroup.Root></div>
@@ -84,10 +84,10 @@ export function AppearanceView() {
         </div>
         <div className="flex min-w-0 flex-col gap-8">
           <fieldset className="palettes">
-            <legend className="mb-3 font-semibold">Color</legend>
+            <legend className="section mb-3">Color</legend>
             <div className="grid grid-cols-2 gap-2">
               {PALETTES.map((p) => (
-                <label key={p.id} className="flex h-14 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:border-input active:bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+                <label key={p.id} className="flex h-14 cursor-pointer items-center gap-3 rounded-lg border bg-(--glass) px-3 text-sm font-medium transition-colors hover:border-input active:bg-(--tint) has-checked:lit has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
                   <input type="radio" name="paleta" className="sr-only" checked={prefs.theme === p.id} onChange={() => setPrefs({ theme: p.id })} />
                   <Swatch id={p.id} />{p.id === "auto" && !touch ? "Como el PC" : p.name}
                 </label>

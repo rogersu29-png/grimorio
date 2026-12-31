@@ -38,7 +38,7 @@ function Head({ chiefs, cards, children }: { chiefs: Piece[]; cards: Map<string,
   const name = useName(), card = chiefs[0] && cards.get(chiefs[0].n), art = card && artUrl(card);
   return (
     <header className="flex items-center gap-4"><span className="h-20 w-28 shrink-0 overflow-hidden rounded-lg bg-muted md:h-28 md:w-40">{art && <img src={art} alt="" className="size-full object-cover" title={card.artist ? `Ilustración de ${card.artist}` : undefined} />}</span>
-      <div className="flex min-w-0 flex-col gap-2"><h2 className="font-display text-2xl leading-7 font-semibold text-balance break-words min-[360px]:text-3xl min-[360px]:leading-8 [font-variant-numeric:lining-nums]">{chiefs.map(name).join(" y ")}</h2><p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><ManaCost cost={manaOf([..."WUBRG"].filter((c) => chiefs.some((x) => x.colors.includes(c))).join(""))} />{children}</p></div></header>
+      <div className="flex min-w-0 flex-col gap-2"><h2 className="text-xl leading-6 font-semibold text-balance break-words sm:text-2xl sm:leading-8">{chiefs.map(name).join(" y ")}</h2><p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><ManaCost cost={manaOf([..."WUBRG"].filter((c) => chiefs.some((x) => x.colors.includes(c))).join(""))} />{children}</p></div></header>
   );
 }
 

@@ -37,7 +37,7 @@ export function Counter({ card, copies, name, onOpen, finish }: { card: Card; co
     <span className="counter -mr-2 flex shrink-0 items-center">
       {copies > 0 && <>
         <Button variant="ghost" size="icon" className={button} aria-label={`Quitar una copia de ${name}`} onClick={() => { if (!quickChange(card, -1, finish)) onOpen(card); }}><Minus size={16} strokeWidth={1.75} /></Button>
-        <b className="copies min-w-5 text-center text-sm font-semibold" aria-label={`Tienes ${copies}${wait ? ", sin guardar todavía" : ""}`}>{num(copies)}{wait && <i className="wait mx-auto mt-0.5 block size-1.5 rounded-full bg-primary" title="Sin guardar todavía" />}</b>
+        <b className="copies min-w-5 text-center text-sm font-semibold text-(--title-soft)" aria-label={`Tienes ${copies}${wait ? ", sin guardar todavía" : ""}`}>{num(copies)}{wait && <i className="wait mx-auto mt-0.5 block size-1.5 rounded-full bg-primary" title="Sin guardar todavía" />}</b>
       </>}
       <Button variant="ghost" size="icon" className={button} aria-label={`Añadir una copia de ${name}`} onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} /></Button>
     </span>
@@ -52,12 +52,13 @@ const Price = ({ value, own }: { value: number | null; own?: boolean }) => { con
 /** En las cartas pequeñas no caben los botones: se ve cuántas hay y se cambian desde la ficha. */
 function Few({ card, copies }: { card: Card; copies: number }) {
   const wait = useStore().waiting.has(card.id);
-  return copies > 0 ? <b className="copies flex items-center gap-1 font-semibold">×{num(copies)}{wait && <i className="wait size-1.5 rounded-full bg-primary" title="Sin guardar todavía" />}</b> : null;
+  return copies > 0 ? <b className="copies flex items-center gap-1 font-semibold text-(--title-soft)">×{num(copies)}{wait && <i className="wait size-1.5 rounded-full bg-primary" title="Sin guardar todavía" />}</b> : null;
 }
 
 interface ItemProps { card: Card; copies: number; price: number | null; /** El precio es el valor de las copias del usuario. */ own?: boolean; change: Variation | null; old: string | null; onOpen: (c: Card) => void; showSet?: boolean; lit?: boolean; mark?: (c: Card) => void; finish?: Finish }
 
-const FRAME: Record<CardSize, string> = { l: "-m-3 p-3 [contain-intrinsic-size:auto_340px]", m: "-m-1.5 p-1.5 [contain-intrinsic-size:auto_270px]", s: "-m-1 p-1 [contain-intrinsic-size:auto_160px]" };
+/** Las grandes y las medianas van en su marco. A las pequeñas se lo comería. */
+const FRAME: Record<CardSize, string> = { l: "tile rounded-2xl p-1.5 [contain-intrinsic-size:auto_340px]", m: "tile rounded-xl p-1 [contain-intrinsic-size:auto_270px]", s: "-m-1 p-1 [contain-intrinsic-size:auto_160px]" };
 
 const Tile = memo(function Tile({ card, copies, price, own, change, old, onOpen, showSet, lit, mark, finish }: ItemProps) {
   const { prefs, setMap } = useStore();
@@ -65,15 +66,15 @@ const Tile = memo(function Tile({ card, copies, price, own, change, old, onOpen,
   const set = showSet && showName && <span className="block truncate text-xs text-muted-foreground">{setMap.get(card.set_code)?.name ?? card.set_code.toUpperCase()}</span>;
   const counter = showCopies && <Counter card={card} copies={copies} name={name} onOpen={onOpen} finish={finish} />;
   return (
-    <article className={cn("card [content-visibility:auto]", FRAME[size])}>
+    <article className={cn("card [content-visibility:auto]", FRAME[size])} data-owned={copies > 0}>
       <button type="button" className="card-face foil glow group block w-full rounded-[4.75%/3.4%]" data-owned={copies > 0} style={{ "--glow": rarityColor(card.rarity) } as React.CSSProperties} onPointerMove={followPointer}
         onClick={() => (mark ?? onOpen)(card)} aria-pressed={mark ? copies > 0 : undefined} aria-label={copies ? `${name}, tienes ${copies}` : `${name}, no la tienes`}>
         <CardImage card={card} lang={prefs.language} size={size === "s" ? "small" : "normal"} className={cn("transition-opacity", !copies && !lit && "opacity-40 group-hover:opacity-90")} />
         {mark && <Mark on={copies > 0} className="absolute top-2 right-2 z-10" />}
       </button>
-      {showName && <p className={cn("tile-name truncate", size === "s" ? "mt-1 text-xs" : "mt-2 text-sm")} title={name}><NumberedName card={card} /></p>}
+      {showName && <p className={cn("tile-name truncate", size === "s" ? "mt-1 text-xs" : "mt-2 px-1 text-sm")} title={name}><NumberedName card={card} /></p>}
       {size === "l" ? (showPrice || showCopies || set) && (
-        <div className="flex min-h-11 items-center justify-between gap-1">
+        <div className="flex min-h-11 items-center justify-between gap-1 pl-1">
           <span className="min-w-0">
             {showPrice && <><span className="block text-sm font-medium"><Price value={price} own={own} /></span><Change v={change} old={old} own={own} className="block" /></>}
             {set}
@@ -81,9 +82,10 @@ const Tile = memo(function Tile({ card, copies, price, own, change, old, onOpen,
           {counter}
         </div>
       ) : size === "m" ? <>
-        {showPrice && <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-medium"><Price value={price} own={own} /><Change v={change} old={old} own={own} /></p>}
+        {showPrice && <p className="flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-medium"><Price value={price} own={own} /><Change v={change} old={old} own={own} /></p>}
         {set}
-        {counter && <div className="-ml-2 flex">{counter}</div>}
+        {/* Los botones se reparten el ancho: en un móvil estrecho no caben a su medida. */}
+        {counter && <div className="flex [&_button]:w-auto [&_button]:flex-1 [&>.counter]:mr-0 [&>.counter]:w-full">{counter}</div>}
       </> : (showPrice || (showCopies && copies > 0)) && (
         <p className="flex flex-wrap items-baseline justify-between gap-x-1 text-xs">{showPrice && <span><Price value={price} own={own} /></span>}{showCopies && <Few card={card} copies={copies} />}</p>
       )}

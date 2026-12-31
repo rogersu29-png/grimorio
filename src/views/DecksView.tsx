@@ -2,27 +2,26 @@ import { useState } from "react";
 import { Plus, SquareStack } from "lucide-react";
 import { artUrl, deckColors, deckCover, formatLabel, useDecks, type Deck, type DeckStatus } from "../lib/decks";
 import { eur, num, plural } from "../lib/cards";
-import { DeckBox } from "../components/DeckBox";
+import { DeckTile, Have } from "../components/DeckBox";
 import { NewDeckPanel } from "../components/DeckPanels";
 import { Button } from "../components/ui/button";
-import { Empty, Notice, Progress, Skeleton } from "../components/ui/display";
+import { Empty, Notice, Skeleton } from "../components/ui/display";
 
 /** Cajas por fila: dos en el móvil y hasta seis en una pantalla ancha. */
-export const BOX_GRID = "grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
+export const BOX_GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
 export const BoxesSkeleton = ({ n = 4 }: { n?: number }) => (
-  <div className={BOX_GRID} role="status" aria-label="Cargando">{Array.from({ length: n }, (_, i) => <div key={i}><Skeleton className="aspect-[10/11] rounded-lg" /><Skeleton className="mt-4 h-4 w-3/4" /><Skeleton className="mt-2 h-3 w-1/2" /></div>)}</div>
+  <div className={BOX_GRID} role="status" aria-label="Cargando">{Array.from({ length: n }, (_, i) => <div key={i} className="rounded-2xl border border-(--edge) p-3"><Skeleton className="aspect-square rounded-lg" /><Skeleton className="mt-4 h-4 w-3/4" /><Skeleton className="mt-2 h-3 w-1/2" /></div>)}</div>
 );
 
 function Mine({ deck: d, status: s }: { deck: Deck; status: DeckStatus }) {
   const cover = deckCover(d);
   return (
-    <a href={`#/mazos/${d.id}`} className="deck group flex min-w-0 flex-col rounded-lg outline-offset-4">
-      <DeckBox art={cover && artUrl(cover.card)} artist={cover?.card.artist} colors={deckColors(d)} />
-      <strong className="mt-4 line-clamp-2 font-medium break-words">{d.name}</strong>
-      <span className="truncate text-sm text-muted-foreground">{formatLabel(d.format)}{d.built_at && ", montado"}</span>
-      <span className="mt-1 text-sm">{s.total === 0 ? "Vacío" : s.owned >= s.total ? "Lo tienes entero" : `Te falta ${eur(s.cost)}`}</span>
-      {s.total > 0 && <><Progress pct={(s.owned / s.total) * 100} label={`Cartas que tienes de ${d.name}`} className="mt-2" /><span className="mt-1 text-xs text-muted-foreground">Tienes {num(s.owned)} de {num(s.total)}</span></>}
-    </a>
+    <DeckTile href={`#/mazos/${d.id}`} className="deck" art={cover && artUrl(cover.card)} artist={cover?.card.artist} colors={deckColors(d)}>
+      <strong className="mt-2 line-clamp-2 leading-5 font-semibold break-words">{d.name}</strong>
+      <span className="mt-1 mb-auto text-xs text-muted-foreground">{formatLabel(d.format)}{d.built_at && ", montado"}</span>
+      {s.total === 0 ? <span className="mt-3 text-sm text-muted-foreground">Vacío</span>
+        : <Have own={s.owned} need={s.total} left={eur(s.cost)} label={`Cartas que tienes de ${d.name}`} />}
+    </DeckTile>
   );
 }
 

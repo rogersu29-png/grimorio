@@ -201,7 +201,7 @@ export function DeckCardPanel({ deck, row, warning, onClose, onDetail }: { deck:
   const market = row.card.cardmarket_id ? `https://www.cardmarket.com/es/Magic/Products?idProduct=${row.card.cardmarket_id}` : `https://www.cardmarket.com/es/Magic/Products/Search?searchString=${encodeURIComponent(row.card.name)}`;
 
   return (
-    <Panel title={name} description={deck.name} onClose={onClose} footer={<Button className="flex-1" onClick={() => window.history.back()}>Listo</Button>}>
+    <Panel title={name} named description={deck.name} onClose={onClose} footer={<Button className="flex-1" onClick={() => window.history.back()}>Listo</Button>}>
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
           <CardImage card={row.card} lang={prefs.language} />

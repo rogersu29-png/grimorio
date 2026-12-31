@@ -16,8 +16,8 @@ export const RowsSkeleton = ({ rows = 6 }: { rows?: number }) => (
 /** Cartas por fila según el tamaño elegido en Apariencia. «Grandes» es el de siempre. */
 export const CARD_GRID: Record<CardSize, string> = {
   s: "grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-6 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-9 2xl:grid-cols-12 sm:gap-x-3 sm:gap-y-4",
-  m: "grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9 sm:gap-x-4 sm:gap-y-6",
-  l: "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7"
+  m: "grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9",
+  l: "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7"
 };
 export const CardsSkeleton = ({ size = "l" }: { size?: CardSize }) => (
   <div className={CARD_GRID[size]} role="status" aria-label="Cargando cartas">
@@ -29,7 +29,7 @@ export function Progress({ pct, label, className }: { pct: number; label: string
   const v = Math.max(0, Math.min(100, pct));
   return (
     <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v)} className={cn("block h-1 w-full overflow-hidden rounded-full bg-muted", className)}>
-      <span className="block h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: v > 0 ? `max(4px, ${v}%)` : 0 }} />
+      <span className="block h-full rounded-full bg-linear-to-r from-primary to-(--metal-edge) transition-[width] duration-300" style={{ width: v > 0 ? `max(4px, ${v}%)` : 0 }} />
     </span>
   );
 }

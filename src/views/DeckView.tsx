@@ -61,8 +61,8 @@ function DeckContent({ deck }: { deck: Deck }) {
           {!empty && <Button onClick={() => setPanel("add")}><Plus size={18} strokeWidth={1.75} />Añadir cartas</Button>}</span>
       </div>
       <header className="flex items-center gap-4">
-        <DeckBox art={art} artist={cover?.card.artist} colors={deckColors(deck)} className="w-24 shrink-0 md:w-36" />
-        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="text-3xl leading-8 break-words md:text-5xl md:leading-13">{deck.name}</h1><p className="text-sm text-muted-foreground">{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
+        <DeckBox art={art} artist={cover?.card.artist} colors={deckColors(deck)} className="w-28 shrink-0 md:w-44" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2"><h1 className="named text-2xl leading-7 break-words sm:text-3xl sm:leading-9 md:text-4xl md:leading-11">{deck.name}</h1><p className="text-sm text-muted-foreground">{formatLabel(deck.format)}{deck.built_at && ", montado"}</p></div>
       </header>
       {deck.description && <p className="description -mt-1 max-w-prose text-sm whitespace-pre-line text-muted-foreground">{deck.description}</p>}
       {empty ? (

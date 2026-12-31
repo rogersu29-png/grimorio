@@ -1,10 +1,10 @@
 export const PALETTES = [
-  // Sigue al sistema: Claro o Pizarra y oro.
-  { id: "auto", name: "Como el móvil", colors: ["#0f1115", "#e4e4e7", "#fafafa"], bar: "#0f1115" },
-  { id: "tinta", name: "Pizarra y oro", colors: ["#0f1115", "#20242d", "#d4af37"], bar: "#0f1115" },
+  // Sigue al sistema: Claro u Obsidiana y oro.
+  { id: "auto", name: "Como el móvil", colors: ["#0c0f14", "#e4e4e7", "#fafafa"], bar: "#0c0f14" },
+  { id: "tinta", name: "Obsidiana y oro", colors: ["#0c0f14", "#1b212c", "#d4af37"], bar: "#0c0f14" },
   { id: "negro", name: "Negro puro", colors: ["#000000", "#1a1a1e", "#d4af37"], bar: "#000000" },
   { id: "medianoche", name: "Medianoche", colors: ["#020617", "#1e293b", "#7dd3fc"], bar: "#020617" },
-  { id: "esmeralda", name: "Esmeralda", colors: ["#0f1115", "#20242d", "#34d399"], bar: "#0f1115" },
+  { id: "esmeralda", name: "Esmeralda", colors: ["#0c0f14", "#1b212c", "#34d399"], bar: "#0c0f14" },
   { id: "claro", name: "Claro", colors: ["#fafafa", "#e4e4e7", "#8a5a00"], bar: "#fafafa" }
 ] as const;
 export type Palette = (typeof PALETTES)[number]["id"];

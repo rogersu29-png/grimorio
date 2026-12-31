@@ -41,7 +41,10 @@ Cada tarea tiene un solo responsable.
 ## Diseño
 
 - Tailwind CSS, componentes al estilo de shadcn/ui e iconos Lucide (16-20 px, trazo 1,75).
-- Paleta principal: fondo `#0F1115` y acento `#D4AF37`. El acento solo señala avance, selección, valor o acción principal.
+- Aspecto «Obsidiana y oro», elegido por Roger entre las imágenes de Gemini: fondo `#0C0F14` y acento `#D4AF37`. El oro señala avance, selección, valor o acción principal, y pinta los rótulos y los filetes finos. No hay un segundo acento.
+- Cinzel, solo para rótulos de la app (`h1`, `.section`). Los nombres de cartas, mazos y expansiones van en Geist (`h1.named`): son largos y con minúsculas.
+- Todo el metal sale de `--primary` en `src/index.css` (`metal`, `lit`, `gilt`, `glass`, `medal`, `gem`), para que cada paleta tenga el suyo. La caja de mazo se dibuja con `node scripts/caja.mjs`.
+- Nada encima de la ilustración de una carta. Las gemas de maná, siempre encendidas.
 - Espaciado en múltiplos de 4 u 8 px, contraste AA, dos tipografías como máximo y `tabular-nums` en las cifras.
 - Estados hover, focus, active y disabled, vacíos y esqueletos de carga.
 - Textos en español, claros y con nombres corrientes.

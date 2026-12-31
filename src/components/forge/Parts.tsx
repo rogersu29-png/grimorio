@@ -44,7 +44,7 @@ export function TableLevel({ level: l, before, partial }: { level: Level; before
   return (
     <section className="table-level flex flex-col gap-4"><h2>Nivel de mesa</h2>
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:gap-10">
-        <p className="flex shrink-0 items-center gap-4"><strong className="font-display text-6xl leading-none font-semibold [font-variant-numeric:lining-nums]">{l.level}</strong><span><span className="block font-medium">{LEVELS[l.level - 1]}</span><span className="block text-sm text-muted-foreground">{was ? `Estaba en el ${was}, ${LEVELS[was - 1].toLowerCase()}` : before ? "Igual que antes" : "Del 1 al 10"}</span></span></p>
+        <p className="flex shrink-0 items-center gap-4"><strong className="gilt font-display text-6xl leading-none font-bold">{l.level}</strong><span><span className="block font-medium">{LEVELS[l.level - 1]}</span><span className="block text-sm text-muted-foreground">{was ? `Estaba en el ${was}, ${LEVELS[was - 1].toLowerCase()}` : before ? "Igual que antes" : "Del 1 al 10"}</span></span></p>
         <div className="steps grid min-w-0 flex-1 grid-cols-5 gap-2" role="img" aria-label={`Nivel ${l.level} de 10${was ? `; antes, ${was}` : ""}. Mesa oficial ${l.official} de 5`}>{OFFICIAL.map((_, k) => <span key={k} className={cn("flex min-w-0 flex-col gap-1.5 text-center text-xs", k + 1 === l.official ? "font-semibold" : "text-muted-foreground")}>
           <span className="grid grid-cols-2 gap-0.5 overflow-hidden rounded">{[2 * k + 1, 2 * k + 2].map((n) => <i key={n} className={cn("relative h-4", n <= l.level ? "bg-primary" : "bg-muted")}>{n === was && <b className={cn("absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2", n <= l.level ? "bg-primary-foreground" : "bg-foreground")} />}</i>)}</span>{k + 1 === l.official ? `Oficial ${k + 1}` : k + 1}</span>)}</div>
       </div>
@@ -121,7 +121,7 @@ export function PiecePanel({ piece, card, forge, why, onClose, onDetail, onSwap,
   const name = useName()(piece), { prefs } = useStore(), [text, setText] = useState<string | null>(null);
   useEffect(() => { let live = true; forge.text(piece.i).then((t) => live && setText(t)).catch(() => live && setText("")); return () => { live = false; }; }, [forge, piece.i]);
   return (
-    <Panel title={name} onClose={onClose} footer={<Button className="flex-1" onClick={() => window.history.back()}>Listo</Button>}>
+    <Panel title={name} named onClose={onClose} footer={<Button className="flex-1" onClick={() => window.history.back()}>Listo</Button>}>
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
           {card ? <CardImage card={card} lang={prefs.language} /> : <span className="block aspect-[63/88] w-full rounded-[4.75%/3.4%] bg-muted" />}

@@ -12,9 +12,9 @@ import { Change } from "../components/Change";
 import { CopiesToggle, SingleList } from "../components/Copies";
 import { CardList } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
-import { SetSymbol, useSetCount } from "../components/SetRow";
+import { Medal, SetSymbol, useSetCount } from "../components/SetRow";
 import { Button } from "../components/ui/button";
-import { CardsSkeleton, Empty, Notice, Progress } from "../components/ui/display";
+import { CardsSkeleton, Empty, Notice } from "../components/ui/display";
 import { Segmented } from "../components/ui/fields";
 import { SORTS, SortField, compareCards, type Dir } from "../components/SortField";
 
@@ -92,12 +92,11 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
           <ChevronLeft size={20} strokeWidth={1.75} />Álbum
         </a>
         <div className="flex items-center gap-4">
-          <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted md:h-32 md:w-48">
-            {cover ? <img src={cover} alt="" className="size-full object-cover" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} /> : <SetSymbol set={set} size={40} />}
+          <span className="grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl border border-(--edge) bg-(image:--disc) md:h-32 md:w-48">
+            {cover ? <img src={cover} alt="" className="size-full object-cover" title={set.cover_artist ? `Ilustración de ${set.cover_artist}` : undefined} /> : <Medal set={set} pct={known.pct} size={64} />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div className="flex items-center gap-3">{cover && <SetSymbol set={set} size={28} />}<h1 className="min-w-0 text-3xl leading-8 md:text-5xl md:leading-13">{set.name}</h1></div>
-            <Progress pct={total ? (owned / total) * 100 : 0} label={`Tienes ${num(owned)} de ${num(total)}`} className="h-2" />
+            <div className="flex items-center gap-3">{cover && <Medal set={set} pct={known.pct} size={52} />}<h1 className="named min-w-0 text-2xl leading-7 sm:text-3xl sm:leading-9 md:text-4xl md:leading-11">{set.name}</h1></div>
           </div>
         </div>
         <Metrics items={[
@@ -111,7 +110,7 @@ function SetContent({ set, back }: { set: MtgSet; back: string }) {
         { id: "all", label: "Todas", count: n(scope.length) }, { id: "missing", label: "Me faltan", count: n(missing) },
         { id: "owned", label: "Tengo", count: n(counts.own) }, { id: "dup", label: "Repetidas", count: n(counts.dup) }]} />
       <FilterBar q={q} onQ={setQ} label="Nombre o número" active={colors.length + rarities.length + Number(sorted)} result={`Ver ${plural(shown.length, "carta", "cartas")}`} onReset={() => { setColors([]); setRarities([]); setSort(["number", "up"]); }}
-        extra={<Button variant="outline" className={cn("bg-card px-3 sm:px-4", marking && "border-primary text-primary")} aria-pressed={marking} aria-label="Marcar tengo o no tengo" onClick={() => setMarking(!marking)}><CheckCheck size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Marcar</span></Button>}>
+        extra={<Button variant="outline" className={cn("px-3 sm:px-4", marking && "lit")} aria-pressed={marking} aria-label="Marcar tengo o no tengo" onClick={() => setMarking(!marking)}><CheckCheck size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Marcar</span></Button>}>
         <SortField options={Object.values(SORTS)} sort={sort} dir={dir} onSort={(s, d) => setSort([s, d])} />
         <VersionField /><ViewField />
       </FilterBar>

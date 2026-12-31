@@ -47,7 +47,7 @@ export function DeckCards({ groups, have, count, bad, elsewhere, onOpen }: {
   const { prefs, setMap } = useStore();
   return <>{groups.map((g) => (
     <section key={g.name} className="flex flex-col gap-2">
-      <h2 className="flex items-baseline gap-2">{g.name}<span className="text-sm font-normal text-muted-foreground">{num(g.rows.reduce((n, r) => n + count(r), 0))}</span></h2>
+      <h2 className="section">{g.name}<span className="font-sans text-sm font-normal tracking-normal text-muted-foreground">{num(g.rows.reduce((n, r) => n + count(r), 0))}</span></h2>
       {prefs.deckView === "visual"
         ? <div className="grid grid-cols-3 gap-x-3 gap-y-4 pt-1 sm:grid-cols-4 lg:grid-cols-5 lg:gap-x-5">{g.rows.map((r) => <Tile key={r.id} row={r} have={have(r)} warning={bad?.get(r.id)} lang={prefs.language} onOpen={onOpen} />)}</div>
         : <ul>{g.rows.map((r) => <Line key={r.id} row={r} have={have(r)} warning={bad?.get(r.id)} lang={prefs.language} onOpen={onOpen} elsewhere={elsewhere?.(r) ?? ""} edition={`${setMap.get(r.card.set_code)?.name ?? r.card.set_code} ${r.card.collector_number}`} />)}</ul>}

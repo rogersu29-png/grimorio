@@ -1,26 +1,46 @@
 import { useState } from "react";
 import { SquareStack } from "lucide-react";
+import { num } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { ManaCost } from "./Mana";
+import { Progress } from "./ui/display";
 
-const DYE: Record<string, string> = { W: "var(--box-w)", U: "var(--box-u)", B: "var(--box-b)", R: "var(--box-r)", G: "var(--box-g)" };
-/** El material de la caja es del color del mazo: liso con uno, a medias con dos, dorado con tres o más y gris si es incoloro. */
-const dye = (colors: string[]) => (colors.length === 0 ? "var(--box-c)" : colors.length === 1 ? DYE[colors[0]] : colors.length === 2 ? `linear-gradient(100deg, ${DYE[colors[0]]} 30%, ${DYE[colors[1]]} 70%)` : "var(--box-m)");
+const LEATHER: Record<string, string> = { W: "#5e4524", U: "#20365a", B: "#26222d", R: "#541f21", G: "#20402d" };
+const LIGHT: Record<string, string> = { W: "#efe2b4", U: "#3f97ea", B: "#9563d8", R: "#e9502f", G: "#35b069" };
+/** El cuero es del primer color del mazo; marrón con tres o más y gris si es incoloro. */
+const leather = (colors: string[]) => (!colors.length ? "#363d49" : colors.length > 2 ? "#462c1b" : LEATHER[colors[0]]);
 
-/** Una caja de mazo con la ilustración en el frente. Está dibujada aquí entera, sin marcas de nadie. El nombre va fuera, debajo. */
-export function DeckBox({ art, artist, colors, stamp, className }: { art: string | null | undefined; artist?: string | null; colors: string[]; /** Lo que va grabado en la tapa: el símbolo de la expansión o el puesto. */ stamp?: React.ReactNode; className?: string }) {
+/** Una caja de mazo de cuero con la ilustración en el frente. Está dibujada aquí entera, sin marcas de nadie (scripts/caja.mjs). El nombre va fuera, debajo. */
+export function DeckBox({ art, artist, colors, stamp, className }: { art: string | null | undefined; artist?: string | null; colors: string[]; /** Lo que va grabado en la tapa: el símbolo de la expansión. */ stamp?: React.ReactNode; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <span className={cn("deck-box block", className)} style={{ "--dye": dye(colors) } as React.CSSProperties}>
-      <span className="deck-box-floor" aria-hidden="true" />
-      <span className="deck-box-top" aria-hidden="true" />
-      <span className="deck-box-side" aria-hidden="true" />
-      <span className="deck-box-front">
-        {art && failed !== art ? <img src={art} alt="" loading="lazy" decoding="async" className="absolute inset-x-0 bottom-0 h-[82%] w-full object-cover object-[50%_30%]" title={artist ? `Ilustración de ${artist}` : undefined} onError={() => setFailed(art)} />
-          : <span className="grid size-full place-items-center pt-[20%] text-white/60"><SquareStack size={28} strokeWidth={1.5} aria-hidden="true" /></span>}
-        {colors.length > 0 && <span className="deck-box-mana"><ManaCost cost={colors.map((c) => `{${c}}`).join("")} className="flex-nowrap gap-0.5 text-[length:inherit]" /></span>}
-      </span>
-      <span className="deck-box-lid"><i aria-hidden="true" />{stamp && <span className="deck-box-stamp">{stamp}</span>}</span>
+    <span className={cn("deck-box", className)} style={{ "--dye": leather(colors) } as React.CSSProperties}>
+      {art && failed !== art ? <img src={art} alt="" loading="lazy" decoding="async" title={artist ? `Ilustración de ${artist}` : undefined} onError={() => setFailed(art)} />
+        : <span className="deck-box-blank" aria-hidden="true"><SquareStack size={24} strokeWidth={1.5} /></span>}
+      {stamp && <span className="deck-box-stamp">{stamp}</span>}
+    </span>
+  );
+}
+
+/** Un mazo en una rejilla: su caja, con la luz de sus colores detrás, el maná arriba y debajo lo que se cuente de él. */
+export function DeckTile({ href, className, place, colors, children, ...box }: { href: string; className?: string; /** El puesto, en los de torneo. */ place?: React.ReactNode; children: React.ReactNode } & Omit<React.ComponentProps<typeof DeckBox>, "className">) {
+  const [a, b = a] = colors.length > 2 || !colors.length ? [colors.length ? "#e3b64a" : "#aeb8c8"] : colors.map((c) => LIGHT[c]);
+  return (
+    <a href={href} className={cn("deck-tile group flex min-w-0 flex-col rounded-2xl px-3 pt-3 pb-3 outline-offset-2", className)} style={{ "--a": a, "--b": b } as React.CSSProperties}>
+      <span className="flex min-h-5 items-center justify-between gap-2">{place ?? <span />}{colors.length > 0 && <ManaCost cost={colors.map((c) => `{${c}}`).join("")} className="deck-mana flex-nowrap gap-0.5 text-[.9375rem]" />}</span>
+      <DeckBox colors={colors} {...box} className="mx-auto mt-1 w-full max-w-56" />
+      {children}
+    </a>
+  );
+}
+
+/** Cuánto se tiene de un mazo y cuánto falta, al pie de su tarjeta. */
+export function Have({ own, need, label, left }: { own: number; need: number; label: string; /** Lo que cuesta el resto, ya escrito. */ left?: string }) {
+  const all = own >= need;
+  return (
+    <span className="have mt-3 flex flex-col gap-1.5 border-t border-(--line) pt-2 text-xs leading-4">
+      <span className={cn("flex flex-wrap justify-between gap-x-2", all && "text-(--title-soft)")}>{all ? "Lo tienes entero" : <><span>{num(own)} de {num(need)}</span>{left && <span>faltan {left}</span>}</>}</span>
+      <Progress pct={(own / Math.max(1, need)) * 100} label={label} />
     </span>
   );
 }

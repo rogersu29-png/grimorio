@@ -15,10 +15,10 @@ const NAV: { id: NavRoute; href: string; label: string; glyph: NavGlyph; holds: 
 const Dot = () => <i className="nav-dot absolute -top-1 -right-1.5 size-2 rounded-full bg-primary ring-2 ring-background" />;
 
 export function AppShell({ active, status, news, children }: { active: NavRoute; status: string; /** Secciones con un aviso sin ver. */ news?: Partial<Record<NavRoute, string>>; children: React.ReactNode }) {
-  const side = "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground active:bg-muted aria-[current]:bg-muted aria-[current]:text-foreground [&[aria-current]_svg]:text-primary";
+  const side = "flex h-11 items-center gap-3 rounded-lg border border-transparent px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-(--tint) hover:text-foreground active:bg-(--tint) aria-[current]:lit [&[aria-current]_svg]:text-primary";
   return (
     <div className="md:grid md:min-h-dvh md:grid-cols-[14rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-8 border-r p-4 md:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-8 border-r border-(--edge) bg-(--bar) p-4 md:flex">
         <a href="#/portal" className="flex items-center gap-2 px-2 pt-2 text-primary" aria-label="Grimorio, ir al Portal">
           <Emblem size={32} /><span className="text-foreground"><Wordmark height={28} /></span>
         </a>
@@ -35,12 +35,12 @@ export function AppShell({ active, status, news, children }: { active: NavRoute;
       </aside>
       <main className="mx-auto w-full max-w-6xl 2xl:max-w-[92rem] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
       {/* Álbum ocupa dos sitios: así el Portal queda en el centro. */}
-      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-(--edge) bg-(--bar) pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV.map(({ id, href, label, glyph, holds }) => { const on = holds.includes(active), center = id === "portal"; return (
           <a key={id} href={href} aria-current={on ? "page" : undefined}
-            className={cn("flex h-16 flex-col items-center justify-end gap-1 pb-2 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:text-foreground aria-[current]:text-primary", id === "collection" ? "flex-2" : "flex-1")}>
+            className={cn("flex h-16 flex-col items-center justify-end gap-1 pb-2 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:text-foreground aria-[current]:text-(--title-soft)", id === "collection" ? "flex-2" : "flex-1", on && !center && "tab-on")}>
             {center
-              ? <span className={cn("portal -mt-7 grid size-14 place-items-center rounded-full border transition-[background-color,border-color,box-shadow]", on ? "border-primary bg-primary text-primary-foreground shadow-[0_0_24px_-4px_var(--primary)]" : "border-primary/50 bg-card text-primary")}><NavGlyphIcon id={glyph} size={30} /></span>
+              ? <span className={cn("portal -mt-5 grid size-13 place-items-center rounded-full border transition-[background-color,border-color,box-shadow]", on ? "border-(--metal-edge) bg-(image:--metal) text-primary-foreground shadow-[0_0_24px_-4px_var(--primary)]" : "border-input bg-(image:--disc) text-primary shadow-[0_0_0_4px_var(--background),inset_0_1px_1px_rgb(255_255_255/.12)]")}><NavGlyphIcon id={glyph} size={28} /></span>
               : <span className="relative"><NavGlyphIcon id={glyph} size={24} on={on} />{news?.[id] && <Dot />}</span>}
             {label}{news?.[id] && <span className="sr-only">, {news[id]}</span>}
           </a>); })}

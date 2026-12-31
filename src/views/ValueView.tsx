@@ -81,7 +81,7 @@ export function ValueView() {
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-4">
-        <a href="#/coleccion" className="-ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted"><ChevronLeft size={20} strokeWidth={1.75} />Colección</a>
+        <a href="#/coleccion" className="-ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted"><ChevronLeft size={20} strokeWidth={1.75} />Álbum</a>
         <h1 className="sr-only">Valor de tu álbum</h1>
         <Segmented label="Periodo" value={period} onValue={setPeriod} options={PERIODS} className="max-w-xl" />
       </header>

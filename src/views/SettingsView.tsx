@@ -19,7 +19,7 @@ let installEvent: InstallEvent | null = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e as InstallEvent; window.dispatchEvent(new Event("grimorio-install")); });
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="flex flex-col gap-4 border-t pt-6"><h2 className="section">{title}</h2>{children}</section>
+  <section className="flex flex-col gap-4 pt-4"><h2 className="section">{title}</h2>{children}</section>
 );
 
 export function SettingsView({ email, userId }: { email: string; userId: string }) {
@@ -45,7 +45,7 @@ export function SettingsView({ email, userId }: { email: string; userId: string 
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <h1>Ajustes</h1>
-      <a href="#/ajustes/apariencia" className="appearance flex min-h-16 items-center gap-4 rounded-xl border bg-(--glass) px-4 py-3 transition-colors hover:border-input active:bg-muted">
+      <a href="#/ajustes/apariencia" className="appearance glass flex min-h-16 items-center gap-4 rounded-xl px-4 py-3 transition-colors hover:border-input active:bg-muted">
         <Swatch id={prefs.theme} />
         <span className="min-w-0 flex-1"><span className="block font-medium">Apariencia</span><span className="block truncate text-sm text-muted-foreground">Color, tamaño y datos de las cartas</span></span>
         <ChevronRight size={20} strokeWidth={1.75} className="shrink-0 text-muted-foreground" aria-hidden="true" />

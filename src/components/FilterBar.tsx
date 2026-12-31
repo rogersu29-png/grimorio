@@ -16,10 +16,10 @@ export function FilterBar({ q, onQ, label, autoFocus, active, result, onReset, e
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="sticky top-0 z-20 -mx-4 flex gap-2 bg-background/80 px-4 backdrop-blur-xl pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:-mx-8 md:px-8">
+    <div className="stick sticky top-0 z-20 -mx-4 flex gap-2 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:-mx-8 md:px-8">
       <SearchInput label={label} value={q} onValue={onQ} autoFocus={autoFocus && window.matchMedia("(hover: hover)").matches} />
       {extra}
-      <Button variant="outline" className={cn("bg-card px-3 sm:px-4", active > 0 && "border-primary")} aria-label={active ? `Filtros, ${active} activos` : "Filtros"} aria-expanded={open} onClick={() => setOpen(true)}>
+      <Button variant="outline" className={cn("bg-(image:--lit) px-3 text-(--lit-ink) sm:px-4", active > 0 && "lit")} aria-label={active ? `Filtros, ${active} activos` : "Filtros"} aria-expanded={open} onClick={() => setOpen(true)}>
         <SlidersHorizontal size={18} strokeWidth={1.75} /><span className="hidden sm:inline">Filtros</span>
         {active > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{active}</span>}
       </Button>
@@ -57,15 +57,15 @@ export function ViewField() {
 const MANA = [["W", "Blanco"], ["U", "Azul"], ["B", "Negro"], ["R", "Rojo"], ["G", "Verde"], ["C", "Incoloro"]].map(([id, label]) => ({ id, label, color: `var(--ink-${id.toLowerCase()})`, mark: null }));
 const RARITIES = [["common", "C"], ["uncommon", "I"], ["rare", "R"], ["mythic", "M"]].map(([id, mark]) => ({ id, label: RARITY_LABEL_MAP[id], color: rarityColor(id), mark }));
 
-/** Botones redondos de selección múltiple. Sin «mark» llevan el símbolo de maná, siempre encendido: al marcarlo crece y se le pone un aro. */
+/** Botones redondos de selección múltiple. Sin «mark» son gemas de maná, siempre encendidas: al marcar una crece y se le pone un aro de oro. */
 function Dots({ label, value, onValue, items }: { label: string; value: string[]; onValue: (v: string[]) => void; items: { id: string; label: string; color: string; mark: string | null }[] }) {
   return (
-    <ToggleGroup.Root type="multiple" aria-label={label} value={value} onValueChange={onValue} className="flex min-w-0 grow-(--n) sm:grow-0" style={{ "--n": items.length } as React.CSSProperties}>
+    <ToggleGroup.Root type="multiple" aria-label={label} value={value} onValueChange={onValue} className="flex min-w-0 grow-(--n) basis-0 sm:grow-0 sm:basis-auto" style={{ "--n": items.length } as React.CSSProperties}>
       {items.map((o) => (
         <ToggleGroup.Item key={o.id} value={o.id} aria-label={o.label} title={o.label} className="group grid h-11 min-w-0 flex-1 place-items-center rounded-full sm:w-10 sm:flex-none" style={{ "--dot": o.color } as React.CSSProperties}>
           {o.mark
-            ? <span className="grid size-7 place-items-center rounded-full border border-border text-xs font-semibold text-(--dot) transition-[background-color,border-color,color,box-shadow,scale] group-hover:border-(--dot) group-active:scale-90 group-data-[state=on]:border-(--dot) group-data-[state=on]:bg-(--dot) group-data-[state=on]:text-background group-data-[state=on]:shadow-[0_0_12px_-2px_var(--dot)] sm:size-8">{o.mark}</span>
-            : <span className="grid size-7 place-items-center rounded-full border-2 border-transparent text-[1.375rem] leading-none shadow-[0_0_12px_-3px_var(--dot)] transition-[border-color,box-shadow,scale] group-hover:shadow-[0_0_16px_-1px_var(--dot)] group-active:scale-90 group-data-[state=on]:scale-112 group-data-[state=on]:border-(--dot) group-data-[state=on]:shadow-[0_0_18px_0_var(--dot)] sm:size-8" aria-hidden="true"><Symbol code={o.id} className="block" /></span>}
+            ? <span className="grid aspect-square w-[calc(100%-2px)] max-w-7 place-items-center rounded-full border border-(--line) bg-card text-xs font-semibold text-(--dot) transition-[background-color,border-color,color,box-shadow,scale] group-hover:border-(--dot) group-active:scale-90 group-data-[state=on]:border-(--dot) group-data-[state=on]:bg-(--dot) group-data-[state=on]:text-background group-data-[state=on]:shadow-[0_0_12px_-2px_var(--dot)] sm:max-w-8">{o.mark}</span>
+            : <span className="gem w-[calc(100%-2px)] max-w-8 group-hover:shadow-[0_0_16px_0_var(--halo)] group-active:scale-90 group-data-[state=on]:scale-112 group-data-[state=on]:shadow-[0_0_0_2px_var(--primary),0_0_20px_2px_var(--halo)] sm:max-w-9" data-mana={o.id} aria-hidden="true"><span><Symbol code={o.id} /></span></span>}
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>

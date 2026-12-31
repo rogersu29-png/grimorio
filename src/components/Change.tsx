@@ -28,7 +28,7 @@ export function Moves({ cells, amounts }: { cells: { name: string; move: Move | 
   const own = useOwn();
   return (
     <ul className="moves grid auto-cols-fr grid-flow-col gap-2 text-center">{cells.map(({ name, move }) => (
-      <li key={name} className="flex min-w-0 flex-col gap-1 rounded-lg bg-(--glass) px-1 py-3">
+      <li key={name} className="flex min-w-0 flex-col gap-1 rounded-lg border bg-(image:--surface) px-1 py-3">
         <span className="text-xs text-muted-foreground">{name}</span>
         {move ? <Percent value={move.pct} className="text-sm" /> : <span className="text-xs leading-5 text-muted-foreground">Sin datos</span>}
         {amounts && <span className="text-xs text-muted-foreground">{move ? own.money(move.diff) : "—"}</span>}

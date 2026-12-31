@@ -94,7 +94,7 @@ function ChangeCard({ c, effects, act }: { c: Change; effects?: string; act: Arc
 }
 
 // ---------- Conversación ----------
-const pill = "min-h-11 rounded-full border border-border px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:border-input hover:text-foreground active:bg-muted";
+const pill = "min-h-11 rounded-full border border-(--edge) bg-(--glass) px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:border-input hover:text-foreground active:bg-muted";
 const linkCls = "rounded-sm underline underline-offset-4 hover:no-underline";
 
 /** Con los importes ocultos, la respuesta sale igual pero sin las cifras en euros. */
@@ -172,7 +172,7 @@ function Talk({ archive, userId }: { archive: Archive; userId: string }) {
               : !x.a ? <div className="flex flex-col gap-3" role="status" aria-label="Buscando la respuesta"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/2" /></div>
               : <Reply a={x.a} archive={archive} onOpen={(card, list) => setOpen({ card, list })} onOption={(o) => void run(o.label, { ...o.ask, text: o.label })} hints={i === talk.length - 1 && (x.a.about?.intent === "unknown" || x.a.about?.intent === "help") ? Hints : null} />}
           </div>))}</div>}
-      {!off && <form className="composer sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-auto bg-background/80 px-4 py-3 backdrop-blur-xl md:bottom-0 md:mx-0 md:max-w-2xl md:px-0 md:pb-6" onSubmit={(e) => { e.preventDefault(); void run(text); field.current?.focus(); }}>
+      {!off && <form className="composer sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-auto bg-linear-to-t from-background via-background/90 to-transparent px-4 pt-6 pb-3 md:bottom-0 md:mx-0 md:max-w-2xl md:px-0 md:pb-6" onSubmit={(e) => { e.preventDefault(); void run(text); field.current?.focus(); }}>
         <label className="flex items-center gap-2 rounded-xl border border-input bg-card py-1 pr-1 pl-4 focus-within:border-primary"><span className="sr-only">Pregunta al Archivista</span>
           <input ref={field} className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" placeholder="Pregunta por tus cartas" maxLength={300} enterKeyHint="send" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
           <Button type="submit" size="icon" aria-label="Preguntar" disabled={!text.trim() || busy || !decks}><ArrowUp size={20} strokeWidth={2} /></Button></label>
@@ -185,7 +185,7 @@ function Talk({ archive, userId }: { archive: Archive; userId: string }) {
 // ---------- Permisos y actividad ----------
 const Back = ({ title }: { title: string }) => (
   <header className="flex flex-col gap-4"><a href="#/archivista" className="-ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted"><ChevronLeft size={20} strokeWidth={1.75} />Archivista</a>
-    <h1 className="text-3xl leading-9 md:text-5xl md:leading-13">{title}</h1></header>
+    <h1 className="named text-2xl leading-8 md:text-4xl md:leading-11">{title}</h1></header>
 );
 
 const ZONES: { name: string; read: keyof Permissions; propose?: keyof Permissions }[] = [

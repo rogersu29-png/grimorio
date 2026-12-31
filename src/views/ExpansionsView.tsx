@@ -10,7 +10,7 @@ import { copiesOf, groupOf, normalize, num, plural, SET_GROUPS, type SetGroup } 
 import { CardList } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { FilterBar, VersionField } from "../components/FilterBar";
-import { SetRow } from "../components/SetRow";
+import { SetRow, SetShield } from "../components/SetRow";
 import { Button } from "../components/ui/button";
 import { CardsSkeleton, Empty, Notice } from "../components/ui/display";
 import { Chips, SelectField, SwitchField } from "../components/ui/fields";
@@ -18,8 +18,9 @@ import { Chips, SelectField, SwitchField } from "../components/ui/fields";
 // Se conservan al entrar en una expansión y volver.
 const START = { q: "", every: false, group: "main" as SetGroup | "all", sort: "date", started: false, mine: "recent", rows: 60 };
 const memory = { ...START };
-/** Cuántas de las empezadas salen arriba. El resto, al pedirlas. */
-const TOP = 4;
+/** Cuántas de las empezadas salen arriba, en una fila que se desliza. Todas, al pedirlas. */
+const TOP = 12;
+const SHIELDS = "grid grid-cols-3 gap-x-3 gap-y-7 pt-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9";
 /** Al buscar, cuántas expansiones salen antes de las cartas. El resto, al pedirlas. */
 const FIRST = 4;
 const SORTS = [{ code: "date", label: "Más recientes" }, { code: "name", label: "Nombre" }, { code: "progress", label: "Más completas" }];
@@ -62,7 +63,7 @@ export function ExpansionsView({ onSearch }: { onSearch?: (on: boolean) => void 
     }
     return [...m.entries()];
   }, [shown, sort, f.rows]);
-  const more = shown.length > f.rows, end = useMore(more, () => upd({ rows: memory.rows + 120 }));
+  const more = shown.length > f.rows, end = useMore(more, () => upd({ rows: memory.rows + 48 }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -76,7 +77,7 @@ export function ExpansionsView({ onSearch }: { onSearch?: (on: boolean) => void 
         : <>
           {mine.length > 0 && <section className="started flex flex-col gap-1">
             <div className="flex min-h-11 items-center justify-between gap-4"><h2 className="section">Las que has empezado</h2>{mine.length > TOP && <Button variant="link" size="inline" onClick={() => upd({ started: true })}>Ver las {num(mine.length)}</Button>}</div>
-            <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 2xl:grid-cols-4">{mine.slice(0, TOP).map((s) => <SetRow key={s.code} set={s} art />)}</div></section>}
+            <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-3 pb-1 [scrollbar-width:none] md:-mx-1 md:scroll-px-1 md:px-1">{mine.slice(0, TOP).map((s) => <li key={s.code} className="w-29 shrink-0 snap-start"><SetShield set={s} /></li>)}</ul></section>}
           {mine.length > 0 && <h2 className="section mt-2 -mb-1">Todas las expansiones</h2>}
           <Chips label="Tipo de expansión" value={f.group} onValue={(group) => upd({ group })} options={SET_GROUPS} />
         </>)}
@@ -85,7 +86,8 @@ export function ExpansionsView({ onSearch }: { onSearch?: (on: boolean) => void 
       {years.map(([year, list]) => (
         <section key={year}>
           {year && <h2 className="mt-2 mb-1 text-muted-foreground">{year}</h2>}
-          <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 xl:grid-cols-3 2xl:grid-cols-4">{list.map((s) => <SetRow key={s.code} set={s} art={f.started} />)}</div>
+          {f.started ? <div className={SHIELDS}>{list.map((s) => <SetShield key={s.code} set={s} />)}</div>
+            : <div className="-mx-2 grid grid-cols-1 gap-y-1 lg:grid-cols-2 lg:gap-x-4 xl:grid-cols-3 2xl:grid-cols-4">{list.map((s) => <SetRow key={s.code} set={s} />)}</div>}
         </section>
       ))}
       {more && <div ref={end} aria-hidden="true" />}</>}

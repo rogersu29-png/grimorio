@@ -5,11 +5,11 @@ import { eur, normalize, num, plural, shortDate } from "../lib/cards";
 import { useMore } from "../lib/more";
 import { SHOP_GROUPS, deckTitle, eventFormat, eventName, groupOfType, leadArt, placeText, typeLabel, useShelf, type ShelfDeck, type ShopGroup } from "../lib/shelf";
 import { useStore } from "../lib/store";
-import { DeckBox } from "../components/DeckBox";
+import { DeckTile, Have } from "../components/DeckBox";
 import { ColorField, FilterBar } from "../components/FilterBar";
 import { SetSymbol } from "../components/SetRow";
 import { Button } from "../components/ui/button";
-import { Empty, Notice, Progress } from "../components/ui/display";
+import { Empty, Notice } from "../components/ui/display";
 import { Chips, SelectField, SwitchField } from "../components/ui/fields";
 import { BOX_GRID, BoxesSkeleton } from "./DecksView";
 
@@ -27,16 +27,15 @@ const by: Record<Sort, (a: ShelfDeck, b: ShelfDeck) => number> = {
 const hasColors = (d: ShelfDeck, colors: string[]) => !colors.length || (colors.includes("C") ? !d.colors.length : colors.every((c) => d.colors.includes(c)));
 const says = (word: string, ...texts: (string | null | undefined)[]) => texts.some((t) => t && normalize(t).includes(word));
 
-function Box({ deck: d, about, stamp }: { deck: ShelfDeck; about: React.ReactNode; stamp?: React.ReactNode }) {
+function Box({ deck: d, about, ...more }: { deck: ShelfDeck; about: React.ReactNode; stamp?: React.ReactNode; place?: React.ReactNode }) {
   const { prefs } = useStore(), title = deckTitle(d, prefs.language), own = d.own - d.free, need = d.total - d.free;
   return (
-    <a href={`#/catalogo/${d.id}`} className="shelf-deck group flex min-w-0 flex-col rounded-lg outline-offset-4 [contain-intrinsic-size:auto_320px]">
-      <DeckBox art={leadArt(d.lead?.id)} artist={d.lead?.artist} colors={d.colors} stamp={stamp} />
-      <strong className="mt-4 line-clamp-2 leading-5 font-medium break-words">{title}</strong>
-      <span className="mt-1 text-xs text-muted-foreground">{about}</span>
-      <span className="mt-1 text-sm">{d.cost ? eur(d.cost) : "Sin precio"}</span>
-      {own > 0 && <><Progress pct={(own / need) * 100} label={`Cartas que tienes de ${title}`} className="mt-2" /><span className="mt-1 text-xs text-muted-foreground">{own >= need ? "Lo tienes entero" : <>Tienes {num(own)} de {num(need)}{d.cost ? `, te falta ${eur(d.left)}` : ""}</>}</span></>}
-    </a>
+    <DeckTile href={`#/catalogo/${d.id}`} className="shelf-deck" art={leadArt(d.lead?.id)} artist={d.lead?.artist} colors={d.colors} {...more}>
+      <strong className="mt-2 line-clamp-2 leading-5 font-semibold break-words">{title}</strong>
+      <span className="mt-1 mb-auto text-xs text-muted-foreground">{about}</span>
+      <span className="mt-2 text-sm font-medium">{d.cost ? eur(d.cost) : "Sin precio"}</span>
+      {own > 0 && <Have own={own} need={need} left={d.cost ? eur(d.left) : undefined} label={`Cartas que tienes de ${title}`} />}
+    </DeckTile>
   );
 }
 
@@ -80,7 +79,7 @@ export function ShopView() {
       {shown.length === 0 ? <Empty icon={<SearchX size={32} strokeWidth={1.5} />} title="Ningún mazo coincide" text="Prueba con otro nombre o quita los filtros."><Button variant="outline" onClick={() => upd(SHOP)}>Quitar todo</Button></Empty>
         : <Boxes decks={shown} rows={f.rows} onRows={(rows) => upd({ rows })}>{(d) => {
           const set = d.set ? setMap.get(d.set) : undefined;
-          return <Box key={d.id} deck={d} about={`${typeLabel(d.type)}${d.day ? `, ${d.day.slice(0, 4)}` : ""}`} stamp={set?.icon_svg_uri ? <SetSymbol set={set} size={18} /> : undefined} />;
+          return <Box key={d.id} deck={d} about={`${typeLabel(d.type)}${d.day ? `, ${d.day.slice(0, 4)}` : ""}`} stamp={set?.icon_svg_uri ? <SetSymbol set={set} size={20} /> : undefined} />;
         }}</Boxes>}
       <Foot>Listas de MTGJSON.</Foot>
     </div>
@@ -106,7 +105,7 @@ export function EventsView() {
   const active = Number(!!f.level) + Number(!f.winners) + f.colors.length + Number(f.sort !== EVENT.sort);
   // Sin buscar ni filtrar, los grandes torneos van delante: son pocos y se perderían entre los Challenge de cada día.
   const plain = !f.q && !active, big = plain ? shown.filter((d) => d.event!.level === 3) : [], rest = big.length ? shown.filter((d) => d.event!.level !== 3) : shown;
-  const box = (d: ShelfDeck) => { const e = d.event!; return <Box key={d.id} deck={d} about={<><span className="line-clamp-2 break-words">{eventName(e.name)}</span><span className="block">{shortDate(e.held)}, {plural(e.players, "jugador", "jugadores")}</span>{f.format === "all" && <span className="block">{eventFormat(e.format)}</span>}</>} stamp={<b className="deck-box-place" aria-label={`Puesto ${d.place}`}>{placeText(d.place)}</b>} />; };
+  const box = (d: ShelfDeck) => { const e = d.event!; return <Box key={d.id} deck={d} about={<><span className="line-clamp-2 break-words">{eventName(e.name)}</span><span className="block">{shortDate(e.held)}</span><span className="block">{f.format === "all" && `${eventFormat(e.format)}, `}{plural(e.players, "jugador", "jugadores")}</span></>} place={<b className="deck-box-place" aria-label={`Puesto ${d.place}`}>{placeText(d.place)}</b>} />; };
   return (
     <div className="events-shelf flex flex-col gap-6">
       {error && <Stale error={error} retry={retry} />}
