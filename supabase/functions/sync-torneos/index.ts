@@ -5,8 +5,8 @@ const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const auth = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 const REPO = "Jiliac/MTGODecklistCache", SITES = ["mtgo.com_limited_data", "melee.gg", "GetPaird"], FIRST_YEAR = 2020;
-/** Más de unos 400 por llamada agotan el tiempo de cálculo del plan gratuito. */
-const BATCH = 8, MAX = 240, LIMIT_MS = 75_000, UA = { "User-Agent": "Grimorio/1.0 (coleccion personal MTG)" };
+/** El plan gratuito da poco tiempo de cálculo: con unos 190 torneos grandes en una llamada se agota. Lo que no quepa se lee en la siguiente. */
+const BATCH = 8, MAX = 150, LIMIT_MS = 75_000, UA = { "User-Agent": "Grimorio/1.0 (coleccion personal MTG)" };
 
 async function db(path: string, init: RequestInit = {}): Promise<any> {
   const r = await fetch(`${URL_BASE}/rest/v1/${path}`, { ...init, headers: { ...auth, ...init.headers } });
@@ -33,8 +33,8 @@ Deno.serve(async (req) => {
   const start = Date.now(), head = (await api("commits/master"))?.sha as string | undefined;
   if (!head) throw new Error("GitHub no da la última versión");
   // Si la fuente no ha cambiado desde que se acabó de leer, no hay nada que hacer.
-  const marks = new Map(((await db("shelf_skips?select=file,why&file=like.@*")) as { file: string; why: string }[]).map((m) => [m.file, m.why])), history = `desde ${FIRST_YEAR}, reglas ${RULES}`;
-  if (marks.get("@leido") === head && marks.get("@historia") === history) return Response.json({ nuevo: false });
+  const notes = (await db("shelf_skips?select=file,why,read_at&file=like.@*")) as { file: string; why: string; read_at: string }[], marks = new Map(notes.map((m) => [m.file, m.why])), history = `desde ${FIRST_YEAR}, reglas ${RULES}`, told = marks.get("@historia") === history;
+  if (told && marks.get("@leido") === head) return Response.json({ nuevo: false });
 
   const now = new Date(), wanted: string[] = [];
   const list = async (dir: string, keep: (file: string) => boolean) => {
@@ -42,13 +42,14 @@ Deno.serve(async (req) => {
     if (tree?.truncated) throw new Error(`La lista de ${dir} llega cortada`);
     for (const f of tree?.tree ?? []) if (f.type === "blob" && worthReading(`${dir}/${f.path}`) && keep(f.path)) wanted.push(`${dir}/${f.path}`);
   };
-  // Los últimos tres meses, enteros.
-  for (const site of SITES) for (const back of [0, 1, 2]) await list(`Tournaments/${site}/${new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7).replace("-", "/")}`, () => true);
+  // Los últimos tres meses, enteros; si se leyó hace poco, dos. GitHub da 60 consultas por hora a cada dirección, y la de estas funciones es compartida.
+  const fresh = told && Date.now() - Date.parse(notes.find((m) => m.file === "@leido")?.read_at ?? "0") < 20 * 864e5;
+  for (const site of SITES) for (const back of fresh ? [0, 1] : [0, 1, 2]) await list(`Tournaments/${site}/${new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7).replace("-", "/")}`, () => true);
   if (wanted.length < 50) throw new Error(`La fuente trae solo ${wanted.length} torneos`);
   // Se vuelven a mirar los que se leyeron con otras reglas y los que se apartaron por ser de un formato que ahora sí se sigue.
   const known = new Set([...(await files("tournaments", `&rules=eq.${RULES}`)), ...(await files("shelf_skips", `&why=not.in.(${encodeURIComponent([...FORMATS, "undefined"].map((f) => `"formato ${f}"`).join(","))})`))]);
-  const pending = () => unique([...new Set(wanted)]).filter((f) => !known.has(f)), told = marks.get("@historia") === history;
-  // De antes, solo los grandes, y una sola vez: lo antiguo no cambia. GitHub da 60 consultas por hora, así que esto espera a que lo reciente quepa en una tanda.
+  const pending = () => unique([...new Set(wanted)]).filter((f) => !known.has(f));
+  // De antes, solo los grandes, y una sola vez: lo antiguo no cambia. Para no gastar consultas, espera a que lo reciente quepa en una tanda.
   const past = !told && pending().length < MAX;
   if (past) for (const site of SITES.slice(1)) for (let y = now.getUTCFullYear(); y >= FIRST_YEAR; y--) await list(`Tournaments/${site}/${y}`, bigByName);
   const day = (f: string) => f.split("/").slice(2, 5).join("/"), todo = pending().sort((a, b) => day(b).localeCompare(day(a)));

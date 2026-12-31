@@ -2,10 +2,10 @@ import type { Card, Finish, Item, MtgSet, PriceRef } from "./api";
 import { tokenName } from "./cardTypes";
 import { CARD_CONDITIONS, CARD_FINISHES, CARD_LANGUAGES } from "./mtg";
 
-const eurFmt = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
+const eurFmt = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: true });
 const numFmt = new Intl.NumberFormat("es-ES", { useGrouping: true });
 export const eur = (v: number | null | undefined) => (v === null || v === undefined ? "—" : eurFmt.format(v));
-const eurWhole = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const eurWhole = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: true });
 /** Para sitios estrechos: desde 10.000 €, sin céntimos. */
 export const eurShort = (v: number) => (v >= 10_000 ? eurWhole : eurFmt).format(v);
 export const num = (v: number) => numFmt.format(v);

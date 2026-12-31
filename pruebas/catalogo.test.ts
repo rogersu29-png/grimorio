@@ -17,7 +17,7 @@ for (const [from, to] of [
   ["Red Bull Untapped 2021 International Stop V [Japan Time -- RESCHEDULED]", "Red Bull Untapped 2021 International Stop V"],
   ["F2F Tour Championship -Calgary Cycle 1 (Regional Championship)", "F2F Tour Championship - Calgary Cycle 1 (Regional Championship)"],
   ["龙盾杯 MTG China Open S13 Regional Championship", "MTG China Open S13 Regional Championship"], ["标准杯3 / Standard Cup 3", "Standard Cup 3"], ["聚光灯系列赛：现实裂界 Magic Spotlight: Fracture", "Magic Spotlight: Fracture"],
-  ["おそとでレガシーおかわり", "おそとでレガシーおかわり"], ["World Championship 32 in Atlanta, USA", "World Championship 32 in Atlanta, USA"], ["Modern Challenge 32", "Modern Challenge 32"], ["Pro Tour The Lord of the Rings", "Pro Tour The Lord of the Rings"],
+  ["おそとでレガシーおかわり", "おそとでレガシーおかわり"], ["2026 ASIA VINTAGE CHAMPIONSHIP", "Asia Vintage Championship"], ["NEXT LEVEL PAUPER TOUR 2026 SÃO PAULO - POLAR JOGOS", "Next Level Pauper Tour 2026 São Paulo - Polar Jogos"], ["MTG OPEN USA", "MTG Open USA"], ["World Championship 32 in Atlanta, USA", "World Championship 32 in Atlanta, USA"], ["Modern Challenge 32", "Modern Challenge 32"], ["Pro Tour The Lord of the Rings", "Pro Tour The Lord of the Rings"],
   ["Ultimate Guard European Magic Series – Regional Championship 1 – Lille 2024", "Ultimate Guard European Magic Series – Regional Championship 1 – Lille 2024"], ["Кубок TOPdeck.Ru по Legacy - 2026", "Кубок TOPdeck.Ru по Legacy - 2026"]
 ]) ok(from, eventName(from), to);
 

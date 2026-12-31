@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { SearchX, SquareStack } from "lucide-react";
+import { cn } from "../lib/cn";
 import { eur, normalize, num, plural, shortDate } from "../lib/cards";
 import { useMore } from "../lib/more";
 import { SHOP_GROUPS, deckTitle, eventFormat, eventName, groupOfType, leadArt, placeText, typeLabel, useShelf, type ShelfDeck, type ShopGroup } from "../lib/shelf";
@@ -12,6 +13,7 @@ import { Empty, Notice, Progress } from "../components/ui/display";
 import { Chips, SelectField, SwitchField } from "../components/ui/fields";
 import { BOX_GRID, BoxesSkeleton } from "./DecksView";
 
+/** «TOP»: los grandes torneos que se adelantan. En el PC se enseña una fila justa. */
 const PAGE = 36, TOP = 6;
 const SORTS = [{ code: "new", label: "Más recientes" }, { code: "mine", label: "De los que más cartas tienes" }, { code: "cheap", label: "Más baratos de completar" }, { code: "dear", label: "Más caros" }];
 type Sort = "new" | "mine" | "cheap" | "dear";
@@ -118,7 +120,7 @@ export function EventsView() {
       {shown.length === 0 && <Empty icon={<SquareStack size={32} strokeWidth={1.5} />} title="Ningún mazo coincide" text="Prueba con otro nombre, otro formato o sin filtros."><Button variant="outline" onClick={() => upd(EVENT)}>Quitar todo</Button></Empty>}
       {big.length > 0 && <section className="big flex flex-col gap-4">
         <div className="flex min-h-11 items-center justify-between gap-4"><h2 className="section">Grandes torneos</h2>{big.length > TOP && <Button variant="link" size="inline" onClick={() => upd({ level: "3" })}>Ver los {num(big.length)}</Button>}</div>
-        <div className={BOX_GRID}>{big.slice(0, TOP).map(box)}</div></section>}
+        <div className={cn(BOX_GRID, "lg:max-xl:[&>:nth-child(n+5)]:hidden xl:max-2xl:[&>:nth-child(n+6)]:hidden")}>{big.slice(0, TOP).map(box)}</div></section>}
       {rest.length > 0 && <section className="flex flex-col gap-4">
         <div className="flex min-h-11 items-center justify-between gap-4"><h2 className="section">{big.length > 0 ? "Últimos ganadores" : f.level ? { 3: "Grandes torneos", 2: "Clasificatorios", 1: "Challenge" }[f.level as "1" | "2" | "3"] : f.winners ? "Ganadores" : "Mejores mazos"}</h2><p className="text-sm text-muted-foreground" role="status">{plural(rest.length, "mazo", "mazos")}</p></div>
         <Boxes decks={rest} rows={f.rows} onRows={(rows) => upd({ rows })}>{box}</Boxes></section>}

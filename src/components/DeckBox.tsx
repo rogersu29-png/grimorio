@@ -16,7 +16,7 @@ export function DeckBox({ art, artist, colors, stamp, className }: { art: string
       <span className="deck-box-top" aria-hidden="true" />
       <span className="deck-box-side" aria-hidden="true" />
       <span className="deck-box-front">
-        {art && failed !== art ? <img src={art} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_35%]" title={artist ? `Ilustración de ${artist}` : undefined} onError={() => setFailed(art)} />
+        {art && failed !== art ? <img src={art} alt="" loading="lazy" decoding="async" className="absolute inset-x-0 bottom-0 h-[82%] w-full object-cover object-[50%_30%]" title={artist ? `Ilustración de ${artist}` : undefined} onError={() => setFailed(art)} />
           : <span className="grid size-full place-items-center pt-[20%] text-white/60"><SquareStack size={28} strokeWidth={1.5} aria-hidden="true" /></span>}
         {colors.length > 0 && <span className="deck-box-mana"><ManaCost cost={colors.map((c) => `{${c}}`).join("")} className="flex-nowrap gap-0.5 text-[length:inherit]" /></span>}
       </span>

@@ -41,5 +41,7 @@ export function eventName(name: string): string {
     // El mismo nombre en chino y en inglés: basta uno.
     .replace(/^[\u3000-\u9fff\uff00-\uffef：\d]+\s*\/?\s*(?=[A-Z])/, "")
     .replace(/\s+-(?=\S)/g, " - ").replace(/\s{2,}/g, " ").replace(/^[\s–|-]+|[\s–|-]+$/g, "");
-  return out.length > 3 ? out : name;
+  // Los que vienen a gritos, en minúsculas. Las siglas (de hasta tres letras) se quedan.
+  const calm = out === out.toUpperCase() ? out.replace(/\p{L}+/gu, (w) => (w.length > 3 || /[^A-Z]/.test(w) ? w[0] + w.slice(1).toLowerCase() : w)) : out;
+  return calm.length > 3 ? calm : name;
 }
