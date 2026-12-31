@@ -131,6 +131,13 @@ select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","ora
 select prueba.ok('los símbolos pegados se separan', (select text_es = 'Infiltración {6}{W}{W}. {2}{g/w}, {10}, {W/B}, {CHAOS}, {u/p}: Roba una carta.' from public.oracles where name = 'Forest'));
 select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":null,"type_es":"Tierra básica — Bosque","released":"2032-01-01"}]');
 select prueba.ok('el tipo cambia sin perder el texto', (select text_es like 'Infiltración%' and type_es = 'Tierra básica — Bosque' from public.oracles where name = 'Forest'));
+update public.oracles set own_es = 'Traducción propia' where name = 'Forest';
+update public.oracles set oracle_text = oracle_text, edhrec_rank = 7 where name = 'Forest';
+select prueba.ok('la traducción propia se queda si el texto no cambia', (select own_es = 'Traducción propia' from public.oracles where name = 'Forest'));
+begin;
+update public.oracles set oracle_text = oracle_text || ' Draw a card.' where name = 'Forest';
+select prueba.ok('y se quita si cambian las reglas, sin tocar el texto oficial', (select own_es is null and text_es like 'Infiltración%' from public.oracles where name = 'Forest'));
+rollback;
 select prueba.ok('líneas pegadas y números partidos', private.clean_symbols('Vacío. (Sin color.)Cuando entre, roba.Ciclo {1}2. {T}: Agrega {C}.{T}: Gira a S.H.I.E.L.D. y al Sr. Fantástico.') = E'Vacío. (Sin color.)\nCuando entre, roba.\nCiclo {12}. {T}: Agrega {C}.\n{T}: Gira a S.H.I.E.L.D. y al Sr. Fantástico.');
 select prueba.ok('el recordatorio de la otra cara no es una regla', private.clean_symbols(E'Obtienen -2/-0.\nTierra\n{T}: Agrega {U}.\n//\nEntra girada.\n{T}: Agrega {U}.\nInstantáneo\n{1}{U}') = E'Obtienen -2/-0.\n//\nEntra girada.\n{T}: Agrega {U}.');
 select prueba.ok('tipos repetidos de las cartas partidas', private.clean_type('Conjuro // Instantáneo // Conjuro // Instantáneo') = 'Conjuro // Instantáneo' and private.clean_type('Criatura — Elfo') = 'Criatura — Elfo');

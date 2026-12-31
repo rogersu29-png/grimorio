@@ -88,8 +88,8 @@ export interface DayValue { day: string; total_eur: number; copies: number; unpr
 export interface PricePoint { day: string; eur: number | null; foil: number | null; weekly: boolean; source: number }
 /** Precio que tenía una carta en una lectura anterior. */
 export interface PriceRef { card_id: string; day: string; prev_day: string; prev_eur: number | null; prev_eur_foil: number | null; prev_eur_etched: number | null }
-/** Texto vigente en inglés y, si existe, el impreso en la edición española más reciente (es_set). */
-export interface Oracle { power: string | null; toughness: string | null; oracle_text: string | null; text_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
+/** Texto vigente en inglés y, si existe, el impreso en la edición española más reciente (es_set). own_es es la traducción propia de las que no lo tienen. */
+export interface Oracle { power: string | null; toughness: string | null; oracle_text: string | null; text_es: string | null; own_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
 
 export const CARD_COLS =
   "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,cmc,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
@@ -274,10 +274,13 @@ export async function fetchSync(): Promise<SyncState> {
 export const fetchValuation = () => all<DayValue>((a, b) => supabase.rpc("my_valuation", {}, { get: true }).range(a, b));
 
 export async function fetchOracle(id: string): Promise<Oracle | null> {
-  const { data, error } = await supabase.from("oracles").select("oracle_text,text_es,type_es,es_set,legalities,power,toughness").eq("oracle_id", id).maybeSingle();
+  const { data, error } = await supabase.from("oracles").select("oracle_text,text_es,own_es,type_es,es_set,legalities,power,toughness").eq("oracle_id", id).maybeSingle();
   if (error) throw error;
   return data as Oracle | null;
 }
+/** El texto en español: el oficial y, si no hay, la traducción propia. */
+export const spanishText = (o: Oracle | null | undefined): string | null => o?.text_es ?? o?.own_es ?? null;
+export const ownText = (o: Oracle | null | undefined): boolean => !o?.text_es && !!o?.own_es;
 
 export const fetchPriceHistory = (cardId: string) => all<PricePoint>((a, b) => supabase.rpc("card_history", { p_card: cardId }, { get: true }).range(a, b));
 

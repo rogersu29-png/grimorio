@@ -1,5 +1,5 @@
 // Calcula las respuestas con las mismas cuentas que usan las pantallas. Nunca escribe datos: como mucho, prepara una propuesta.
-import { fetchOracle, fetchPriceHistory, fetchPriceRefs, fetchRules, fetchSetCards, type Card, type Finish, type Item, type MtgSet, type PriceRef, type SyncState } from "../api";
+import { fetchOracle, fetchPriceHistory, fetchPriceRefs, fetchRules, fetchSetCards, ownText, spanishText, type Card, type Finish, type Item, type MtgSet, type PriceRef, type SyncState } from "../api";
 import { copiesOf, defaults, displayName, eur, finishLabel, itemValue, langLabel, num, percent, plural, priceFor, shortDate } from "../cards";
 import { DECK_FORMATS, allocate, cardKey, deckColors, fetchPrintings, formatLabel, isBasic, review, searchDeckCards, shortName, type Board, type Deck, type DeckRow, type DeckStatus } from "../decks";
 import { FORMAT_LABELS } from "../mtg";
@@ -278,8 +278,8 @@ async function reply(ask: Ask, w: World): Promise<Answer> {
       const o = await fetchOracle(cardKey(card)), about = { ...ask, card: { n: 1, name: card.name, exact: true } }, legal = Object.entries(o?.legalities ?? {}).filter(([f]) => f in FORMAT_LABELS);
       const rows = [{ card, note: typeLine(card.type_line, w.prefs.language) }];
       if (ask.intent === "cardText") {
-        const es = w.prefs.language === "es" && !!o?.text_es, text = es ? o!.text_es : o?.oracle_text;
-        return { kind: "data", about, text: text ? named(card, w) : `${named(card, w)} no tiene texto de reglas.`, body: text ?? undefined, rows: [{ card, note: (es && o?.type_es) || typeLine(card.type_line, w.prefs.language) }], basis: es ? `Texto impreso en ${w.setMap.get(o!.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original en inglés.` : "Texto vigente en inglés, según Scryfall." };
+        const es = w.prefs.language === "es" && !!spanishText(o), text = es ? spanishText(o) : o?.oracle_text;
+        return { kind: "data", about, text: text ? named(card, w) : `${named(card, w)} no tiene texto de reglas.`, body: text ?? undefined, rows: [{ card, note: (es && o?.type_es) || typeLine(card.type_line, w.prefs.language) }], basis: es && ownText(o) ? "Traducción hecha para Grimorio del texto vigente en inglés, porque no hay texto oficial en español. Si hay duda, vale el original." : es ? `Texto impreso en ${w.setMap.get(o!.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original en inglés.` : "Texto vigente en inglés, según Scryfall." };
       }
       const basis = `Legalidad de Scryfall, ${shortDate(w.setMap.get(card.set_code)?.cards_synced_at)}.`, v = ask.format ? o?.legalities[ask.format] : undefined;
       if (!legal.length || (ask.format && !v)) return none(`No tengo datos de legalidad de ${named(card, w)}, así que no puedo asegurarlo.`, { about });

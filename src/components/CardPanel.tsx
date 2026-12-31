@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus, RefreshCw, SquareStack, X } from "lucide-react";
 import { Tabs } from "radix-ui";
-import { fetchOracle, fetchPriceHistory, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
+import { fetchOracle, fetchPriceHistory, ownText, spanishText, type Card, type Finish, type Oracle, type PricePoint } from "../lib/api";
 import { artUrl, cardKey, useDecks } from "../lib/decks";
 import { useStore } from "../lib/store";
 import { typeLine } from "../lib/cardTypes";
@@ -93,7 +93,7 @@ export function CardPanel({ card, onClose, start, tab = "versiones", list }: { c
   }, []);
   const swipe = useSwipe(go);
 
-  const translated = !!oracle?.text_es, rules = spanish && translated ? oracle.text_es : oracle?.oracle_text;
+  const es = spanishText(oracle), translated = !!es, rules = spanish && es ? es : oracle?.oracle_text;
   const text = oracle === undefined ? <div className="flex flex-col gap-2" role="status" aria-label="Cargando el texto"><Skeleton className="h-4" /><Skeleton className="h-4 w-4/5" /></div>
     : failed ? <p className="text-sm text-muted-foreground">No se ha podido cargar el texto de la carta.</p>
     : rules ? <p lang={spanish && translated ? "es" : "en"} className="rules max-w-prose text-base leading-7 whitespace-pre-line"><RulesText text={rules} /></p> : null;
@@ -142,7 +142,7 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
     return () => { live = false; };
   }, [card.id, wanted]);
 
-  const price = priceFor(card, finish), set = setMap.get(card.set_code), translated = !!oracle?.text_es;
+  const price = priceFor(card, finish), set = setMap.get(card.set_code), translated = !!spanishText(oracle), own = ownText(oracle);
   const legal = oracle ? Object.keys(FORMAT_LABELS).filter((f) => oracle.legalities[f] && oracle.legalities[f] !== "not_legal") : [];
   const inDecks = (decks ?? []).flatMap((k) => { const n = k.cards.reduce((a, r) => a + (cardKey(r.card) === cardKey(card) ? r.quantity : 0), 0); return n ? [{ id: k.id, name: k.name, n }] : []; });
   const others = [...new Map(versions.map((v) => [v.card.id, v.card])).values()].filter((c) => c.id !== card.id);
@@ -172,12 +172,13 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
           {text}
           <div className="-my-1 flex flex-wrap items-center gap-x-5 text-xs text-muted-foreground">
             <Rarity rarity={card.rarity} />
+            {own && spanish && <span className="own-text">Traducción propia</span>}
             {translated && <button type="button" className={link} onClick={() => onSpanish(!spanish)}>{spanish ? "Ver el original en inglés" : "Ver en español"}</button>}
             {oracle && (legal.length > 0 || (spanish && oracle.oracle_text)) && <button type="button" className={link} aria-expanded={more} onClick={() => setMore(!more)}>{legal.length ? "Dónde se juega" : "Sobre el texto"}</button>}
           </div>
           {more && oracle && <div className="about flex flex-col gap-2 text-sm text-muted-foreground">
             {legal.length > 0 && <p>Se puede jugar en {legal.map((f) => (oracle.legalities[f] === "legal" ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} (${LEGALITY_LABELS[oracle.legalities[f]].toLowerCase()})`)).join(", ")}.</p>}
-            {oracle.oracle_text && <p>{!translated ? "No está disponible el texto oficial completo en español. Se muestra el original en inglés." : spanish ? `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original.` : "Texto vigente, en inglés."}</p>}
+            {oracle.oracle_text && <p>{!translated ? "Aún no está en español. Se muestra el original en inglés." : !spanish ? "Texto vigente, en inglés." : own ? "No hay texto oficial en español de esta carta. Este es una traducción hecha para Grimorio del texto vigente en inglés: si hay duda, vale el original." : `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original.`}</p>}
           </div>}
         </div>
 
