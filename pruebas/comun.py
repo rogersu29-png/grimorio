@@ -263,7 +263,7 @@ def api3(r):
     return api(r)
 
 
-# ---------- Mazos y Simulador ----------
+# ---------- Mazos ----------
 hob=[c for c in D['cards'] if c['set_code']=='hob']; by={c['collector_number']:c for c in hob}
 def img2(r):
     u=r.request.url

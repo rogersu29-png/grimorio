@@ -1,4 +1,4 @@
-# Menú de cinco apartados, Portal, Simulación y Mazos dentro de Álbum.
+# Menú de cuatro apartados, Portal y Mazos dentro de Álbum.
 from comun import *
 AXE=open(RAIZ+'node_modules/axe-core/axe.min.js').read()
 with sync_playwright() as pw:
@@ -14,7 +14,7 @@ with sync_playwright() as pw:
         desb=lambda n:ok('sin desbordes: '+n,g.evaluate('document.documentElement.scrollWidth<=innerWidth'))
         g.goto(B.replace('#/','')); g.evaluate("s=>localStorage.setItem('sb-tqtzesrqrrsszcpwszkg-auth-token',JSON.stringify(s))",sess); g.reload(); g.wait_for_selector('.movers li'); g.wait_for_timeout(1300)
         NAV='nav[aria-label=Principal]:visible a'; act=lambda:al(NAV+'[aria-current]')
-        ok('se abre en el Portal',txt('h1')=='Portal' and act()==['Portal'],act()); ok('cinco apartados en orden',al(NAV)==['Álbum','Simulación','Portal','Mercado','Escáner'],al(NAV)); desb('portal')
+        ok('se abre en el Portal',txt('h1')=='Portal' and act()==['Portal'],act()); ok('cuatro apartados en orden',al(NAV)==['Álbum','Portal','Mercado','Escáner'],al(NAV)); ok('el Portal, en el centro de la barra',name=='pc' or g.evaluate("()=>{const r=document.querySelector('.portal').getBoundingClientRect(); return Math.abs(r.left+r.width/2-innerWidth/2)<1}")); desb('portal')
         tot=sum((cards[i['card_id']]['eur'] if i['finish']=='nonfoil' else cards[i['card_id']]['eur_foil'] or 0)*i['quantity'] for i in items); E=lambda v:f"{v:,.2f}".replace(',','_').replace('.',',').replace('_','.')+' €'
         ok('valor del álbum',E(tot) in txt('.mine') and 'en 30 días' in txt('.mine'),(E(tot),txt('.mine')))
         ok('buscadas: primero la que ha llegado',[x.split(' ')[0] for x in al('.wanted li')]==['Tutor','Cañón','Señor'] and 'Ha llegado a tu precio' in al('.wanted li')[0] and 'La quieres a 20,00 €' in al('.wanted li')[1],al('.wanted li'))
@@ -33,7 +33,7 @@ with sync_playwright() as pw:
             MALP.add(p); g.reload(); g.wait_for_selector(s+' [role=alert]'); ok(f'si falla {p}, lo demás sigue',g.locator('main [role=alert]').count()==1); MALP.clear(); g.click(s+' [role=alert] button'); g.wait_for_selector(s+' [role=alert]',state='detached'); ok('y se puede reintentar',g.locator('main [role=alert]').count()==0 and g.locator(s+' li').count()>3)
         COPIA['v']=[dict(checked_at='2026-12-20T04:35:00+00:00')]; g.reload(); g.wait_for_selector('main [role=alert]'); ok('avisa si las copias se paran','copia de seguridad automática lleva sin hacerse' in txt('main [role=alert]')); g.click('main [role=alert] a'); g.wait_for_selector('.backup-last'); ok('y en Ajustes también','más de dos días' in txt('main')); COPIA['v']=[dict(checked_at=datetime.datetime.now(datetime.timezone.utc).isoformat())]
         # lupa y ajustes
-        for p in ('portal','coleccion','simulacion','mercado'): go(p,'h1'); ok(f'lupa en {p}',g.locator('main a[aria-label="Buscar o preguntar"]').count()==(p!='mercado')); ok(f'ajustes a mano en {p}',g.locator('a:visible',has_text='Ajustes').count()+g.locator('a[aria-label="Ajustes"]:visible').count()==1)
+        for p in ('portal','coleccion','mercado'): go(p,'h1'); ok(f'lupa en {p}',g.locator('main a[aria-label="Buscar o preguntar"]').count()==(p!='mercado')); ok(f'ajustes a mano en {p}',g.locator('a:visible',has_text='Ajustes').count()+g.locator('a[aria-label="Ajustes"]:visible').count()==1)
         go('portal','.movers li'); g.click('main a[aria-label="Buscar o preguntar"]'); g.wait_for_selector('h1:has-text("Archivista")'); ok('la lupa abre el Archivista',g.url.endswith('#/archivista')); g.go_back()
         # Álbum
         g.click(NAV+' >> nth=0'); g.wait_for_selector('.started'); ok('cuatro pestañas',al('.collection-tabs button')==['Expansiones','Cartas','Repetidas','Mazos']); desb('álbum'); ok('pestañas enteras',g.evaluate("[...document.querySelectorAll('.collection-tabs button')].every(e=>e.scrollWidth<=e.clientWidth)"))
@@ -44,13 +44,11 @@ with sync_playwright() as pw:
         g.click('.collection-tabs button:has-text("Mazos")'); g.wait_for_selector('.deck'); ok('mazos dentro de Álbum, sin elegir cómo verlos y con los otros dos apartados al lado',txt('h1')=='Álbum' and g.locator('.deck').count()==2 and act()==['Álbum'] and 'Probar' not in txt('main') and 'Visual' not in txt('main') and al('.deck-parts button')==['Tus mazos','Preconstruidos','De torneo'],al('.deck-parts button')); ok('cada uno en su caja',g.locator('.deck .deck-box').count()==2); desb('mazos')
         g.click('main button:has-text("Nuevo mazo")'); g.wait_for_selector('[role=dialog]'); g.wait_for_timeout(400); g.go_back(); g.wait_for_timeout(400)
         g.locator('.deck').first.click(); g.wait_for_selector('main a:has-text("Mazos")'); ok('ficha del mazo en Álbum',act()==['Álbum']); ok('ya no se prueba desde el mazo','Probar' not in txt('main')); g.locator('main a:has-text("Mazos")').first.click(); g.wait_for_selector('.deck'); ok('vuelve a la pestaña Mazos',g.locator('.collection-tabs button[data-state=on]').inner_text()=='Mazos')
-        # Simulación: vacía hasta que se haga el juego
-        g.click(NAV+' >> nth=1'); g.wait_for_selector('.simulation'); ok('simulación, vacía','Aquí irá el juego' in txt('main') and act()==['Simulación']); desb('simulación')
-        for p in ('probar/x','partida'): g.goto(B+p); g.wait_for_timeout(300); ok(f'la dirección antigua «{p}» lleva a la sección','Aquí irá el juego' in txt('main'))
-        g.click(NAV+' >> nth=4'); g.wait_for_timeout(700); ok('el escáner se abre desde el menú',g.url.endswith('#/escanear') and act()==['Escáner']); ok('y ya no está en Álbum',(go('coleccion','.started') or g.locator('main a[href="#/escanear"]').count())==0)
+        for p in ('simulacion','probar/x','partida'): g.goto(B+p); g.wait_for_timeout(300); ok(f'la dirección antigua «{p}» lleva al Portal',txt('h1')=='Portal' and act()==['Portal'])
+        g.click(NAV+' >> nth=3'); g.wait_for_timeout(700); ok('el escáner se abre desde el menú',g.url.endswith('#/escanear') and act()==['Escáner']); ok('y ya no está en Álbum',(go('coleccion','.started') or g.locator('main a[href="#/escanear"]').count())==0)
         ok('nada se escribe por mirar',not [x for x in ESCRIBE if 'rpc' not in x[1]],ESCRIBE)
         # cuenta vacía
-        items.clear(); decks.clear(); rows.clear(); FOL.clear(); go('portal','.mine'); g.reload(); g.wait_for_selector('.movers li'); g.wait_for_selector('text=toca su marcador'); ok('vacío: álbum','Tu álbum está vacío' in txt('.mine')); ok('vacío: buscadas','toca su marcador' in txt('.wanted')); desb('portal vacío'); go('coleccion','h1'); ok('vacío: se ven las expansiones',g.locator('main a[href^="#/expansiones/"]').count()>50 and g.locator('.started,.summary').count()==0); go('coleccion/cartas','h1'); ok('vacío: cartas','Aún no has añadido cartas' in txt('main')); go('mazos','h1'); ok('vacío: mazos','Aún no tienes mazos' in txt('main')); go('simulacion','h1'); g.click('main a:has-text("Ver mazos")'); g.wait_for_timeout(300); ok('lleva a Mazos',g.locator('.collection-tabs button[data-state=on]').inner_text()=='Mazos')
+        items.clear(); decks.clear(); rows.clear(); FOL.clear(); go('portal','.mine'); g.reload(); g.wait_for_selector('.movers li'); g.wait_for_selector('text=toca su marcador'); ok('vacío: álbum','Tu álbum está vacío' in txt('.mine')); ok('vacío: buscadas','toca su marcador' in txt('.wanted')); desb('portal vacío'); go('coleccion','h1'); ok('vacío: se ven las expansiones',g.locator('main a[href^="#/expansiones/"]').count()>50 and g.locator('.started,.summary').count()==0); go('coleccion/cartas','h1'); ok('vacío: cartas','Aún no has añadido cartas' in txt('main')); go('mazos','h1'); ok('vacío: mazos','Aún no tienes mazos' in txt('main'))
         # una sola carta: singulares, y los tres acabados caben en su botón
         llenar(1); items[0]['quantity']=1; hob[0]['finishes'],antes_=['nonfoil','foil','etched'],hob[0]['finishes']; go('portal','.mine'); g.reload(); g.wait_for_selector('.movers li'); g.wait_for_timeout(600)
         for p,s in (('portal','.mine'),('coleccion','.started'),('coleccion/cartas','.card,.copies'),('valoracion','h1')): go(p,s); t=re.sub(r'\s+',' ',g.locator('main').inner_text()); ok(f'{p}: 1 distinta',(name=='movil' and p=='portal' or '1 distinta' in t) and '1 distintas' not in t,t[:200])
@@ -58,7 +56,7 @@ with sync_playwright() as pw:
         ok('sin errores',not errs,errs[:4]); c.close()
         for w in ((320,568),(360,640),(768,1024),(1024,768)) if name=='pc' else ():
             llenar(); dos(); sigo(); c=b.new_context(viewport=dict(width=w[0],height=w[1]),service_workers='block',timezone_id='Europe/Madrid',locale='es-ES'); g=c.new_page(); g.route('**/*supabase.co/**',con_once(api19)); g.route('**/*.scryfall.io/**',img3); g.goto(B); g.evaluate("s=>localStorage.setItem('sb-tqtzesrqrrsszcpwszkg-auth-token',JSON.stringify(s))",sess); g.reload(); g.wait_for_selector('.movers li')
-            for p,s in (('portal','.movers li'),('coleccion','.started'),('mazos','.deck'),('simulacion','.simulation')): go(p,s); desb(f'{p} a {w[0]}'); ok(f'menú entero a {w[0]}',g.evaluate("[...document.querySelectorAll('nav a,.collection-tabs button')].filter(e=>e.offsetParent).every(e=>e.scrollWidth<=e.clientWidth+1)"),p)
+            for p,s in (('portal','.movers li'),('coleccion','.started'),('mazos','.deck')): go(p,s); desb(f'{p} a {w[0]}'); ok(f'menú entero a {w[0]}',g.evaluate("[...document.querySelectorAll('nav a,.collection-tabs button')].filter(e=>e.offsetParent).every(e=>e.scrollWidth<=e.clientWidth+1)"),p)
             c.close()
     print('bien',mal[0],'mal',mal[1])
 fin(mal[1])

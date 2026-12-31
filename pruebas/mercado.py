@@ -16,7 +16,7 @@ with sync_playwright() as pw:
         B='http://localhost:4173/#/'; txt=lambda s:re.sub(r'\s+',' ',g.locator(s).first.inner_text()).replace('\xa0',' ')
         g.goto(B); g.evaluate("s=>localStorage.setItem('sb-tqtzesrqrrsszcpwszkg-auth-token',JSON.stringify(s))",sess); g.goto(B+'mercado'); g.reload(); g.wait_for_selector('h1:has-text("Mercado")')
         ok('vacío: invita a buscar','Busca cualquier carta' in txt('main')); ok('sin punto en el menú',g.locator('.nav-dot').count()==0)
-        nav=[x.strip() for x in g.locator('nav[aria-label=Principal]:visible a').all_inner_texts()]; print('    menú',nav); ok('Mercado en el sitio de Buscar',nav[3]=='Mercado' and 'Buscar' not in nav)
+        nav=[x.strip() for x in g.locator('nav[aria-label=Principal]:visible a').all_inner_texts()]; print('    menú',nav); ok('Mercado en el menú, y no Buscar','Mercado' in nav and 'Buscar' not in nav)
         busca=lambda t:(g.fill('main input[aria-label="Nombre de la carta"]',t),g.wait_for_timeout(900))
         ROW=lambda:[re.sub(r'\s+',' ',x).replace('\xa0',' ') for x in g.locator('.market-row').all_inner_texts()]
         P=lambda c,f='nonfoil':c['eur'] if f=='nonfoil' else c['eur_foil']

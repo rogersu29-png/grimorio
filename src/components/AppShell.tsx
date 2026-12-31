@@ -3,11 +3,10 @@ import { cn } from "../lib/cn";
 import { Emblem, Wordmark } from "./Marca";
 import { NavGlyphIcon, type NavGlyph } from "./NavIcons";
 
-export type NavRoute = "collection" | "expansions" | "decks" | "simulation" | "portal" | "market" | "scan" | "forge" | "improve" | "archivist" | "settings" | "shelf";
+export type NavRoute = "collection" | "expansions" | "decks" | "portal" | "market" | "scan" | "forge" | "improve" | "archivist" | "settings" | "shelf";
 
 const NAV: { id: NavRoute; href: string; label: string; glyph: NavGlyph; holds: NavRoute[] }[] = [
   { id: "collection", href: "#/coleccion", label: "Álbum", glyph: "collection", holds: ["collection", "expansions", "decks", "shelf", "forge", "improve"] },
-  { id: "simulation", href: "#/simulacion", label: "Simulación", glyph: "play", holds: ["simulation"] },
   { id: "portal", href: "#/portal", label: "Portal", glyph: "portal", holds: ["portal"] },
   { id: "market", href: "#/mercado", label: "Mercado", glyph: "market", holds: ["market"] },
   { id: "scan", href: "#/escanear", label: "Escáner", glyph: "scan", holds: ["scan"] }
@@ -35,10 +34,11 @@ export function AppShell({ active, status, news, children }: { active: NavRoute;
         </div>
       </aside>
       <main className="mx-auto w-full max-w-6xl 2xl:max-w-[92rem] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:py-8">{children}</main>
+      {/* Álbum ocupa dos sitios: así el Portal queda en el centro. */}
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         {NAV.map(({ id, href, label, glyph, holds }) => { const on = holds.includes(active), center = id === "portal"; return (
           <a key={id} href={href} aria-current={on ? "page" : undefined}
-            className="flex h-16 flex-1 flex-col items-center justify-end gap-1 pb-2 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:text-foreground aria-[current]:text-primary">
+            className={cn("flex h-16 flex-col items-center justify-end gap-1 pb-2 text-xs font-medium text-muted-foreground transition-colors -outline-offset-2 active:text-foreground aria-[current]:text-primary", id === "collection" ? "flex-2" : "flex-1")}>
             {center
               ? <span className={cn("portal -mt-7 grid size-14 place-items-center rounded-full border transition-[background-color,border-color,box-shadow]", on ? "border-primary bg-primary text-primary-foreground shadow-[0_0_24px_-4px_var(--primary)]" : "border-primary/50 bg-card text-primary")}><NavGlyphIcon id={glyph} size={30} /></span>
               : <span className="relative"><NavGlyphIcon id={glyph} size={24} on={on} />{news?.[id] && <Dot />}</span>}

@@ -8,7 +8,7 @@ App web instalable para coleccionistas de Magic (Android y PC). Este archivo lo 
 |---|---|---|
 | Roger | Decide qué se hace y en qué orden. Aprueba lo que cuesta dinero, toca datos reales, no tiene vuelta atrás o cambia mucho el diseño. | |
 | Claude | Programa, prueba, publica y mantiene al día el estado del proyecto. Es el único que sube a `main` y toca la base de datos. | Dar por bueno un dato de Gemini sin comprobarlo. |
-| Gemini | Revisa el código y las pantallas, opina antes de los trabajos grandes, propone mejoras del simulador, contrasta el análisis de cartas, busca casos raros, investiga con enlaces y crea imágenes originales. | Subir a `main`, publicar, tocar la base de datos o cambiar archivos en los que Claude está trabajando. |
+| Gemini | Revisa el código y las pantallas, opina antes de los trabajos grandes, contrasta el análisis de cartas, busca casos raros, investiga con enlaces y crea imágenes originales. | Subir a `main`, publicar, tocar la base de datos o cambiar archivos en los que Claude está trabajando. |
 
 Cada tarea tiene un solo responsable.
 
@@ -24,7 +24,8 @@ Cada tarea tiene un solo responsable.
 ## Ramas
 
 - `main`: lo publicado. Cada subida pasa las pruebas y publica la app.
-- `mazos`, `juego`: trabajos en marcha, cada uno con su responsable. No se tocan desde otra tarea.
+- `mazos`: trabajo en marcha, con su responsable. No se toca desde otra tarea.
+- `juego`: parada. El 31 de diciembre Roger pidió olvidarse del juego y del simulador, y se quitaron de la app.
 - `escaner-datos`: la usa la app. No borrar.
 - `gemini/<tema>`: para piezas sueltas que se encarguen a Gemini. Claude las revisa antes de juntarlas.
 

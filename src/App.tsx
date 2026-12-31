@@ -14,7 +14,6 @@ import { SetView } from "./views/SetView";
 import { PortalView } from "./views/PortalView";
 import { MarketView } from "./views/MarketView";
 import { ScansProvider } from "./lib/scan/list";
-import { SimulationView } from "./views/SimulationView";
 import { DeckView } from "./views/DeckView";
 import { SettingsView } from "./views/SettingsView";
 import { AppearanceView } from "./views/AppearanceView";
@@ -29,7 +28,7 @@ const ImproveView = later(() => import("./views/ImproveView").then((m) => ({ def
 const ShelfDeckView = later(() => import("./views/ShelfDeckView").then((m) => ({ default: m.ShelfDeckView })));
 const ArchivistView = later(() => import("./views/ArchivistView").then((m) => ({ default: m.ArchivistView })));
 
-const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", simulacion: "simulation", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", crear: "forge", mejorar: "improve", catalogo: "shelf" };
+const ROUTES: Record<string, NavRoute> = { coleccion: "collection", expansiones: "expansions", mazos: "decks", portal: "portal", mercado: "market", buscar: "market", archivista: "archivist", ajustes: "settings", escanear: "scan", crear: "forge", mejorar: "improve", catalogo: "shelf" };
 /** Los apartados de Mazos que no son los propios. */
 const DECK_PARTS = ["preconstruidos", "torneos"];
 
@@ -37,8 +36,6 @@ interface Loc { route: NavRoute; param: string | null }
 function parse(hash: string): Loc {
   const [path, param] = hash.replace(/^#\/?/, "").split("/");
   if (path === "valoracion") return { route: "collection", param: "valor" };
-  // La mesa y las partidas se quitaron: sus direcciones llevan a la sección.
-  if (path === "probar" || path === "partida") return { route: "simulation", param: null };
   // Las listas de expansiones y de mazos están en Álbum. Sus fichas siguen teniendo pantalla propia.
   if (path === "expansiones" && !param) return { route: "collection", param: null };
   if (path === "mazos" && (!param || DECK_PARTS.includes(param))) return { route: "collection", param: param || "mazos" };
@@ -148,7 +145,6 @@ function Main({ email, userId }: { email: string; userId: string }) {
           {route === "expansions" && param && <SetView key={param} code={param} back={list} />}
           {route === "decks" && param && <DeckView key={param} id={param} />}
           {route === "shelf" && param && <ShelfDeckView key={param} id={Number(param) || 0} />}
-          {route === "simulation" && <SimulationView />}
           {route === "forge" && <ForgeView part={param} />}
           {route === "improve" && param && <ImproveView key={param} id={param} />}
           {route === "portal" && <PortalView />}
