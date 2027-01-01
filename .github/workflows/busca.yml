@@ -1,0 +1,140 @@
+# Lo escribe entreno/flujo.py
+name: Entrenar busca (temporal)
+on:
+  push:
+    branches: [importar-historial]
+    paths: [entreno/orden-busca.json]
+permissions:
+  contents: write
+  actions: read
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  HILOS: 3
+jobs:
+  entrenar:
+    strategy:
+      fail-fast: false
+      matrix: { w: [0, 1, 2, 3, 4, 5] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: escaner-datos, path: indice }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q timm opencv-python-headless numpy onnx onnxruntime
+      - uses: actions/cache/restore@v4
+        with: { path: datos, key: "cartas-${{ hashFiles('entreno/datos.py') }}", fail-on-cache-miss: true }
+      - name: Ronda 1
+        run: python entreno/busca.py entrena 1 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-1-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 1
+        run: python entreno/junta.py busca 1 6
+      - name: Comprobar 1
+        if: matrix.w == 0
+        run: python entreno/busca.py prueba
+      - name: Ronda 2
+        run: python entreno/busca.py entrena 2 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-2-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 2
+        run: python entreno/junta.py busca 2 6
+      - name: Ronda 3
+        run: python entreno/busca.py entrena 3 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-3-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 3
+        run: python entreno/junta.py busca 3 6
+      - name: Ronda 4
+        run: python entreno/busca.py entrena 4 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-4-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 4
+        run: python entreno/junta.py busca 4 6
+      - name: Comprobar 4
+        if: matrix.w == 0
+        run: python entreno/busca.py prueba
+      - name: Guardar 4
+        if: matrix.w == 0
+        run: |
+          python entreno/busca.py exporta
+          git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
+          mkdir -p fuera/busca && cp sale/*.onnx fuera/busca/
+          python -c "import torch; torch.save({k: ({a: (b.half() if b.is_floating_point() else b) for a, b in v.items()} if isinstance(v, dict) else v.half() if torch.is_tensor(v) else v) for k, v in torch.load('sale/media.pt').items()}, 'fuera/busca/media.pt')"
+          cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "busca, ronda 4 (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
+      - name: Ronda 5
+        run: python entreno/busca.py entrena 5 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-5-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 5
+        run: python entreno/junta.py busca 5 6
+      - name: Ronda 6
+        run: python entreno/busca.py entrena 6 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-6-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 6
+        run: python entreno/junta.py busca 6 6
+      - name: Ronda 7
+        run: python entreno/busca.py entrena 7 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-7-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 7
+        run: python entreno/junta.py busca 7 6
+      - name: Ronda 8
+        run: python entreno/busca.py entrena 8 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-8-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 8
+        run: python entreno/junta.py busca 8 6
+      - name: Comprobar 8
+        if: matrix.w == 0
+        run: python entreno/busca.py prueba
+      - name: Guardar 8
+        if: matrix.w == 0
+        run: |
+          python entreno/busca.py exporta
+          git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
+          mkdir -p fuera/busca && cp sale/*.onnx fuera/busca/
+          python -c "import torch; torch.save({k: ({a: (b.half() if b.is_floating_point() else b) for a, b in v.items()} if isinstance(v, dict) else v.half() if torch.is_tensor(v) else v) for k, v in torch.load('sale/media.pt').items()}, 'fuera/busca/media.pt')"
+          cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "busca, ronda 8 (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
+      - name: Ronda 9
+        run: python entreno/busca.py entrena 9 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-9-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 9
+        run: python entreno/junta.py busca 9 6
+      - name: Ronda 10
+        run: python entreno/busca.py entrena 10 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-10-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 10
+        run: python entreno/junta.py busca 10 6
+      - name: Ronda 11
+        run: python entreno/busca.py entrena 11 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-11-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 11
+        run: python entreno/junta.py busca 11 6
+      - name: Ronda 12
+        run: python entreno/busca.py entrena 12 12 9 ${{ matrix.w }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "busca-12-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
+      - name: Juntar 12
+        run: python entreno/junta.py busca 12 6
+      - name: Comprobar 12
+        if: matrix.w == 0
+        run: python entreno/busca.py prueba
+      - name: Guardar 12
+        if: matrix.w == 0
+        run: |
+          python entreno/busca.py exporta
+          git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
+          mkdir -p fuera/busca && cp sale/*.onnx fuera/busca/
+          python -c "import torch; torch.save({k: ({a: (b.half() if b.is_floating_point() else b) for a, b in v.items()} if isinstance(v, dict) else v.half() if torch.is_tensor(v) else v) for k, v in torch.load('sale/media.pt').items()}, 'fuera/busca/media.pt')"
+          cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "busca, ronda 12 (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
