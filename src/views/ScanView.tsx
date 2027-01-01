@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { addScanned, errorText, undoScanned, type ScannedLine } from "../lib/api";
 import { num, plural } from "../lib/cards";
 import { download, missingFiles, readManifest, type Manifest, type PackFile } from "../lib/scan/pack";
-import { guessFinish } from "../lib/scan/match";
+import { guessFinish, languageOf } from "../lib/scan/match";
 import { resolve } from "../lib/scan/scanner";
 import { useScans, type Scan } from "../lib/scan/list";
 import { useStore } from "../lib/store";
@@ -73,7 +73,7 @@ function Prepared({ children }: { children: (m: Manifest) => React.ReactNode }) 
 }
 
 function Review() {
-  const { setMap, reload } = useStore(), list = useScans(), { scans, update, remove, restore, batchFor, sentOk, set } = list, [busy, setBusy] = useState(false);
+  const { setMap, reload, prefs } = useStore(), list = useScans(), { scans, update, remove, restore, batchFor, sentOk, set } = list, [busy, setBusy] = useState(false);
   const open = scans.filter((s) => s.state !== "ready"), ready = scans.filter((s) => s.state === "ready"), copies = ready.reduce((n, s) => n + s.quantity, 0);
 
   // Lo que se escaneó sin conexión se resuelve en cuanto vuelve.
@@ -84,7 +84,7 @@ function Review() {
       for (const s of scans.filter((x) => x.state === "wait")) {
         try {
           const v = await resolve(s.seen!, setMap, set);
-          update(s.id, v.kind === "sure" ? { state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, s.seen!.printed), stamped: v.stamped } : v.kind === "doubt" ? { state: "pick", why: v.why, options: v.options.slice(0, 60) } : { state: "none" });
+          update(s.id, v.kind === "sure" ? { state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, s.seen!.printed), language: languageOf(s.seen!, v.card, prefs.language), stamped: v.stamped } : v.kind === "doubt" ? { state: "pick", why: v.why, options: v.options.slice(0, 60) } : { state: "none" });
         } catch { return; }
       }
     };

@@ -1,8 +1,8 @@
 // Sigue el vídeo de la cámara mirada a mirada y dice cuándo una carta está vista. Aquí no hay cámara, ni red, ni pantalla: solo la decisión.
-import { keyOf, known, mergePrinted, plain, rival, type ArtHit, type Printed } from "./match.ts";
+import { keyOf, known, mergePrinted, plain, rival, type ArtHit, type Border, type Printed } from "./match.ts";
 
 /** Lo que se ha visto en un fotograma donde hay una carta entera. «arts» ya suma lo visto en los fotogramas anteriores de la misma carta. */
-export interface Glance { arts: ArtHit[]; /** Lo impreso abajo. null: en este fotograma no se ha leído. */ printed: Printed | null; /** La carta recortada, para enseñarla en la lista. */ photo: Blob }
+export interface Glance { arts: ArtHit[]; /** Lo impreso abajo. null: en este fotograma no se ha leído. */ printed: Printed | null; /** La carta recortada, para enseñarla en la lista. */ photo: Blob; border?: Border }
 export const artOf = (arts: ArtHit[]) => keyOf(arts[0]);
 
 /**
@@ -33,7 +33,7 @@ export type Step =
   | { kind: "text"; glance: Glance & { printed: Printed }; looks: number };
 
 export class Watcher {
-  private now: { art: string; arts: ArtHit[]; reads: Printed[]; looks: number; photo: Blob } | null = null;
+  private now: { art: string; arts: ArtHit[]; reads: Printed[]; looks: number; photo: Blob; border?: Border } | null = null;
   private maybe = ""; private unsure = 0; private gone = 0; private again: Printed[] = []; private last: string;
   /** «last»: ilustración de la última carta apuntada. Mientras siga delante no se vuelve a apuntar sola. */
   constructor(last = "") { this.last = last; }
@@ -58,12 +58,13 @@ export class Watcher {
     if (before && shows(g.arts, before.art)) {
       before.looks++;
       if (g.printed) before.reads.push(g.printed);
+      before.border = g.border ?? before.border;
       if (g.arts[0].sim > before.arts[0].sim && artOf(g.arts) === before.art) { before.arts = g.arts; before.photo = g.photo; }
       return [this.step(before)];
     }
     if (sure) {
       const left = this.leave();
-      this.now = { art: artOf(g.arts), arts: g.arts, reads: g.printed ? [g.printed] : [], looks: 1, photo: g.photo }; this.unsure = 0; this.again = [];
+      this.now = { art: artOf(g.arts), arts: g.arts, reads: g.printed ? [g.printed] : [], looks: 1, photo: g.photo, border: g.border }; this.unsure = 0; this.again = [];
       return [...left, this.step(this.now)];
     }
     // Un fotograma movido puede parecerse a otra carta: mientras no esté claro, no cambia nada.
@@ -74,7 +75,7 @@ export class Watcher {
   /** La carta ya está apuntada: no se repite hasta que pase otra por delante. */
   done(art: string) { this.last = art; this.restart(); }
 
-  private step(n: NonNullable<Watcher["now"]>): Step { return { kind: "card", art: n.art, glance: { arts: n.arts, printed: mergePrinted(n.reads), photo: n.photo }, last: n.reads.length >= READS || n.looks >= ENOUGH }; }
+  private step(n: NonNullable<Watcher["now"]>): Step { return { kind: "card", art: n.art, glance: { arts: n.arts, printed: mergePrinted(n.reads), photo: n.photo, border: n.border }, last: n.reads.length >= READS || n.looks >= ENOUGH }; }
   /** Una carta reconocida que se retira antes de leer su edición no se pierde: se decide con lo que haya. */
   private leave(): Step[] { return this.now ? [{ ...this.step(this.now), last: true } as Step] : []; }
   private restart() { this.now = null; this.maybe = ""; this.unsure = 0; this.gone = 0; this.again = []; }

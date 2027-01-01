@@ -2,7 +2,8 @@
 // Cuándo el escáner da por vista una carta, fotograma a fotograma. Sin cámara: se le dice qué se parece a qué.
 import assert from "node:assert/strict";
 import { Watcher, type Glance, type Step } from "../src/lib/scan/live.ts";
-import { decide, keyOf, known, mergePrinted, readPrinted, rival, type ArtHit, type Printed } from "../src/lib/scan/match.ts";
+import { decide, keyOf, known, languageOf, mergePrinted, mute, readPrinted, rival, type ArtHit, type Border, type Printed } from "../src/lib/scan/match.ts";
+import { tongue } from "../src/lib/scan/tongue.ts";
 
 let n = 0;
 const ok = (what: string, a: unknown, b: unknown) => { n++; assert.deepEqual(a, b, what); };
@@ -84,4 +85,16 @@ ok("con la foto peor, se deja más margen", [aspecto([0.95, 0.87, 0.6], nada), a
 ok("si lo impreso señala otra, manda lo impreso", aspecto([0.95, 0.75, 0.7], pie("CMM", "664")), "sure cmm");
 ok("pero no con la mitad", aspecto([0.95, 0.75, 0.7], pie("CMM", null)), "sure mid");
 ok("la expansión fijada pesa más que un parecido algo menor", [aspecto([0.95, 0.87, 0.6], nada, "cmm"), aspecto([0.95, 0.7, 0.6], nada, "cmm")], ["sure cmm", "doubt cmm"]);
+
+// Las cartas antiguas en español: no hay imagen de ellas, y abajo no llevan el idioma.
+const antigua = { ...v("ons", "ons", "41", 2002), lang: "en", id_es: "ons-es", es_image: false }, blanca = { ...v("4ed", "4ed", "100", 1995), lang: "en", id_es: "4ed-es", es_image: false }, negra = { ...v("4bb", "4bb", "100", 1995), lang: "es", id_es: "4bb", es_image: false }, inglesa = { ...v("leb", "leb", "99", 1993), lang: "en", id_es: null };
+const parece = (es: boolean, lead: number): ArtHit => ({ sim: 0.8, es, lead, ids: ["x"] });
+ok("sin imagen en español, el aspecto no dice el idioma", [mute(parece(false, 1.8)), mute(parece(false, 0.01)), mute(parece(false, 0.1)), mute(parece(true, 1.8))], [true, true, false, false]);
+ok("entonces, el de la app; y si se lee, el que se lea", [languageOf({ arts: [parece(false, 1.8)], printed: nada }, antigua, "es"), languageOf({ arts: [parece(false, 1.8)], printed: { ...nada, language: "en" } }, antigua, "es")], ["es", "en"]);
+ok("una edición que solo salió en inglés no está en español", languageOf({ arts: [parece(false, 1.8)], printed: nada }, inglesa, "es"), "en");
+ok("si se parece claramente a la inglesa, es inglesa", languageOf({ arts: [parece(false, 0.1)], printed: nada }, antigua, "es"), "en");
+ok("la línea del tipo", ["Criatura-Elfo", "lnstantdneo", "lnvocar Angel", "Creature-Elf", "Instant", "SummonEvilBye", "Basic Land-Forest", "Artefacto", "", "4*"].map((t) => tongue([t])), ["es", "es", "es", "en", "en", "en", "en", "es", null, null]);
+const edicion = (near: number[], border: Border, language: string | null = null) => { const all = [blanca, negra, inglesa], r = decide({ arts: [{ sim: near[0], es: false, lead: 1.8, ids: all.map((c) => c.id), near }], printed: { ...nada, language }, border }, new Map(all.map((c) => [c.id, c])), [], { spanish: new Set(["4ed", "4bb"]), old: () => true }); return r.kind === "sure" ? r.card.id : r.kind === "doubt" ? r.options.map((c) => c.id).join(" ") : r.kind; };
+ok("el color del borde separa las reediciones", [edicion([0.8, 0.79, 0.79], "white"), edicion([0.8, 0.79, 0.79], "black"), edicion([0.8, 0.79, 0.79], "black", "es"), edicion([0.8, 0.79, 0.79], null, "es")], ["4ed", "4bb leb", "4bb", "4ed 4bb"]);
+ok("una en español sin imagen no se descarta porque su texto sea otro", edicion([0.8, 0.62, 0.66], null), "4ed 4bb");
 console.log(`Escáner: ${n} comprobaciones correctas.`);

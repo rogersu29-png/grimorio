@@ -6,7 +6,7 @@ import { cn } from "../lib/cn";
 import { openPhoto, toDataUrl, useCamera } from "../lib/scan/camera";
 import { Frames } from "../lib/scan/frames";
 import { Watcher, artOf, type Glance, type Step } from "../lib/scan/live";
-import { NOTHING, guessFinish, keyOf, languageOf, matches, readPrinted, type Printed, type Verdict } from "../lib/scan/match";
+import { NOTHING, guessFinish, keyOf, known as sureOf, languageOf, matches, mute, readPrinted, type Printed, type Verdict } from "../lib/scan/match";
 import type { Quad } from "../lib/scan/geometry";
 import type { Manifest } from "../lib/scan/pack";
 import { Scanner, forgetCards, printsIts, resolve } from "../lib/scan/scanner";
@@ -30,6 +30,8 @@ interface Job { art: string; printed: Printed | null }
 const TRY = 4, TIP = 9, SEARCH = 22;
 /** Tiempo sin ver ninguna carta antes de avisar: una carta muy desenfocada ni siquiera se distingue de la mesa. */
 const BLIND = 6000;
+/** Lo que se espera, como mucho, a saber en qué idioma está. */
+const SPOKEN = 900;
 /** Con la carta ya apuntada o sin nada delante no hace falta mirar tan seguido: gasta menos batería. */
 const REST = 350;
 
@@ -46,7 +48,7 @@ function guideOf(w: number, h: number): Quad {
 }
 
 export function ScanCamera({ manifest }: { manifest: Manifest }) {
-  const { setMap } = useStore(), { scans, add, update, set, setSet } = useScans();
+  const { setMap, prefs } = useStore(), { scans, add, update, set, setSet } = useScans();
   const { video, live, problem, setProblem, torch, light, focus } = useCamera(LONG, 1440), file = useRef<HTMLInputElement>(null), scanner = useRef<Scanner | null>(null), back = useRef(0);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [outcome, setOutcome] = useState<Outcome>(null), [choosing, setChoosing] = useState(false);
@@ -57,8 +59,8 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
   /** Foto elegida del dispositivo, con la carta marcada, hasta volver a la cámara. */
   const [still, setStill] = useState<{ url: string; w: number; h: number; quad: Quad | null; sure: boolean } | null>(null);
   // Lo que usa el vídeo mientras corre, siempre con los datos de ahora.
-  const use = useRef({ scans, add, update, set, setMap }), glance = useRef<Glance | null>(null);
-  use.current = { scans, add, update, set, setMap };
+  const use = useRef({ scans, add, update, set, setMap, usual: prefs.language }), glance = useRef<Glance | null>(null);
+  use.current = { scans, add, update, set, setMap, usual: prefs.language };
 
   useEffect(() => {
     const s = new Scanner();
@@ -72,9 +74,9 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
 
   /** Apunta la carta en la lista con lo que se sabe de ella. */
   const note = useCallback((g: Glance, photo: string, v: Verdict<Card> | null): string => {
-    const reading = { arts: g.arts, printed: g.printed ?? NOTHING }, language = languageOf(reading), seen = reading, base = { photo, options: [], card: null, finish: "nonfoil" as const, language, seen };
+    const seen = { arts: g.arts, printed: g.printed ?? NOTHING, border: g.border }, language = languageOf(seen, v?.kind === "sure" ? v.card : null, use.current.usual), base = { photo, options: [], card: null, finish: "nonfoil" as const, language, seen };
     const entry: Entry = !v ? { ...base, state: "wait" }
-      : v.kind === "sure" ? { ...base, state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, reading.printed), stamped: v.stamped }
+      : v.kind === "sure" ? { ...base, state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, seen.printed), stamped: v.stamped }
       : v.kind === "doubt" ? { ...base, state: "pick", why: v.why, options: v.options.slice(0, 60) } : { ...base, state: "none" };
     const { id } = use.current.add(entry);
     // Si se ha sabido por lo impreso, la ilustración buena no es la primera, sino la que lleva esa versión.
@@ -93,7 +95,13 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     let on = true, calm = false, closer = false, same = false, fresh = true, lost = 0, seenAt = performance.now();
     /** Lo impreso abajo se lee aparte, sin parar el vídeo: cuando acaba, se apunta al fotograma que toque si sigue la misma carta. */
     const job: { now: Job | null } = { now: null };
-    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed ?? NOTHING }, use.current.setMap, use.current.set);
+    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed ?? NOTHING, border: g.border }, use.current.setMap, use.current.set);
+    /** En qué idioma está cada ilustración que se ha visto, leyendo la línea del tipo. Solo si por su aspecto no se sabe. */
+    const tongues = new Map<string, Promise<"es" | "en" | null>>();
+    const spoken = async (g: Glance & { printed: Printed }): Promise<Glance & { printed: Printed }> => {
+      const reading = g.printed.language ? undefined : tongues.get(artOf(g.arts)), language = reading && await Promise.race([reading, new Promise<null>((ok) => setTimeout(() => ok(null), SPOKEN))]);
+      return language ? { ...g, printed: { ...g.printed, language } } : g;
+    };
     const keep = async (g: Glance, verdict: Verdict<Card> | null) => {
       const photo = await toDataUrl(g.photo);
       if (!on) return;
@@ -111,7 +119,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     const compare = (g: Glance & { printed: Printed }, r: Extract<Verdict<Card>, { kind: "sure" }>) => {
       if (r.card.id === session.latest?.card) return setNow({ kind: "same" });
       if (session.latest && !session.latest.card && session.latest.entry.options.some((c) => c.id === r.card.id)) {
-        const found = { state: "ready" as const, card: r.card, options: r.options.slice(0, 60), finish: guessFinish(r.card, g.printed), language: languageOf(g), stamped: r.stamped };
+        const found = { state: "ready" as const, card: r.card, options: r.options.slice(0, 60), finish: guessFinish(r.card, g.printed), language: languageOf(g, r.card, use.current.usual), stamped: r.stamped };
         const list = use.current.scans, twin = list.find((x) => x.state === "ready" && x.card!.id === r.card.id && x.finish === found.finish && x.language === found.language), id = twin?.id ?? session.latest.id;
         // Puede que ya la haya elegido a mano o la haya quitado: entonces no hay nada que completar.
         if (list.some((x) => x.id === session.latest!.id && x.state === "pick")) { use.current.update(session.latest.id, found); setOutcome({ kind: "scan", id }); }
@@ -134,11 +142,13 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
         const r = step.agree >= 2 ? await byText(step.glance) : null;
         return !on ? undefined : r ? compare(step.glance, r) : setNow({ kind: "same" });
       }
+      const g = await spoken(step.glance);
+      if (!on) return;
       let r: Verdict<Card>;
-      try { r = await ask(step.glance); } catch { return on ? keep(step.glance, null) : undefined; }
+      try { r = await ask(g); } catch { return on ? keep(g, null) : undefined; }
       if (!on) return;
       const legible = r.kind === "doubt" && r.options.some((c) => printsIts(c, use.current.setMap));
-      if (r.kind === "sure" || ((step.last || !legible) && r.kind === "doubt" && r.why === "versions")) return keep(step.glance, r);
+      if (r.kind === "sure" || ((step.last || !legible) && r.kind === "doubt" && r.why === "versions")) return keep(g, r);
       if (r.kind === "doubt" && r.why === "versions") { closer = true; return setNow({ kind: "edition" }); }
       const fixed = use.current.set;
       setNow({ kind: "tip", text: fixed ? `Esta carta no es de ${use.current.setMap.get(fixed)?.name ?? fixed.toUpperCase()}. Cambia la expansión arriba.` : "Esta carta no está en Grimorio.", search: !fixed });
@@ -153,12 +163,15 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
         if (at) seenAt = performance.now();
         let printed: Printed | null = null;
         if (job.now?.printed) { if (seen && job.now.art === artOf(seen.arts)) printed = job.now.printed; job.now = null; }
+        const readings: Promise<unknown>[] = [], art = seen && artOf(seen.arts);
+        if (seen && sureOf(seen.arts) && mute(seen.arts[0]) && !tongues.has(art!)) { const t = s.tongue(photo, seen.quad).catch(() => null); tongues.set(art!, t); readings.push(t); }
         if (seen && !job.now && (closer || same || lost >= TRY)) {
-          const mine: Job = { art: artOf(seen.arts), printed: null };
+          const mine: Job = { art: art!, printed: null };
           job.now = mine;
-          s.print(photo, seen.quad, closer).then((l) => { mine.printed = readPrinted(l); }).catch(() => { mine.printed = NOTHING; }).finally(() => photo.close());
-        } else photo.close();
-        const g: Glance | null = seen && { arts: seen.arts, printed, photo: seen.crop };
+          readings.push(s.print(photo, seen.quad, closer).then((l) => { mine.printed = readPrinted(l); }).catch(() => { mine.printed = NOTHING; }));
+        }
+        void Promise.all(readings).finally(() => photo.close());
+        const g: Glance | null = seen && { arts: seen.arts, printed, photo: seen.crop, border: seen.border };
         if (g) glance.current = g;
         const steps = watcher.look(g);
         for (const step of steps) if (on) await follow(step, at);
@@ -183,8 +196,8 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       const r = await scanner.current!.scan(bitmap).catch((e) => { setOutcome({ kind: "message", text: errorText(e) }); return null; });
       if (r?.found) {
         setStill({ ...photo, quad: r.quad, sure: false });
-        const printed = readPrinted(r.lines), g: Glance = { arts: r.arts, printed, photo: r.crop }, v = await resolve({ arts: g.arts, printed }, setMap, set).catch(() => null);
-        note(g, await toDataUrl(g.photo), v);
+        const v = await resolve(r.seen, setMap, set).catch(() => null);
+        note({ ...r.seen, photo: r.crop }, await toDataUrl(r.crop), v);
         setStill({ ...photo, quad: r.quad, sure: v?.kind === "sure" });
       } else if (r) setOutcome({ kind: "message", text: "No se ve ninguna carta entera en esa foto." });
       back.current = window.setTimeout(resume, 2600);

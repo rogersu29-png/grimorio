@@ -6,6 +6,7 @@ HILO='''let ve=null;const uno=new Uint8Array([255,216,255,217]);new BroadcastCha
 const sitio=(w,h)=>[[w*.3,h*.2],[w*.7,h*.2],[w*.7,h*.75],[w*.3,h*.75]].map(p=>ve&&ve.ancho?[w/2+(p[0]-w/2)*ve.ancho,p[1]]:p),carta=quad=>({quad,arts:ve.arts,real:1,crop:new Blob([uno],{type:"image/jpeg"})});
 onmessage=({data:d})=>{const id=d.id,f=d.live??d.find;if(d.load)return postMessage({id,ready:1});
  if(d.print){const v=ve||{pie:["",""]};d.print.close();return setTimeout(()=>postMessage({id,lines:[...v.pie,...(d.search&&v.tiras||[])].map(text=>({text,sure:.9}))}),60)}
+ if(d.kind){d.kind.close();return setTimeout(()=>postMessage({id,lines:[{text:ve&&ve.tipo||"",sure:.9}]}),60)}
  if(d.quads)return setTimeout(()=>postMessage({id,cards:d.quads.map(carta)}),60);
  const q=sitio(f.width,f.height),l=ve?[{quad:q,score:.9}]:[];
  setTimeout(()=>postMessage(d.live?{id,spots:l,seen:ve?carta(q):null,photo:f}:{id,found:l,photo:f},[f]),60)}'''
@@ -13,7 +14,7 @@ U=lambda k:'%08d-0000-4000-8000-000000000000'%k
 base=next(c for c in D['cards'] if c['set_code']=='hob')
 NUEVA,VIEJA=[next(s['code'] for s in D['sets'] if f(s['released_at'] or '')) for f in (lambda d:'2015'<d<'2026',lambda d:'1990'<d<'2010')]
 def ficha(k,name,code,num): return {**base,'id':U(k),'oracle_id':U(900+k),'name':name,'name_es':None,'id_es':None,'set_code':code,'collector_number':num,'finishes':['nonfoil','foil'],'type_line':'Artifact'}
-F={c['id']:c for c in (ficha(1,'Carta única',NUEVA,'10'),ficha(2,'Dos ediciones',NUEVA,'20'),ficha(3,'Dos ediciones','hob','30'),ficha(4,'Antigua',VIEJA,'40'),ficha(5,'Antigua',VIEJA,'41'),ficha(6,'Desviada',NUEVA,'60'),ficha(7,'Desviada','hob','70'),ficha(8,'Con sello','hob','80'),ficha(9,'Con sello','phob','80p'))}
+F={c['id']:c for c in (ficha(1,'Carta única',NUEVA,'10'),ficha(2,'Dos ediciones',NUEVA,'20'),ficha(3,'Dos ediciones','hob','30'),ficha(4,'Antigua',VIEJA,'40'),ficha(5,'Antigua',VIEJA,'41'),ficha(6,'Desviada',NUEVA,'60'),ficha(7,'Desviada','hob','70'),ficha(8,'Con sello','hob','80'),ficha(9,'Con sello','phob','80p'),{**ficha(10,'Española vieja',VIEJA,'50'),'id_es':U(50),'es_image':False},{**ficha(11,'Otra vieja',VIEJA,'51'),'id_es':U(51),'es_image':False},{**ficha(12,'Inglesa vieja',VIEJA,'52'),'id_es':U(52),'es_image':False})}
 MAL={'v':False}; ENV=[]
 def ap(r):
     q=r.request; u=urlparse(q.url); a={k:v[0] for k,v in parse_qs(u.query).items()}
@@ -61,6 +62,13 @@ with sync_playwright() as pw:
             g.goto(B+'escanear/revisar'); g.wait_for_selector('.scan-review'); ok('y avisa del sello',txt('.scan-review').count('¿Lleva un sello?')==1,txt('.scan-review')); g.click('.scan-review a:has-text("Con sello")'); g.wait_for_selector('.scan-pick'); ok('se puede elegir la del sello',g.locator('.scan-pick [role=radio]').count()==2 and 'Hay otra igual con un sello' in txt('.scan-pick'),txt('.scan-pick'))
             g.click('.scan-pick [role=radio][aria-checked=false]'); g.click('.scan-pick button:has-text("Guardar")'); g.wait_for_selector('.scan-review'); g.wait_for_timeout(200); ok('elegida a mano, ya no avisa',lista()[0]==['ready',9,1] and '¿Lleva un sello?' not in txt('.scan-review'),lista())
             g.click('.scan-review li:has-text("Con sello") button[aria-label^="Quitar una copia"]'); g.goto(B+'escanear'); g.wait_for_selector('.scan-camera')
+            idioma=lambda:g.evaluate("()=>JSON.parse(localStorage.getItem('grimorio_escaner_u1')).scans[0].language")
+            def antigua(i,**x): a=arte([i],**x); a['arts'][0]['lead']=1.85; ver(a)
+            antigua(10,tipo='Criatura - Elfo'); ok('antigua: lee que está en español',dice('Española vieja') and idioma()=='es',(txt(E),idioma()))
+            antigua(12,tipo='Creature - Elf'); ok('antigua: lee que está en inglés',dice('Inglesa vieja') and idioma()=='en',(txt(E),idioma()))
+            antigua(11); ok('si no se lee, el idioma de la app',dice('Otra vieja') and idioma()=='es',(txt(E),idioma()))
+            for _ in range(3): g.evaluate("()=>{const k='grimorio_escaner_u1',d=JSON.parse(localStorage.getItem(k));d.scans.shift();localStorage.setItem(k,JSON.stringify(d))}")
+            g.reload(); g.wait_for_selector('.scan-camera')
         ver(arte([1],.41)); ok('borrosa: aconseja',dice('No la veo bien'),txt(E)); ok('y ofrece buscarla',dice('Buscar por nombre'),txt(E)); desb('con consejo'); ok('borrosa: no apunta nada',len(lista())==5,lista())
         ver(arte([1],.41,ancho=2.4)); ok('demasiado cerca',dice('Aleja un poco'),txt(E)); ver(arte([1],.41,ancho=.3)); ok('demasiado lejos',dice('Acerca un poco'),txt(E))
         if name=='movil':

@@ -4,10 +4,12 @@ import type { Quad } from "./geometry";
 export interface Line { text: string; sure: number }
 /** Una ilustración parecida: cuánto se parece, si la imagen que encaja es la edición en español y todas las versiones que la llevan, primero las que más se parecen. */
 export interface ArtHit { sim: number; es: boolean; /** Cuánto más se parece en ese idioma que en el otro. */ lead?: number; ids: string[]; /** Cuánto se parece cada versión, en el mismo orden. */ near?: number[]; /** Nombre de la ilustración. */ art?: string; /** Principio del identificador de la carta en las reglas: la misma carta puede tener varias ilustraciones. */ oracle?: string }
-export type ScanResult = { found: false } | { found: true; quad: Quad; arts: ArtHit[]; lines: Line[]; crop: Blob };
+export type ScanResult = { found: false } | { found: true; quad: Quad; seen: Reading; crop: Blob };
 
-/** Lo que hace falta saber de una versión para decidir. */
-export interface Print { id: string; set_code: string; collector_number: string; finishes: string[] }
+/** Lo que hace falta saber de una versión para decidir. «id_es»: salió también en español; «es_image»: hay imagen de ella. */
+export interface Print { id: string; set_code: string; collector_number: string; finishes: string[]; lang?: string; id_es?: string | null; es_image?: boolean }
+/** Color del borde de la carta. Distingue las reediciones de borde blanco. null: no se ve claro. */
+export type Border = "white" | "black" | null;
 
 /** Cuándo se da por buena la carta: se parece mucho, o bastante y a mucha distancia de la siguiente. Medido con 40.000 fotos simuladas y 71 de verdad. */
 export const SURE = 0.62, FAIR = 0.5, GAP = 0.11;
@@ -98,7 +100,18 @@ function byPrinted<T extends Print>(all: T[], { code, number, codes = code ? [co
 function looksLike<T extends Print>(a: ArtHit, all: T[], set?: string): T[] {
   if (!a.near) return all;
   const room = (set ? 0.1 : 0.05) + 0.1 * (1 - a.sim), far = new Map(a.ids.map((id, i) => [id, a.near![0] - a.near![i]]));
-  return all.filter((c) => (far.get(c.id) ?? 0) <= room);
+  // Una carta en español de la que solo hay imagen en inglés se parece menos a la suya: el texto es otro.
+  return all.filter((c) => (far.get(c.id) ?? 0) <= room + (unseen(c) ? 0.15 : 0));
+}
+const unseen = (c: Print) => !!c.id_es && c.es_image === false;
+/** Expansiones de borde blanco. Sus cartas foil («★») lo llevan negro. */
+const WHITE = new Set("2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed ath brb btd chr dkm itp phuk pptk psal ptk rqs s00 s99 sum".split(" "));
+/** Las que tienen cartas de los dos. */
+const MIXED = new Set("dft dsk ecl eoe fdn fra mb2 pmei sld tdm tmt unk".split(" "));
+function bordered<T extends Print>(all: T[], border: Border | undefined): T[] {
+  if (!border) return all;
+  const white = (c: T) => WHITE.has(c.set_code) && !c.collector_number.endsWith("★"), l = all.filter((c) => MIXED.has(c.set_code) || white(c) === (border === "white"));
+  return l.length ? l : all;
 }
 /** Las promociones, detrás de la versión normal. */
 const usual = <T extends Print>(l: T[]) => [...l.filter((c) => !isPromo(c) && c.set_code !== "plst"), ...l.filter((c) => isPromo(c) || c.set_code === "plst")];
@@ -115,28 +128,35 @@ export type Verdict<T extends Print> =
   | { kind: "doubt"; /** Por qué hay que elegir. */ why: "versions" | "text" | "weak"; options: T[] }
   | { kind: "unknown" };
 
-export interface Reading { arts: ArtHit[]; printed: Printed }
+export interface Reading { arts: ArtHit[]; printed: Printed; border?: Border }
 
 /** Cómo se llama una ilustración. */
 export const keyOf = (a: ArtHit | undefined) => a?.art ?? a?.ids[0] ?? "";
 /** Lo que más se parece de las otras cartas. Otra ilustración de la misma no le hace sombra. */
 export const rival = (arts: ArtHit[]) => arts.find((a, i) => i > 0 && !(a.oracle && a.oracle === arts[0].oracle))?.sim ?? 0;
 export const known = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= SURE || (arts[0].sim >= FAIR && arts[0].sim - rival(arts) >= GAP));
-export const languageOf = ({ arts, printed }: Reading) => printed.language ?? (arts[0]?.es ? "es" : "en");
+/** Por el aspecto no se sabe en qué idioma está: de esa ilustración no hay imagen en español, o se parece igual a las dos. */
+export const mute = (a: ArtHit | undefined) => !!a && ((a.lead ?? 1) < TONGUE || (!a.es && (a.lead ?? 1) > 1));
+/** En qué idioma está la carta. «usual» es el idioma en el que se usa la app, para cuando no hay manera de saberlo. */
+export function languageOf({ arts, printed }: Reading, card: Print | null = null, usual = "en"): string {
+  if (printed.language) return printed.language;
+  if (card && !card.id_es) return card.lang ?? "en";
+  return mute(arts[0]) ? usual : arts[0]?.es ? "es" : "en";
+}
 
 /**
  * «cards» son las fichas de todas las versiones que puede ser, y «byText», las que tienen la edición y el número leídos.
  * «set» es la expansión fijada por el usuario, si la hay. «spanish» son las expansiones que se imprimieron en español.
  * «old» dice si una versión es anterior a M15: lo que se lea abajo no puede señalarla.
  */
-export function decide<T extends Print>({ arts, printed }: Reading, cards: Map<string, T>, byText: T[], { set, spanish, old = () => false }: { set?: string; spanish?: Set<string>; old?: (c: T) => boolean } = {}): Verdict<T> {
+export function decide<T extends Print>({ arts, printed, border }: Reading, cards: Map<string, T>, byText: T[], { set, spanish, old = () => false }: { set?: string; spanish?: Set<string>; old?: (c: T) => boolean } = {}): Verdict<T> {
   const inSet = (l: T[]) => (set ? l.filter((c) => c.set_code === set) : l), of = (a: ArtHit | undefined) => (a?.ids ?? []).flatMap((i) => cards.get(i) ?? []);
   // Una carta en español no puede ser de una expansión que solo salió en inglés. De las promociones no hay datos fiables: no se descartan. Si el idioma no está claro, tampoco.
   const inSpanish = printed.language ? printed.language === "es" : !!arts[0]?.es && (arts[0].lead ?? 1) >= TONGUE;
   const printable = (l: T[]) => { if (!spanish?.size || !inSpanish) return l; const f = l.filter((c) => spanish.has(c.set_code) || isPromo(c)); return f.length ? f : l; };
   const fits = (c: T) => matches(c, printed);
   if (known(arts)) {
-    const every = printable(inSet(of(arts[0]))), all = looksLike(arts[0], every, set), rest = every.filter((c) => !all.includes(c)), modern = (l: T[]) => l.filter((c) => !old(c));
+    const every = bordered(printable(inSet(of(arts[0]))), border), all = looksLike(arts[0], every, set), rest = every.filter((c) => !all.includes(c)), modern = (l: T[]) => l.filter((c) => !old(c));
     // Si lo impreso señala, con edición y número, a una que por su aspecto no parecía, manda lo impreso.
     const other = rest.filter((c) => !old(c) && fits(c)), text = other.length && !all.some(fits) ? other : byPrinted(modern(all), printed), options = [...all, ...rest];
     if (text.length === 1) return { kind: "sure", card: text[0], options };

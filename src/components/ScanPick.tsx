@@ -39,7 +39,12 @@ export function ScanPick({ scan, onDone }: { scan: Scan; onDone: () => void }) {
   }, [q]);
 
   const options = search ? (found ?? []).slice(0, 60) : scan.options, mixed = search || (scan.state === "pick" && scan.why !== "versions") || new Set(options.map((c) => c.oracle_id)).size > 1, { title, detail } = scanText(scan);
-  const pick = (c: Card) => { setCard(c); if (!c.finishes.includes(finish)) setFinish(defaults(c, prefs.language).finish); };
+  const pick = (c: Card) => {
+    setCard(c);
+    if (!c.finishes.includes(finish)) setFinish(defaults(c, prefs.language).finish);
+    // De esa versión no hubo en español.
+    if (language === "es" && !c.id_es) setLanguage(c.lang);
+  };
   const save = () => { update(scan.id, { state: "ready", card, finish, language, stamped: false, options: scan.options.some((c) => c.id === card!.id) ? scan.options : [card!, ...scan.options] }); onDone(); };
   const why = scan.state === "ready" ? (scan.stamped ? "Hay otra igual con un sello, de promoción o de The List. Si la tuya lo lleva, elígela." : "Puedes cambiar la versión, el idioma o el acabado.")
     : scan.why === "versions" ? `${detail} y ${scan.seen?.printed.number ? "el número de abajo no basta para saber cuál" : "el número de abajo no se lee bien"}.` : scan.state === "none" ? "Prueba con más luz y sin reflejos, o búscala por su nombre." : `${detail}. Comprueba cuál es.`;

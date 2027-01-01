@@ -1,7 +1,8 @@
 import { fetchCards, fetchPrinted, type Card } from "../api";
-import { PRINTED_SINCE, decide, known, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
+import { PRINTED_SINCE, decide, known, mute, plain, readPrinted, type ArtHit, type Line, type Reading, type ScanResult, type Verdict } from "./match";
 import { loadFiles, spanishSets, type Manifest } from "./pack";
 import { around, main, type Quad, type Region, type Spot } from "./geometry";
+import { tongue } from "./tongue";
 import type { CardRead, FromWorker, ToWorker } from "./worker";
 
 type Ask = ToWorker extends infer M ? (M extends { id: number } ? Omit<M, "id"> : never) : never;
@@ -56,13 +57,17 @@ export class Scanner {
     if (!("cards" in r)) throw new Error(SILENT);
     return r.cards;
   }
-  /** Lo impreso abajo. «search»: insistir si no se lee en su sitio. Solo viaja ese trozo de la foto. */
-  async print(photo: ImageBitmap, quad: Quad, search: boolean): Promise<Line[]> {
-    const [x, y, w, h] = around(quad, FOOT, photo.width, photo.height);
+  /** Lo impreso abajo. «search»: insistir si no se lee en su sitio. */
+  print(photo: ImageBitmap, quad: Quad, search: boolean): Promise<Line[]> { return this.lines(photo, quad, FOOT, (print, q) => ({ print, quad: q, search })); }
+  /** En qué idioma está, por la línea del tipo. */
+  async tongue(photo: ImageBitmap, quad: Quad): Promise<"es" | "en" | null> { return tongue((await this.lines(photo, quad, KIND, (kind, q) => ({ kind, quad: q }))).map((l) => l.text)); }
+  /** Lee un trozo de la carta. Solo viaja ese trozo de la foto. */
+  private async lines(photo: ImageBitmap, quad: Quad, part: Region, ask: (piece: ImageBitmap, quad: Quad) => Ask): Promise<Line[]> {
+    const [x, y, w, h] = around(quad, part, photo.width, photo.height);
     if (w < 8 || h < 4) return [];
-    const foot = await createImageBitmap(photo, x, y, w, h);
+    const piece = await createImageBitmap(photo, x, y, w, h);
     await this.reading;
-    const r = await this.reader.ask({ print: foot, quad: quad.map(([a, b]) => [a - x, b - y]) as Quad, search }, [foot]);
+    const r = await this.reader.ask(ask(piece, quad.map(([a, b]) => [a - x, b - y]) as Quad), [piece]);
     if (!("lines" in r)) throw new Error(SILENT);
     return r.lines;
   }
@@ -71,8 +76,9 @@ export class Scanner {
     const { width, height } = photo, { found, photo: back, of } = await this.find(photo), one = main(found, width, height);
     try {
       if (!one) return { found: false };
-      const [card] = await this.read(of, [one.quad]);
-      return { found: true, quad: card.quad, arts: card.arts, crop: card.crop, lines: await this.print(back, card.quad, known(card.arts) && card.arts[0].ids.length > 1) };
+      const [{ quad, arts, border, crop }] = await this.read(of, [one.quad]), sure = known(arts);
+      const [lines, language] = await Promise.all([this.print(back, quad, sure && arts[0].ids.length > 1), sure && mute(arts[0]) ? this.tongue(back, quad) : null]), printed = readPrinted(lines);
+      return { found: true, quad, crop, seen: { arts, border, printed: { ...printed, language: printed.language ?? language } } };
     } finally { back.close(); }
   }
   close() { this.eye.close(); this.reader.close(); }
@@ -80,10 +86,11 @@ export class Scanner {
 const SILENT = "El escáner no ha respondido.";
 /** Parte de abajo a la izquierda de la carta, donde está lo impreso, con margen para buscarlo. */
 const FOOT: Region = [-0.03, 0.84, 0.5, 1.03];
+/** La línea del tipo, con margen. */
+const KIND: Region = [0, 0.52, 0.8, 0.65];
 
 /** Lo que se ha visto en la foto. Se guarda para poder terminar cuando vuelva la conexión. */
-export interface Seen { arts: ArtHit[]; printed: Printed }
-export const seenIn = (r: Extract<ScanResult, { found: true }>): Seen => ({ arts: r.arts, printed: readPrinted(r.lines) });
+export type Seen = Reading;
 
 /** Fichas ya pedidas mientras el escáner está abierto: la misma carta se mira varias veces seguidas. */
 let asked = new Map<string, Card | null>();

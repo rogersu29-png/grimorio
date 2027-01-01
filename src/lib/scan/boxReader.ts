@@ -1,7 +1,7 @@
 import type { Card } from "../api";
 import { toDataUrl } from "./camera";
 import { inRows, likeNear, overlap, shared, sizeOf, type Quad } from "./geometry";
-import { NOTHING, keyOf, matches, readPrinted, rival, type ArtHit } from "./match";
+import { NOTHING, keyOf, matches, mute, readPrinted, rival, type ArtHit, type Border } from "./match";
 import { artCards, printsIts, resolve, type Scanner, type Seen, type Sets } from "./scanner";
 import type { CardRead } from "./worker";
 
@@ -15,7 +15,7 @@ export interface BoxCard {
 export interface Found { /** Su puesto en la foto, por filas. */ at: number; quad: Quad; /** Se está seguro de qué carta es. */ sure: boolean; seen: Seen; card: Omit<BoxCard, "id" | "times"> | null }
 
 /** Lo que ya se sabía de una carta justo antes de la foto, por el vídeo. */
-export interface Hint { quad: Quad; arts: ArtHit[] }
+export interface Hint { quad: Quad; arts: ArtHit[]; border?: Border }
 
 const sim = (arts: ArtHit[]) => arts[0]?.sim ?? 0;
 /** Aquí se decide una compra: ante la duda se pregunta. Es más estricto que con una foto de una sola carta. */
@@ -59,8 +59,8 @@ export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], set
   const { found, photo, of } = await s.find(shot), spots = inRows(found), asking: Promise<void>[] = [], known: Quad[] = [], doubts: { at: number; c: CardRead }[] = [];
   /** La misma carta, encontrada dos veces. */
   const twice = (q: Quad) => known.some((k) => shared(k, q) > 0.5);
-  const note = (at: number, { quad, arts, crop }: CardRead) => {
-    const sure = firm(arts), seen: Seen = { arts, printed: NOTHING };
+  const note = (at: number, { quad, arts, crop, border }: CardRead) => {
+    const sure = firm(arts), seen: Seen = { arts, printed: NOTHING, border };
     known.push(quad);
     on.read({ at, quad, sure, seen, card: null });
     // La consulta y la lectura van por su lado: mientras vuelven, ya se están mirando las demás.
@@ -68,9 +68,11 @@ export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], set
       const picture = await toDataUrl(crop), tell = (n: Named) => { if (!stopped()) on.read({ at, quad, sure, seen, card: { art: keyOf(arts[0]), photo: picture, seen, ...n } }); };
       try {
         let named = await name(seen, sure, sets, set);
-        if (sizeOf(quad)[0] >= LEGIBLE && !stopped() && (named.state === "ask" || named.state === "none" || (named.state === "pick" && named.options.some((o) => printsIts(o, sets))))) {
+        const open = sizeOf(quad)[0] >= LEGIBLE && !stopped() && named.state !== "sure", foot = open && (named.state !== "pick" || named.options.some((o) => printsIts(o, sets))), kind = open && mute(arts[0]);
+        if (foot || kind) {
           tell(named);
-          seen.printed = readPrinted(await s.print(photo, quad, true));
+          const [lines, language] = await Promise.all([foot ? s.print(photo, quad, true) : [], kind ? s.tongue(photo, quad) : null]), printed = readPrinted(lines);
+          seen.printed = { ...printed, language: printed.language ?? language };
           named = await name(seen, sure, sets, set);
         }
         tell(named);

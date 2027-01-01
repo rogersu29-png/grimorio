@@ -1,7 +1,7 @@
 // Reconoce las cartas dentro del dispositivo, en hilos aparte para que la pantalla no se pare. La foto no sale de aquí.
 import * as ort from "onnxruntime-web/wasm";
 import { best, box, flip, main, onPhoto, sizeOf, straighten, type Pixels, type Quad, type Region, type Spot } from "./geometry";
-import { readPrinted, type ArtHit, type Line } from "./match";
+import { readPrinted, type ArtHit, type Border, type Line } from "./match";
 import { DIM, Prints } from "./dot";
 
 /**
@@ -17,7 +17,9 @@ export type ToWorker = { id: number } & (
   /** Cuáles son las de esos sitios de la última foto, la del mensaje «of». «crop»: con su recorte, para la lista. */
   | { of: number; quads: Quad[]; crop: boolean }
   /** Las dos líneas de abajo a la izquierda, en un recorte de la carta. «search»: si no están en su sitio, buscarlas alrededor. */
-  | { print: ImageBitmap; quad: Quad; search: boolean });
+  | { print: ImageBitmap; quad: Quad; search: boolean }
+  /** La línea del tipo, en un recorte de la carta. */
+  | { kind: ImageBitmap; quad: Quad });
 export type FromWorker = { id: number } & (
   | { error: string } | { ready: number }
   | { spots: Spot[]; seen: CardRead | null; photo: ImageBitmap }
@@ -28,6 +30,7 @@ export interface CardRead {
   /** Esquinas afinadas. */ quad: Quad;
   /** Lo más parecido, sumando los fotogramas de la misma carta si es vídeo. */ arts: ArtHit[];
   /** Cuánto se parece el hueco a una carta, de 0 a 1. */ real: number;
+  /** Color del borde, si se ve claro. */ border: Border;
   /** La carta recortada y recta, para enseñarla en la lista. Vacía si no se ha pedido. */ crop: Blob;
 }
 
@@ -43,6 +46,9 @@ const SEEN = 0.3;
 const LINES: Region[] = [[26 / 745, 962 / 1040, 298 / 745, 995.3 / 1040], [26 / 745, 992 / 1040, 298 / 745, 1029 / 1040]];
 /** Lo impreso son dos líneas muy finas: con las esquinas un poco desviadas se quedan fuera. Estas tiras de una línea de alto las encuentran más arriba o más abajo, empezando por donde es más fácil que estén. */
 const SEARCH: Region[] = [-0.009, 0.009, -0.027, 0.027, -0.045].map((d) => [0.01, 0.926 + d, 0.28, 0.958 + d]);
+
+/** La línea del tipo está algo más abajo desde 2003. */
+const KINDS: Region[] = [0.551, 0.569].map((y) => [0.065, y, 0.74, y + 0.05]);
 
 let finder: ort.InferenceSession, eye: ort.InferenceSession, text: ort.InferenceSession, letters: string[];
 /** Una parte del índice: empieza en la fila «from» y lleva los identificadores, las ilustraciones y a qué carta corresponde cada imagen. */
@@ -105,15 +111,18 @@ async function findAll(photo: Pixels): Promise<Spot[]> {
   return best(l);
 }
 
-interface Look { quad: Quad; vec: Float32Array; kind: number[] }
+interface Look { quad: Quad; vec: Float32Array; kind: number[]; border: Border }
+/** Nota a partir de la cual se cree el color del borde. */
+const EDGE = 0.9;
 /** La huella de cada carta, sus esquinas corregidas y si está del derecho. */
 async function eyes(photo: Pixels, quads: Quad[]): Promise<Look[]> {
   const n = EYE_W * EYE_H, x = new Float32Array(quads.length * 3 * n);
   quads.forEach((q, j) => straighten(photo, q, AROUND, EYE_W, EYE_H, (c, i, v) => { x[(j * 3 + c) * n + i] = v; }));
-  const out = await eye.run({ x: new ort.Tensor("float32", x, [quads.length, 3, EYE_H, EYE_W]) }), vec = out.huella.data as Float32Array, at = out.esquinas.data as Float32Array, kind = out.tipo.data as Float32Array;
+  const out = await eye.run({ x: new ort.Tensor("float32", x, [quads.length, 3, EYE_H, EYE_W]) }), vec = out.huella.data as Float32Array, at = out.esquinas.data as Float32Array, kind = out.tipo.data as Float32Array, edge = out.borde?.data as Float32Array | undefined;
+  const part = (v: Float32Array, j: number) => { const e = Array.from(v.subarray(j * 3, j * 3 + 3), Math.exp), all = e[0] + e[1] + e[2]; return e.map((x) => x / all); };
   return quads.map((q, j) => {
-    const card = [0, 1, 2, 3].map((i) => [(at[j * 8 + i * 2] - MX) / (1 - 2 * MX), (at[j * 8 + i * 2 + 1] - MY) / (1 - 2 * MY)]), e = Array.from(kind.subarray(j * 3, j * 3 + 3), Math.exp), all = e[0] + e[1] + e[2];
-    return { quad: onPhoto(q, card), vec: vec.slice(j * DIM, (j + 1) * DIM), kind: e.map((v) => v / all) };
+    const card = [0, 1, 2, 3].map((i) => [(at[j * 8 + i * 2] - MX) / (1 - 2 * MX), (at[j * 8 + i * 2 + 1] - MY) / (1 - 2 * MY)]), [black, white] = edge ? part(edge, j) : [0, 0];
+    return { quad: onPhoto(q, card), vec: vec.slice(j * DIM, (j + 1) * DIM), kind: part(kind, j), border: black > EDGE ? "black" : white > EDGE ? "white" : null };
   });
 }
 /** Cuánto se ha movido la esquina que más, en anchos de carta. */
@@ -165,7 +174,7 @@ async function crop(photo: Pixels, q: Quad): Promise<Blob> {
   paint.putImageData(out, 0, 0);
   return small.convertToBlob({ type: "image/jpeg", quality: 0.82 });
 }
-const close = async (photo: Pixels, l: Look, vec = l.vec, cut = true): Promise<CardRead> => ({ quad: l.quad, arts: nearest(vec), real: 1 - l.kind[2], crop: cut ? await crop(photo, l.quad) : new Blob() });
+const close = async (photo: Pixels, l: Look, vec = l.vec, cut = true): Promise<CardRead> => ({ quad: l.quad, arts: nearest(vec), real: 1 - l.kind[2], border: l.border, crop: cut ? await crop(photo, l.quad) : new Blob() });
 
 /** Lo que se lleva visto de la carta que está delante. Cada fotograma borroso falla de una manera distinta: sumados, aciertan. */
 let sum: Float32Array | null = null;
@@ -182,7 +191,8 @@ async function live(photo: Pixels, fresh: boolean, guide: Quad | null): Promise<
   const quad = one?.quad ?? guide;
   if (!quad) { sum = null; return { spots, seen: null }; }
   const [look] = await study(photo, [quad]);
-  if (!one && look.kind[2] > 0.25) { if (fresh) sum = null; return { spots, seen: null }; }
+  // Una mano o una caja también tienen esquinas: si el ojo no ve una carta, no la hay.
+  if (look.kind[2] > (one ? 0.5 : 0.25)) { if (fresh) sum = null; return { spots, seen: null }; }
   return { spots, seen: await close(photo, look, blend(look.vec, fresh)) };
 }
 
@@ -230,7 +240,11 @@ port.onmessage = ({ data }) => {
         if (photo?.of !== data.of) throw new Error("Esa foto ya no está.");
         for (const l of data.quads.length ? await study(photo.pixels, data.quads) : []) cards.push(await close(photo.pixels, l, l.vec, data.crop));
         port.postMessage({ id, cards });
-      } else { const photo = pixels(data.print); data.print.close(); port.postMessage({ id, lines: await readBottom(photo, data.quad, data.search) }); }
+      } else {
+        const own = "kind" in data ? data.kind : data.print, photo = pixels(own);
+        own.close();
+        port.postMessage({ id, lines: "kind" in data ? await read(photo, data.quad, KINDS) : await readBottom(photo, data.quad, data.search) });
+      }
     } catch (e) {
       port.postMessage({ id, error: e instanceof Error ? e.message : String(e) });
     }
