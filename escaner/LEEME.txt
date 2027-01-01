@@ -1,0 +1,8 @@
+Datos del escáner de Grimorio. Los mantiene al día .github/workflows/escaner.yml.
+
+busca.onnx (encuentra las cartas de una foto) y ojo.onnx (dice cuál es cada una): modelos propios, entrenados en GitHub con el código de escaner/entreno.
+  Parten de MobileNetV4, ya entrenado con ImageNet (timm, licencia Apache 2.0). Aprenden con fotos inventadas a partir de las imágenes de Scryfall y con fondos de COCO 2017 (anotaciones CC-BY 4.0).
+  Como punto de partida de cada ilustración se usó el índice anterior, hecho con modelos de dhvazquez (Hugging Face, MIT) y datos de maxhille/mtg-gallery-creator (CC-BY 4.0).
+indice-*.bin y nuevas*.bin: 156 bytes por imagen. Son números que resumen el aspecto de cada carta; de ahí no se puede sacar la imagen.
+texto.onnx y letras.json: lector PP-OCRv3 de PaddleOCR, por RapidOCR, licencia Apache 2.0.
+ediciones-es.json: expansiones que se imprimieron en español.
