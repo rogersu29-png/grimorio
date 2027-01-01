@@ -2,6 +2,7 @@
 import * as ort from "onnxruntime-web/wasm";
 import { around, best, flip, main, onPhoto, sizeOf, straighten, type Pixels, type Quad, type Region, type Spot } from "./geometry";
 import { readPrinted, type ArtHit, type Line } from "./match";
+import { DIM, Prints } from "./dot";
 
 /**
  * Hay dos hilos con este mismo código. El «ojo» busca las cartas y dice cuáles son; el «lector» lee lo impreso abajo, que tarda más,
@@ -34,7 +35,7 @@ ort.env.wasm.numThreads = 1; // GitHub Pages no permite repartir el trabajo entr
 ort.env.logLevel = "error";
 /** Lo que mira el ojo: la carta recta con un poco de alrededor, para poder corregir las esquinas. */
 const EYE_W = 160, EYE_H = 224, MX = 0.06, MY = (1 - ((1 - 2 * MX) * EYE_W * 88) / 63 / EYE_H) / 2, AROUND: Region = [-MX / (1 - 2 * MX), -MY / (1 - 2 * MY), 1 + MX / (1 - 2 * MX), 1 + MY / (1 - 2 * MY)];
-const DIM = 128, ROW = 16 + 8 + 4 + DIM, CELL = 8, ALL: Region = [0, 0, 1, 1];
+const ROW = 16 + 8 + 4 + DIM, CELL = 8, ALL: Region = [0, 0, 1, 1];
 /** Puntos de la imagen donde se buscan las cartas: con una basta menos que con una página entera. */
 const LIVE = 110_000, WIDE = 200_000;
 /** Nota a partir de la cual hay una carta. */
@@ -44,15 +45,9 @@ const LINES: Region[] = [[26 / 745, 962 / 1040, 298 / 745, 995.3 / 1040], [26 / 
 const SEARCH: Region[] = [-0.009, 0.009, -0.027, 0.027, -0.045].map((d) => [0.01, 0.926 + d, 0.28, 0.958 + d]);
 
 let finder: ort.InferenceSession, eye: ort.InferenceSession, text: ort.InferenceSession, letters: string[];
-interface Block { es: boolean; n: number; ids: Uint8Array; arts: Uint32Array; oracles: Uint8Array; vecs: Int8Array; norm: Float32Array; sims: Float32Array }
-let blocks: Block[] = [];
-
-/** Cada archivo lleva seguidos los identificadores, las ilustraciones, a qué carta corresponden y los valores de todas sus imágenes. */
-function block(buf: ArrayBuffer, es: boolean): Block {
-  const n = buf.byteLength / ROW, vecs = new Int8Array(buf, n * 28, n * DIM), norm = new Float32Array(n);
-  for (let i = 0, p = 0; i < n; i++) { let s = 0; for (let d = 0; d < DIM; d++, p++) s += vecs[p] * vecs[p]; norm[i] = 1 / Math.sqrt(s || 1); }
-  return { es, n, ids: new Uint8Array(buf, 0, n * 16), arts: new Uint32Array(buf.slice(n * 16, n * 24)), oracles: new Uint8Array(buf, n * 24, n * 4), vecs, norm, sims: new Float32Array(n) };
-}
+/** Una parte del índice: empieza en la fila «from» y lleva los identificadores, las ilustraciones y a qué carta corresponde cada imagen. */
+interface Block { es: boolean; n: number; from: number; ids: Uint8Array; arts: Uint32Array; oracles: Uint8Array }
+let blocks: Block[] = [], prints: Prints;
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0")), hex = (b: Uint8Array) => Array.from(b, (v) => HEX[v]).join("");
 function uuid(b: Block, i: number) { const h = hex(b.ids.subarray(i * 16, i * 16 + 16)); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; }
 
@@ -62,8 +57,16 @@ async function load(files: Record<string, ArrayBuffer>) {
   if (files["texto.onnx"]) { text = await open("texto.onnx"); letters = ["", ...JSON.parse(new TextDecoder().decode(files["letras.json"])) as string[], " "]; return 0; }
   [finder, eye] = [await open("busca.onnx"), await open("ojo.onnx")];
   // Las cartas en español van aparte.
-  blocks = Object.keys(files).filter((n) => /^(indice|nuevas).*\.bin$/.test(n) && files[n].byteLength).map((n) => block(files[n], n.includes("-es")));
-  return blocks.reduce((n, b) => n + b.n, 0);
+  const names = Object.keys(files).filter((n) => /^(indice|nuevas).*\.bin$/.test(n)), total = names.reduce((n, f) => n + files[f].byteLength / ROW, 0);
+  let from = 0;
+  prints = new Prints(total);
+  blocks = names.map((name) => {
+    const buf = files[name], n = buf.byteLength / ROW, b: Block = { es: name.includes("-es"), n, from, ids: new Uint8Array(buf.slice(0, n * 16)), arts: new Uint32Array(buf.slice(n * 16, n * 24)), oracles: new Uint8Array(buf.slice(n * 24, n * 28)) };
+    prints.add(new Int8Array(buf, n * 28, n * DIM));
+    from += n;
+    return b;
+  });
+  return total;
 }
 
 const canvas = new OffscreenCanvas(1, 1), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -127,19 +130,15 @@ async function study(photo: ImageBitmap, quads: Quad[]): Promise<Look[]> {
 
 /** Las ilustraciones más parecidas, cada una con todas las versiones que la llevan: primero las que más se parecen. */
 function nearest(v: Float32Array, count = 6): ArtHit[] {
-  for (const { n, vecs, norm, sims } of blocks) for (let i = 0, p = 0; i < n; i++) {
-    let t = 0;
-    for (const end = p + DIM; p < end; p += 8) { const d = p & 127; t += vecs[p] * v[d] + vecs[p + 1] * v[d + 1] + vecs[p + 2] * v[d + 2] + vecs[p + 3] * v[d + 3] + vecs[p + 4] * v[d + 4] + vecs[p + 5] * v[d + 5] + vecs[p + 6] * v[d + 6] + vecs[p + 7] * v[d + 7]; }
-    sims[i] = t * norm[i];
-  }
-  const out: ArtHit[] = [];
+  const sims = prints.compare(v), out: ArtHit[] = [];
   while (out.length < count) {
-    let k = -1, at = 0, sim = -1;
-    blocks.forEach((b, j) => { const s = b.sims; for (let i = 0; i < b.n; i++) if (s[i] > sim) { sim = s[i]; k = j; at = i; } });
-    if (k < 0) break;
-    const a = blocks[k].arts[at * 2], z = blocks[k].arts[at * 2 + 1], all: [string, number][] = [], top = blocks[k];
-    for (const b of blocks) for (let i = 0; i < b.n; i++) if (b.arts[i * 2] === a && b.arts[i * 2 + 1] === z) { all.push([uuid(b, i), b.sims[i]]); b.sims[i] = -2; }
-    out.push({ sim, es: top.es, art: a.toString(16).padStart(8, "0") + z.toString(16).padStart(8, "0"), oracle: hex(top.oracles.subarray(at * 4, at * 4 + 4)), ids: [...new Set(all.sort((p, q) => q[1] - p[1]).map((p) => p[0]))].slice(0, 120) });
+    let at = -1, sim = -1;
+    for (let i = 0; i < sims.length; i++) if (sims[i] > sim) { sim = sims[i]; at = i; }
+    const top = blocks.find((b) => at >= b.from && at < b.from + b.n);
+    if (!top) break;
+    const k = at - top.from, a = top.arts[k * 2], z = top.arts[k * 2 + 1], all: [string, number][] = [];
+    for (const b of blocks) for (let i = 0; i < b.n; i++) if (b.arts[i * 2] === a && b.arts[i * 2 + 1] === z) { all.push([uuid(b, i), sims[b.from + i]]); sims[b.from + i] = -2; }
+    out.push({ sim, es: top.es, art: a.toString(16).padStart(8, "0") + z.toString(16).padStart(8, "0"), oracle: hex(top.oracles.subarray(k * 4, k * 4 + 4)), ids: [...new Set(all.sort((p, q) => q[1] - p[1]).map((p) => p[0]))].slice(0, 120) });
   }
   return out;
 }

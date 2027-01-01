@@ -1,6 +1,6 @@
 import type { Card } from "../api";
 import { toDataUrl } from "./camera";
-import { around, inRows, sizeOf, type Quad } from "./geometry";
+import { around, inRows, overlap, sizeOf, type Quad } from "./geometry";
 import { NOTHING, keyOf, matches, readPrinted, rival, type ArtHit } from "./match";
 import { artCards, printsIts, resolve, type Scanner, type Seen, type Sets } from "./scanner";
 
@@ -12,6 +12,9 @@ export interface BoxCard {
 }
 /** Una carta vista en la foto. Llega dos veces: en cuanto se reconoce, y cuando se sabe su nombre, su edición y su precio. */
 export interface Found { /** Su puesto en la foto, por filas. */ at: number; quad: Quad; /** Se está seguro de qué carta es. */ sure: boolean; seen: Seen; card: Omit<BoxCard, "id" | "times"> | null }
+
+/** Lo que ya se sabía de una carta justo antes de la foto, por el vídeo. */
+export interface Hint { quad: Quad; arts: ArtHit[] }
 
 const sim = (arts: ArtHit[]) => arts[0]?.sim ?? 0;
 /** Aquí se decide una compra: ante la duda se pregunta. Es más estricto que con una foto de una sola carta. */
@@ -46,8 +49,11 @@ async function cutFoot(photo: ImageBitmap, q: Quad): Promise<[ImageBitmap, Quad]
   return [await createImageBitmap(photo, x, y, Math.max(1, w), Math.max(1, h)), q.map(([a, b]) => [a - x, b - y]) as Quad];
 }
 
-/** Busca las cartas de la foto y dice cuál es cada una, según las va sabiendo. Devuelve cuántas hay. */
-export async function readBox(s: Scanner, shot: ImageBitmap, sets: Sets, set: string, on: { found: (l: Quad[]) => void; read: (f: Found) => void }, stopped: () => boolean): Promise<number> {
+/**
+ * Busca las cartas de la foto y dice cuál es cada una, según las va sabiendo. Devuelve cuántas hay.
+ * «before»: lo que se veía en el vídeo. Si una carta sale movida en la foto, pero antes se reconoció ahí mismo y en la foto también se parece, vale lo de antes.
+ */
+export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], sets: Sets, set: string, on: { found: (l: Quad[]) => void; read: (f: Found) => void }, stopped: () => boolean): Promise<number> {
   const first = await s.find(shot), spots = inRows(first.found);
   let photo = first.photo, count = 0;
   const asking: Promise<void>[] = [];
@@ -59,16 +65,16 @@ export async function readBox(s: Scanner, shot: ImageBitmap, sets: Sets, set: st
       photo = r.photo;
       if (stopped()) return 0;
       for (const [j, c] of r.cards.entries()) {
-        const at = i + j, quad = c.quad, sure = firm(c.arts);
+        const at = i + j, quad = c.quad, arts = firm(c.arts) ? c.arts : before.find((b) => firm(b.arts) && overlap(b.quad, quad, 0.3) && c.arts.some((a) => keyOf(a) === keyOf(b.arts[0])))?.arts ?? c.arts, sure = firm(arts);
         // Un hueco vacío de la página también tiene cuatro esquinas.
-        if (c.real < 0.5 || (!sure && sim(c.arts) < FAINT && c.real < 0.85)) continue;
+        if (c.real < 0.5 || (!sure && sim(arts) < FAINT && c.real < 0.85)) continue;
         count++;
-        const seen: Seen = { arts: c.arts, printed: NOTHING };
+        const seen: Seen = { arts, printed: NOTHING };
         on.read({ at, quad, sure, seen, card: null });
         const foot = sizeOf(quad)[0] >= LEGIBLE ? await cutFoot(photo, quad) : null;
         // La consulta y la lectura van por su lado: mientras vuelven, ya se están mirando las demás.
         asking.push((async () => {
-          const picture = await toDataUrl(c.crop), tell = (known: Named) => { if (!stopped()) on.read({ at, quad, sure, seen, card: { art: keyOf(c.arts[0]), photo: picture, seen, ...known } }); };
+          const picture = await toDataUrl(c.crop), tell = (known: Named) => { if (!stopped()) on.read({ at, quad, sure, seen, card: { art: keyOf(arts[0]), photo: picture, seen, ...known } }); };
           try {
             let known = await name(seen, sure, sets, set);
             if (foot && (known.state === "ask" || known.state === "none" || (known.state === "pick" && known.options.some((o) => printsIts(o, sets))))) {

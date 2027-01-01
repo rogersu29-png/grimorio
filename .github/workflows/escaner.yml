@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [escaner/**, .github/workflows/escaner.yml]
+    paths: [escaner/preparar.py, .github/workflows/escaner.yml]
 permissions:
   contents: write
   actions: write
@@ -26,8 +26,8 @@ jobs:
       - name: Traer lo que ya hay
         run: |
           mkdir -p datos
-          if git fetch -q --depth 1 origin escaner-datos; then git archive FETCH_HEAD | tar -x -C datos
-          elif git fetch -q --depth 1 origin datos-temporales; then git archive FETCH_HEAD cartas.bin cartas-es.bin | tar -x -C datos || true; fi
+          git fetch -q --depth 1 origin escaner-datos
+          git archive FETCH_HEAD | tar -x -C datos
           ls -la datos
       - name: Añadir las cartas nuevas
         run: |
