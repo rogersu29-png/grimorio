@@ -48,9 +48,10 @@ def inclina(r, fuerza, w, h):
     return f
 def funda(r, p):
     if r.random() > p: return None
+    if r.random() < .12: return np.full(3, r.uniform(.3, 1)), r.uniform(.1, .22), r.uniform(.05, .45), r.uniform(0, .3)  # plástico rígido
     return (r.uniform(0, 1, 3) * r.uniform(.05, 1) if r.random() < .7 else np.full(3, r.uniform(0, 1))), r.uniform(.03, .11), r.uniform(.5, 1), r.uniform(0, .25) if r.random() < .5 else 0
 def giro(r, ancho=.14):
-    k = r.random(); return r.uniform(-math.pi, math.pi) if k < .07 else (r.normal(0, ancho) + (math.pi if k < .11 else r.choice([-1, 1]) * math.pi / 2 if k < .15 else 0))
+    k = r.random(); return r.uniform(-math.pi, math.pi) if k < .12 else (r.normal(0, ancho) + (math.pi if k < .18 else r.choice([-1, 1]) * math.pi / 2 if k < .26 else 0))
 def dedos(s, qs):
     r = s.r
     for _ in range(r.integers(1, 4)):
@@ -85,7 +86,7 @@ def escena(r, w, h, carta, foto):
         c = nueva()
         if r.random() < .05: c = gasta(c, r)
         return pegatina(c, r) if r.random() < eti else c
-    k = r.random(); s = Escena(r, w, h, fondo_); m = min(w, h * 63 / 88); p = inclina(r, .16 if k < .45 else .22 if k > .8 else .12, w, h); fp = r.choice([0, 0, .9])
+    k = r.random(); s = Escena(r, w, h, fondo_); m = min(w, h * 63 / 88); p = inclina(r, (.16 if k < .45 else .22 if k > .8 else .12) * (1 if r.random() < .7 else 2), w, h); fp = r.choice([0, 0, .9])
     if k < .42:  # una carta
         if r.random() < .25:
             for _ in range(r.integers(1, 5)): a = r.uniform(.2, .6) * m; s.pon(carta(), p(cuadro(a, r.uniform([0, 0], [w, h]), giro(r, .5))), funda(r, fp), r.uniform(0, .5))
@@ -101,7 +102,7 @@ def escena(r, w, h, carta, foto):
         for i in range(fi):
             for j in range(co):
                 if r.random() < (.07 if fi * co > 2 else 0): continue
-                u = np.array([-U / 2 + gx + .5 + j * (1 + gx), -V / 2 + gy + alto / 2 + i * (alto + gy)]) + r.normal(0, .012, 2); a = g + r.normal(0, .012) + (math.pi if r.random() < .02 else 0)
+                u = np.array([-U / 2 + gx + .5 + j * (1 + gx), -V / 2 + gy + alto / 2 + i * (alto + gy)]) + r.normal(0, .012, 2); a = g + r.normal(0, .012) + (math.pi if r.random() < .05 else 0)
                 if r.random() < .03: a += math.pi / 2 * r.choice([-1, 1])
                 s.pon(carta(), p(cuadro(an * r.uniform(.97, 1) if hoja else an, (u * an) @ R + c, a)), f0, 0 if hoja else r.uniform(0, .4))
         if hoja:

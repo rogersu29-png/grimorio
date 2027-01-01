@@ -3,7 +3,7 @@ Uso: busca.py entrena RONDA RONDAS MINUTOS TRABAJADOR | busca.py prueba | busca.
 import math, os, sys, time, numpy as np, cv2, torch, torch.nn as nn, torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from escenas import *; from datosred import *
-DATOS = os.environ.get("DATOS", "datos"); SAL = os.environ.get("SAL", "sale"); os.makedirs(SAL, exist_ok=True); RED = os.environ.get("RED", "mobilenetv4_conv_small.e2400_r224_in1k"); C = 96; PASO = 8
+DESDE = float(os.environ.get("DESDE", 0)); DATOS = os.environ.get("DATOS", "datos"); SAL = os.environ.get("SAL", "sale"); os.makedirs(SAL, exist_ok=True); RED = os.environ.get("RED", "mobilenetv4_conv_small.e2400_r224_in1k"); C = 96; PASO = 8
 MEAN, STD = torch.tensor([.485, .456, .406]).view(1, 3, 1, 1), torch.tensor([.229, .224, .225]).view(1, 3, 1, 1)
 TAM = [(384, 512)] * 4 + [(512, 384), (288, 384), (320, 448), (448, 448)]
 def di(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
@@ -64,13 +64,13 @@ def prueba(o):
         with torch.inference_mode(): a, e = o(entra(torch.from_numpy(im[None])))
         L = halla(torch.sigmoid(a)[0].numpy(), e[0].numpy()); T[0] += len(q); us = set()
         for z in q:
-            m = [(np.hypot(*(z - p).T).mean() / np.hypot(*(z[1] - z[0])), i) for i, (_, p) in enumerate(L)]
+            m = [(min(np.hypot(*(z - p).T).mean(), np.hypot(*(z - np.roll(p, 2, 0)).T).mean()) / np.hypot(*(z[1] - z[0])), i) for i, (_, p) in enumerate(L)]
             if m and min(m)[0] < .15: T[1] += 1; T[2] += min(m)[0]; us.add(min(m)[1])
         de = [i for i in range(len(L)) if i not in us and not any(np.hypot(*(L[i][1].mean(0) - z.mean(0))) < np.hypot(*(z[1] - z[0])) * .5 for z in k)]; T[3] += len(de); T[4] += len(L)
     di(f"cartas {T[0]:.0f}: encontradas {T[1] / T[0] * 100:.1f}%, esquinas a {T[2] / max(1, T[1]) * 100:.2f}% del ancho, de más {T[3] / max(1, T[4]) * 100:.1f}%"); o.train()
 def entrena(ronda, rondas, minutos, quien):
-    torch.manual_seed(ronda * 100 + quien); o = Busca(ronda == 1 and not os.environ.get("SINRED"))
-    if ronda > 1: o.load_state_dict(torch.load(f"{SAL}/media.pt")["red"])
+    torch.manual_seed(ronda * 100 + quien); o = Busca(ronda == 1 and not DESDE and not os.environ.get("SINRED"))
+    if ronda > 1 or DESDE: o.load_state_dict(torch.load(f"{SAL}/media.pt")["red"])
     o = o.to(memory_format=torch.channels_last).train(); cue = [p for n, p in o.named_parameters() if n.startswith("cuerpo")]; cab = [p for n, p in o.named_parameters() if not n.startswith("cuerpo")]; MAXL = (1e-3, 2e-3)
     op = torch.optim.AdamW([dict(params=cue), dict(params=cab)], lr=1e-3, weight_decay=.02); mem = f"{SAL}/op.pt"
     if ronda > 1 and os.path.exists(mem):
@@ -80,12 +80,13 @@ def entrena(ronda, rondas, minutos, quien):
     for X, Y, E, P, I in L:
         p = (time.time() - t0) / (minutos * 60)
         if p >= 1: break
-        lr = (.5 + .5 * math.cos(math.pi * (ronda - 1 + p) / rondas)) * .985 + .015
+        lr = (.5 + .5 * math.cos(math.pi * (DESDE + (1 - DESDE) * (ronda - 1 + p) / rondas))) * .985 + .015
         if ronda == 1: lr *= min(1, .05 + n / 300)
         for g, m in zip(op.param_groups, MAXL): g["lr"] = m * lr
         c, e = o(entra(X)); c = c[:, 0]; pr = torch.sigmoid(c).clamp(1e-5, 1 - 1e-5); pos = (Y > .999).float(); nc = max(1., pos.sum().item())
         lc = -(pos * (1 - pr) ** 2 * torch.log(pr) + (1 - pos) * (1 - Y) ** 4 * pr ** 2 * torch.log(1 - pr) * I).sum() / nc
-        le = ((e - E).abs().sum(1) * P).sum() / P.sum().clamp(min=1e-3) * P[P > 0].mean().nan_to_num(0) * 1.; l = lc + 2.5 * le
+        # Cuál es el lado de arriba lo decide después el ojo. Aquí vale empezar por cualquiera de los dos: si no, en las que se parecen del derecho y del revés saldría la media, que no es ninguna.
+        le = torch.minimum((e - E).abs().sum(1), (e - E[:, [4, 5, 6, 7, 0, 1, 2, 3]]).abs().sum(1)); le = (le * P).sum() / P.sum().clamp(min=1e-3) * P[P > 0].mean().nan_to_num(0) * 1.; l = lc + 2.5 * le
         op.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(o.parameters(), 5.); op.step(); n += 1; ims += len(X); M += [lc.item(), le.item(), 0, 1]
         if n % 200 == 0: di(f"ronda {ronda} paso {n} {ims / (time.time() - t0):.0f}/s lr {lr:.3f} centros {M[0] / M[3]:.3f} esquinas {M[1] / M[3]:.4f}"); M[:] = 0
     torch.save(dict(red={a: (b.half() if b.is_floating_point() else b) for a, b in o.state_dict().items()}, n=n), f"{SAL}/peso.pt"); torch.save(op.state_dict(), mem); di("ronda", ronda, "pasos", n)

@@ -3,6 +3,7 @@ Uso: ojo.py entrena RONDA RONDAS MINUTOS TRABAJADOR | ojo.py exporta | ojo.py in
 import math, os, sys, time, gzip, json, uuid, numpy as np, cv2, torch, torch.nn as nn, torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vistas import *; from datosred import *
+DESDE = float(os.environ.get("DESDE", 0))  # 0: empezar de cero. Otro valor: seguir con lo aprendido, a la velocidad de ese punto del recorrido
 DIM = 128; DATOS = os.environ.get("DATOS", "datos"); SAL = os.environ.get("SAL", "sale"); os.makedirs(SAL, exist_ok=True); RED = os.environ.get("RED", "mobilenetv4_conv_small.e2400_r224_in1k"); FUERA = 1200
 MEAN, STD = torch.tensor([.485, .456, .406]).view(1, 3, 1, 1), torch.tensor([.229, .224, .225]).view(1, 3, 1, 1)
 def di(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
@@ -68,8 +69,8 @@ def prueba(o, c, k, fuera, n=1000):
             s.append(f"{nom} {niv}: {(b > m).float().mean() * 100:.1f}% (buena {b.mean():.2f}, otra {m.mean():.2f}) esquinas {(q - e).norm(dim=-1).mean() * 100:.2f}% de {q.norm(dim=-1).mean() * 100:.2f}%")
     di(" | ".join(s)); o.train()
 def entrena(ronda, rondas, minutos, quien):
-    torch.manual_seed(ronda * 100 + quien); c = Cartas(DATOS); arte, k, fuera = clases(c); o = Ojo(ronda == 1 and not os.environ.get("SINRED")); A = f"{SAL}/media.pt"
-    if ronda > 1: z = torch.load(A); o.load_state_dict(z["red"]); P = z["P"].float()
+    torch.manual_seed(ronda * 100 + quien); c = Cartas(DATOS); arte, k, fuera = clases(c); o = Ojo(ronda == 1 and not DESDE and not os.environ.get("SINRED")); A = f"{SAL}/media.pt"
+    if ronda > 1 or DESDE: z = torch.load(A); o.load_state_dict(z["red"]); P = z["P"].float()
     else: P = maestros(c, arte)
     P = nn.Parameter(P); o = o.to(memory_format=torch.channels_last).train()
     cab = [p for n, p in o.named_parameters() if not n.startswith("cuerpo")]; cue = [p for n, p in o.named_parameters() if n.startswith("cuerpo")]; MAXL = (1e-3, 2e-3, 2.5e-3)
@@ -81,10 +82,10 @@ def entrena(ronda, rondas, minutos, quien):
     for X, Y, Q, T in L:
         p = (time.time() - t0) / (minutos * 60)
         if p >= 1: break
-        a = (ronda - 1 + p) / rondas; lr = (.5 + .5 * math.cos(math.pi * a)) * .985 + .015
+        a = DESDE + (1 - DESDE) * (ronda - 1 + p) / rondas; lr = (.5 + .5 * math.cos(math.pi * a)) * .985 + .015
         if ronda == 1: lr *= min(1, .05 + n / 400)
         for g, m in zip(op.param_groups, MAXL): g["lr"] = m * lr
-        h, e, t = o(entra(X)); v = Y >= 0; s = 36.; logit = h[v] @ F.normalize(P).T; y = Y[v]; mar = .18 * min(1, (ronda - 1 + p) / 1.5); logit[torch.arange(len(y)), y] -= mar; id_ = F.cross_entropy(logit * s, y, label_smoothing=.02)
+        h, e, t = o(entra(X)); v = Y >= 0; s = 36.; logit = h[v] @ F.normalize(P).T; y = Y[v]; mar = .18 * (1 if DESDE else min(1, (ronda - 1 + p) / 1.5)); logit[torch.arange(len(y)), y] -= mar; id_ = F.cross_entropy(logit * s, y, label_smoothing=.02)
         es = F.smooth_l1_loss(e[T == 0], Q[T == 0], beta=.1); ti = F.cross_entropy(t, T); l = id_ + 1.5 * es + .3 * ti
         op.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(cue + cab, 5.); op.step(); n += 1; M += [id_.item(), es.item(), ti.item(), (logit.argmax(1) == y).float().mean().item(), 1]
         if n % 300 == 0: di(f"ronda {ronda} paso {n} {n * len(X) / (time.time() - t0):.0f}/s lr {lr:.3f} identidad {M[0] / M[4]:.3f} acierta {M[3] / M[4] * 100:.1f}% esquinas {M[1] / M[4]:.4f} tipo {M[2] / M[4]:.3f}"); M[:] = 0

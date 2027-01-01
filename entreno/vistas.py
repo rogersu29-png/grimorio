@@ -40,7 +40,7 @@ def desenfoca(im, r, fuerza):
     return im
 def error(r):
     """Cuánto se equivoca quien busca las esquinas, en anchos de carta."""
-    k = r.random(); s = .006 if k < .35 else .018 if k < .75 else .04 if k < .95 else .07; c = SITIO.mean(0); q = (SITIO - c) * (1 + r.normal(0, s)) ; a = r.normal(0, s); q = q @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
+    k = r.random(); s = .006 if k < .35 else .018 if k < .7 else .04 if k < .92 else .07; c = SITIO.mean(0); q = (SITIO - c) * (1 + r.normal(0, s)) ; a = r.normal(0, s); q = q @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
     return ((q + c + r.normal(0, s * .8, 2) * ANCHO + r.normal(0, s * .7, (4, 2)) * ANCHO)).astype(np.float32)
 def luz(f, r, nivel=1.0):
     """Luz, sombras, reflejos y color, sobre una imagen de 0 a 1."""

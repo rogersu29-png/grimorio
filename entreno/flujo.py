@@ -1,7 +1,7 @@
 """Escribe el archivo de Actions para entrenar una red entre varias máquinas: cada ronda entrenan por su cuenta y luego se hace la media.
-Uso: flujo.py nombre programa máquinas rondas minutos"""
+Uso: flujo.py nombre programa máquinas rondas minutos [desde]. «desde»: seguir con lo aprendido (rama datos-temporales), con la velocidad de ese punto del recorrido."""
 import sys
-NOM, PRO, K, R, MIN = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+NOM, PRO, K, R, MIN = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]; DESDE = sys.argv[6] if len(sys.argv) > 6 else "0"
 PREP = """      - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/checkout@v4
@@ -24,6 +24,7 @@ permissions:
 env:
   GITHUB_TOKEN: ${{{{ github.token }}}}
   HILOS: 3
+  DESDE: {DESDE}
 jobs:
   entrenar:
     strategy:
@@ -33,6 +34,11 @@ jobs:
     timeout-minutes: 350
     steps:
 {PREP}"""
+if DESDE != "0": s += f"""      - name: Partir de lo aprendido
+        run: |
+          git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{{{ github.token }}}}@github.com/${{{{ github.repository }}}}.git" antes
+          mkdir -p sale && cp antes/{NOM}/media.pt sale/ && rm -rf antes
+"""
 for r in range(1, R + 1):
     s += f"""      - name: Ronda {r}
         run: python entreno/{PRO}.py entrena {r} {R} {MIN} ${{{{ matrix.w }}}}
