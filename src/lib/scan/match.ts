@@ -114,7 +114,7 @@ function bordered<T extends Print>(all: T[], border: Border | undefined): T[] {
   return l.length ? l : all;
 }
 /** Las promociones, detrás de la versión normal. */
-const usual = <T extends Print>(l: T[]) => [...l.filter((c) => !isPromo(c) && c.set_code !== "plst"), ...l.filter((c) => isPromo(c) || c.set_code === "plst")];
+const normalFirst = <T extends Print>(l: T[]) => [...l.filter((c) => !isPromo(c) && c.set_code !== "plst"), ...l.filter((c) => isPromo(c) || c.set_code === "plst")];
 
 /** De versiones que llevan impreso lo mismo y solo cambian en un sello, la normal, que es casi siempre. null: cambian en algo más, o todas llevan sello. */
 function stampless<T extends Print>(l: T[]): T | null {
@@ -147,9 +147,9 @@ export function languageOf({ arts, printed }: Reading, card: Print | null = null
 /**
  * «cards» son las fichas de todas las versiones que puede ser, y «byText», las que tienen la edición y el número leídos.
  * «set» es la expansión fijada por el usuario, si la hay. «spanish» son las expansiones que se imprimieron en español.
- * «old» dice si una versión es anterior a M15: lo que se lea abajo no puede señalarla.
+ * «old» dice si una versión es anterior a M15: lo que se lea abajo no puede señalarla. «usual» es el idioma de la app: si no se sabe el de la carta, sus versiones van delante.
  */
-export function decide<T extends Print>({ arts, printed, border }: Reading, cards: Map<string, T>, byText: T[], { set, spanish, old = () => false }: { set?: string; spanish?: Set<string>; old?: (c: T) => boolean } = {}): Verdict<T> {
+export function decide<T extends Print>({ arts, printed, border }: Reading, cards: Map<string, T>, byText: T[], { set, spanish, old = () => false, usual }: { set?: string; spanish?: Set<string>; old?: (c: T) => boolean; usual?: string } = {}): Verdict<T> {
   const inSet = (l: T[]) => (set ? l.filter((c) => c.set_code === set) : l), of = (a: ArtHit | undefined) => (a?.ids ?? []).flatMap((i) => cards.get(i) ?? []);
   // Una carta en español no puede ser de una expansión que solo salió en inglés. De las promociones no hay datos fiables: no se descartan. Si el idioma no está claro, tampoco.
   const inSpanish = printed.language ? printed.language === "es" : !!arts[0]?.es && (arts[0].lead ?? 1) >= TONGUE;
@@ -163,7 +163,8 @@ export function decide<T extends Print>({ arts, printed, border }: Reading, card
     if (all.length === 1) return { kind: "sure", card: all[0], options };
     const normal = stampless(text.length ? text : all);
     if (normal) return { kind: "sure", card: normal, options, stamped: true };
-    if (all.length) return { kind: "doubt", why: "versions", options: [...usual(text), ...usual(all.filter((c) => !text.includes(c)))] };
+    const first = (l: T[]) => (usual === "es" && spanish?.size && !printed.language && mute(arts[0]) ? [...l.filter((c) => spanish.has(c.set_code)), ...l.filter((c) => !spanish.has(c.set_code))] : l);
+    if (all.length) return { kind: "doubt", why: "versions", options: first([...normalFirst(text), ...normalFirst(all.filter((c) => !text.includes(c)))]) };
   }
   // La ilustración sola no basta. Si el texto señala una versión y su ilustración está entre las más parecidas, las dos cosas coinciden.
   const near = inSet(arts.flatMap(of)), both = near.filter(fits);

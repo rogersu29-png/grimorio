@@ -113,9 +113,9 @@ export type Sets = Map<string, { released_at: string | null }>;
 export const printsIts = (c: Card, sets: Sets) => (sets.get(c.set_code)?.released_at ?? PRINTED_SINCE) >= PRINTED_SINCE;
 
 /** Consulta las fichas de las versiones posibles y decide. Las promociones comparten edición y número impresos con la carta normal. */
-export async function resolve(seen: Seen, knownSets: Sets, set?: string): Promise<Verdict<Card>> {
+export async function resolve(seen: Seen, knownSets: Sets, set?: string, usual?: string): Promise<Verdict<Card>> {
   const { code, number } = seen.printed, sets = code ? [...knownSets.keys()].filter((s) => plain(s) === plain(code) || plain(s) === plain(`p${code}`)) : [], n = number ? String(Number(number)) : "";
   const ids = [...new Set(seen.arts.flatMap((a) => a.ids))];
   const [cards, byText, spanish] = await Promise.all([cardsOf(ids), sets.length && n ? fetchPrinted(sets, [n, `${n}p`, `${n}s`]) : Promise.resolve([]), spanishSets()]);
-  return decide(seen, new Map(cards.map((c) => [c.id, c])), byText, { set, spanish, old: (c) => !printsIts(c, knownSets) });
+  return decide(seen, new Map(cards.map((c) => [c.id, c])), byText, { set, spanish, usual, old: (c) => !printsIts(c, knownSets) });
 }

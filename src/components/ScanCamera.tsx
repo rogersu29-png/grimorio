@@ -30,8 +30,10 @@ interface Job { art: string; printed: Printed | null }
 const TRY = 4, TIP = 9, SEARCH = 22;
 /** Tiempo sin ver ninguna carta antes de avisar: una carta muy desenfocada ni siquiera se distingue de la mesa. */
 const BLIND = 6000;
-/** Lo que se espera, como mucho, a saber en qué idioma está. */
-const SPOKEN = 900;
+/** Veces que se intenta leer en qué idioma está, y lo que se espera a cada una. */
+const ASKS = 3, WAIT = 900;
+/** El idioma de una ilustración, mientras se averigua. */
+interface Voice { tries: number; said: "es" | "en" | null; now: Promise<unknown> | null }
 /** Con la carta ya apuntada o sin nada delante no hace falta mirar tan seguido: gasta menos batería. */
 const REST = 350;
 
@@ -95,12 +97,20 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     let on = true, calm = false, closer = false, same = false, fresh = true, lost = 0, seenAt = performance.now();
     /** Lo impreso abajo se lee aparte, sin parar el vídeo: cuando acaba, se apunta al fotograma que toque si sigue la misma carta. */
     const job: { now: Job | null } = { now: null };
-    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed ?? NOTHING, border: g.border }, use.current.setMap, use.current.set);
+    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed ?? NOTHING, border: g.border }, use.current.setMap, use.current.set, use.current.usual);
     /** En qué idioma está cada ilustración que se ha visto, leyendo la línea del tipo. Solo si por su aspecto no se sabe. */
-    const tongues = new Map<string, Promise<"es" | "en" | null>>();
+    const voices = new Map<string, Voice>();
+    const listen = (art: string, photo: ImageBitmap, quad: Quad) => {
+      const v = voices.get(art) ?? { tries: 0, said: null, now: null };
+      voices.set(art, v);
+      if (v.said || v.now || v.tries >= ASKS) return null;
+      v.tries++;
+      return (v.now = s.tongue(photo, quad).then((t) => { v.said = t; }).catch(() => undefined).finally(() => { v.now = null; }));
+    };
     const spoken = async (g: Glance & { printed: Printed }): Promise<Glance & { printed: Printed }> => {
-      const reading = g.printed.language ? undefined : tongues.get(artOf(g.arts)), language = reading && await Promise.race([reading, new Promise<null>((ok) => setTimeout(() => ok(null), SPOKEN))]);
-      return language ? { ...g, printed: { ...g.printed, language } } : g;
+      const v = g.printed.language ? undefined : voices.get(artOf(g.arts));
+      if (v?.now) await Promise.race([v.now, new Promise((ok) => setTimeout(ok, WAIT))]);
+      return v?.said ? { ...g, printed: { ...g.printed, language: v.said } } : g;
     };
     const keep = async (g: Glance, verdict: Verdict<Card> | null) => {
       const photo = await toDataUrl(g.photo);
@@ -142,8 +152,10 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
         const r = step.agree >= 2 ? await byText(step.glance) : null;
         return !on ? undefined : r ? compare(step.glance, r) : setNow({ kind: "same" });
       }
-      const g = await spoken(step.glance);
+      const g = await spoken(step.glance), voice = voices.get(step.art);
       if (!on) return;
+      // Todavía no se ha leído el idioma, y hay más fotogramas para intentarlo.
+      if (voice && !g.printed.language && voice.tries < ASKS && !step.last) return setNow({ kind: "edition" });
       let r: Verdict<Card>;
       try { r = await ask(g); } catch { return on ? keep(g, null) : undefined; }
       if (!on) return;
@@ -163,8 +175,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
         if (at) seenAt = performance.now();
         let printed: Printed | null = null;
         if (job.now?.printed) { if (seen && job.now.art === artOf(seen.arts)) printed = job.now.printed; job.now = null; }
-        const readings: Promise<unknown>[] = [], art = seen && artOf(seen.arts);
-        if (seen && sureOf(seen.arts) && mute(seen.arts[0]) && !tongues.has(art!)) { const t = s.tongue(photo, seen.quad).catch(() => null); tongues.set(art!, t); readings.push(t); }
+        const art = seen && artOf(seen.arts), readings = [seen && sureOf(seen.arts) && mute(seen.arts[0]) ? listen(art!, photo, seen.quad) : null];
         if (seen && !job.now && (closer || same || lost >= TRY)) {
           const mine: Job = { art: art!, printed: null };
           job.now = mine;
@@ -196,7 +207,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       const r = await scanner.current!.scan(bitmap).catch((e) => { setOutcome({ kind: "message", text: errorText(e) }); return null; });
       if (r?.found) {
         setStill({ ...photo, quad: r.quad, sure: false });
-        const v = await resolve(r.seen, setMap, set).catch(() => null);
+        const v = await resolve(r.seen, setMap, set, prefs.language).catch(() => null);
         note({ ...r.seen, photo: r.crop }, await toDataUrl(r.crop), v);
         setStill({ ...photo, quad: r.quad, sure: v?.kind === "sure" });
       } else if (r) setOutcome({ kind: "message", text: "No se ve ninguna carta entera en esa foto." });

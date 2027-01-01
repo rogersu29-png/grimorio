@@ -83,7 +83,7 @@ function Review() {
     const go = async () => {
       for (const s of scans.filter((x) => x.state === "wait")) {
         try {
-          const v = await resolve(s.seen!, setMap, set);
+          const v = await resolve(s.seen!, setMap, set, prefs.language);
           update(s.id, v.kind === "sure" ? { state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, s.seen!.printed), language: languageOf(s.seen!, v.card, prefs.language), stamped: v.stamped } : v.kind === "doubt" ? { state: "pick", why: v.why, options: v.options.slice(0, 60) } : { state: "none" });
         } catch { return; }
       }
