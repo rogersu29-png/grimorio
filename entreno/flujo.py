@@ -1,7 +1,8 @@
 """Escribe el archivo de Actions para entrenar una red entre varias máquinas: cada ronda entrenan por su cuenta y luego se hace la media.
-Uso: flujo.py nombre programa máquinas rondas minutos [desde]. «desde»: seguir con lo aprendido (rama datos-temporales), con la velocidad de ese punto del recorrido."""
+Uso: flujo.py nombre programa máquinas rondas minutos [desde [ejecución ronda]]. «desde»: seguir con lo aprendido, con la velocidad de ese punto del recorrido.
+Lo aprendido se toma de la rama datos-temporales o, si se dice, de esa ronda de otra ejecución."""
 import sys
-NOM, PRO, K, R, MIN = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]; DESDE = sys.argv[6] if len(sys.argv) > 6 else "0"
+NOM, PRO, K, R, MIN = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]; DESDE = sys.argv[6] if len(sys.argv) > 6 else "0"; DE = sys.argv[7:9]
 PREP = """      - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/checkout@v4
@@ -34,7 +35,10 @@ jobs:
     timeout-minutes: 350
     steps:
 {PREP}"""
-if DESDE != "0": s += f"""      - name: Partir de lo aprendido
+if DE: s += f"""      - name: Partir de lo aprendido
+        run: python entreno/junta.py {NOM} {DE[1]} {K} {DE[0]}
+"""
+elif DESDE != "0": s += f"""      - name: Partir de lo aprendido
         run: |
           git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{{{ github.token }}}}@github.com/${{{{ github.repository }}}}.git" antes
           mkdir -p sale && cp antes/{NOM}/media.pt sale/ && rm -rf antes
@@ -55,6 +59,7 @@ for r in range(1, R + 1):
         if: matrix.w == 0
         run: |
           python entreno/{PRO}.py exporta
+          rm -rf fuera
           git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{{{ github.token }}}}@github.com/${{{{ github.repository }}}}.git" fuera
           mkdir -p fuera/{NOM} && cp sale/*.onnx fuera/{NOM}/
           python -c "import torch; torch.save({{k: ({{a: (b.half() if b.is_floating_point() else b) for a, b in v.items()}} if isinstance(v, dict) else v.half() if torch.is_tensor(v) else v) for k, v in torch.load('sale/media.pt').items()}}, 'fuera/{NOM}/media.pt')"

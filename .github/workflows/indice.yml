@@ -5,6 +5,9 @@ on:
     paths: [entreno/orden-indice.json]
 permissions:
   contents: write
+  actions: read
+env:
+  GITHUB_TOKEN: ${{ github.token }}
 jobs:
   indice:
     runs-on: ubuntu-latest
@@ -19,7 +22,11 @@ jobs:
         with: { path: datos, key: "cartas-${{ hashFiles('entreno/datos.py') }}", fail-on-cache-miss: true }
       - run: |
           git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
-          mkdir -p sale && cp fuera/ojo/media.pt sale/ && python entreno/ojo.py indice && python entreno/ojo.py exporta && python entreno/ojo.py calibra 2>&1 | tee sale/registro.txt
+          mkdir -p sale
+          # {"ejecucion": …, "ronda": …, "maquinas": …}: con los pesos de esa ronda. Sin eso, con los de la rama.
+          read -r E R K < <(python -c "import json; o = json.load(open('entreno/orden-indice.json')); print(o.get('ejecucion', 0), o.get('ronda', 0), o.get('maquinas', 0))")
+          if [ "$E" != 0 ]; then python entreno/junta.py ojo "$R" "$K" "$E" && cp sale/media.pt fuera/ojo/media.pt; else cp fuera/ojo/media.pt sale/; fi
+          python entreno/ojo.py indice && python entreno/ojo.py exporta && python entreno/ojo.py calibra 2>&1 | tee sale/registro.txt
           cp sale/indice-*.bin sale/ojo.onnx sale/calibra.json.gz sale/versiones.json.gz sale/registro.txt fuera/ojo/ && cp datos/filas.json.gz fuera/filas.json.gz
           cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Índice de cartas (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))

@@ -66,7 +66,7 @@ def maestros(c, arte):
 def huellas(o, ims, lote=128): return torch.cat([o(entra(torch.from_numpy(np.stack(ims[i:i + lote]))))[0] for i in range(0, len(ims), lote)])
 def prueba(o, c, k, fuera, n=1000):
     """Aciertos a la primera entre 16.000 cartas, con fotos simuladas cada vez peores. «nuevas»: ilustraciones que no ha visto al entrenar."""
-    o.eval(); r = np.random.default_rng(5); ap = [int(i) for i in c.vale if k[i] in fuera]; r.shuffle(ap); ap = ap[:n]; vi = [int(i) for i in r.choice(c.vale, n)]; gal = sorted(set(ap) | set(vi) | {int(i) for i in r.choice(c.vale, min(len(c.vale), 14000), replace=False)})
+    o.eval(); r = np.random.default_rng(5); vale = np.array([i for i in c.vale if not dorso(c.filas[i])]); ap = [int(i) for i in vale if k[i] in fuera]; r.shuffle(ap); ap = ap[:n]; vi = [int(i) for i in r.choice(vale, n)]; gal = sorted(set(ap) | set(vi) | {int(i) for i in r.choice(vale, min(len(vale), 14000), replace=False)})
     G = huellas(o, [limpia(c[i]) for i in gal]); kg = torch.tensor(k[gal]); s = []
     for nom, l in (("vistas", vi), ("nuevas", ap)):
         for niv in (.35, 1.):
