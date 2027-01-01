@@ -178,7 +178,7 @@ function CardSheet({ card, finish, onFinish, part, onPart, versions, state, orac
           </div>
           {more && oracle && <div className="about flex flex-col gap-2 text-sm text-muted-foreground">
             {legal.length > 0 && <p>Se puede jugar en {legal.map((f) => (oracle.legalities[f] === "legal" ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} (${LEGALITY_LABELS[oracle.legalities[f]].toLowerCase()})`)).join(", ")}.</p>}
-            {oracle.oracle_text && <p>{!translated ? "Aún no está en español. Se muestra el original en inglés." : !spanish ? "Texto vigente, en inglés." : own ? "No hay texto oficial en español de esta carta. Este es una traducción hecha para Grimorio del texto vigente en inglés: si hay duda, vale el original." : `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original.`}</p>}
+            {oracle.oracle_text && <p>{!translated ? "Aún no está en español. Se muestra el original en inglés." : !spanish ? "Texto vigente, en inglés." : own ? "No hay texto oficial en español de esta carta. Esta es una traducción hecha para Grimorio del texto vigente en inglés: si hay duda, vale el original." : `Texto impreso en ${setMap.get(oracle.es_set ?? "")?.name ?? "la edición española"}. Si las reglas cambiaron después, vale el original.`}</p>}
           </div>}
         </div>
 
