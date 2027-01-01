@@ -100,11 +100,43 @@ def gasta(im, r):
     n = cv2.resize(r.uniform(0, 1, (r.integers(20, 70), r.integers(15, 50))).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR); k = (np.clip(1 - d / an, 0, 1) * (n > r.uniform(.3, .75)) * r.uniform(.4, 1)).astype(np.float32)
     for _ in range(r.integers(0, 5)): x, y = r.uniform(0, w), r.uniform(0, h); a = r.uniform(0, 3.14); l = r.uniform(.05, .5) * w; z = np.zeros((h, w), np.float32); cv2.line(z, (int(x), int(y)), (int(x + l * math.cos(a)), int(y + l * math.sin(a))), float(r.uniform(.1, .5)), 1, cv2.LINE_AA); k = np.maximum(k, z)
     k = k[..., None]; return (im.astype(np.float32) * (1 - k) + np.array([215, 225, 230], np.float32) * k).astype(np.uint8)
-def vista(im, r, otra=None, vuelta=False, nivel=1.0):
+ZONAS = ((.07, .72, .036, .098), (.07, .8, .553, .606), (.085, .915, .617, .902))  # título sin el coste, tipo sin el símbolo y texto
+ANTIGUAS = ("1993", "1997", "2003")
+def tono(im):
+    """Color del marco y de la caja de texto: para encontrar otra carta que se le parezca por fuera."""
+    h, w = im.shape[:2]; return np.concatenate([im[int(.62 * h):int(.88 * h), int(.045 * w):int(.075 * w)].mean((0, 1)), im[int(.64 * h):int(.88 * h), int(.1 * w):int(.9 * w)].mean((0, 1)) * .5])
+def traduce(im, d):
+    """La misma carta en otro idioma: con el título, el tipo y el texto de otra del mismo marco y color."""
+    h, w = im.shape[:2]; d = d if d.shape == im.shape else cv2.resize(d, (w, h), interpolation=cv2.INTER_AREA); m = np.zeros((h, w), np.float32)
+    for a, b, c, e in ZONAS: m[int(c * h):int(e * h), int(a * w):int(b * w)] = 1
+    m = cv2.GaussianBlur(m, (0, 0), .8)[..., None]; return (im * (1 - m) + d * m).astype(np.uint8)
+class Idiomas:
+    """Cartas antiguas vistas hace poco, para «traducir» otras. De esas no hay imágenes en español."""
+    def __init__(s, r, n=300): s.r, s.n, s.l = r, n, {}
+    def guarda(s, im, marco, quien):
+        l = s.l.setdefault(marco, []); e = (im, tono(im), quien)
+        if len(l) < s.n: l.append(e)
+        else: l[s.r.integers(s.n)] = e
+    def cambia(s, im, marco, quien):
+        l = s.l.get(marco, ())
+        if len(l) < 60: return im
+        c = tono(im); k = [j for j in s.r.choice(len(l), 50, replace=False) if l[j][2] != quien]; return traduce(im, l[min(k, key=lambda j: np.abs(l[j][1] - c).sum())][0])
+def grosor(im):
+    """Cuánto mide el borde blanco por cada lado (izquierda, derecha, arriba, abajo), en anchos de carta: donde la claridad cae más de golpe."""
+    h, w = im.shape[:2]; g = im.min(-1).astype(np.float32); x = np.median(g[int(.3 * h):int(.7 * h)], 0); y = np.median(g[:, int(.3 * w):int(.7 * w)], 1); a, b = int(.025 * w), int(.085 * w)
+    return [(a + 1 + int(np.argmax(p[a:b] - p[a + 2:b + 2]))) / w for p in (x, x[::-1], y, y[::-1])]
+def grosor_medio(c, n=80):
+    """Lo que mide en la cuarta edición: la mitad de sus cartas dan más y la otra mitad, menos."""
+    l = [i for i in c.vale if c.filas[i][2] == "4ed"]; return np.median([grosor(c[int(i)]) for i in l[::max(1, len(l) // n)]], 0) if l else None
+def borde_negro(im, g):
+    """Una carta de borde blanco, con el borde negro: así es la cuarta edición en español de 1995, de la que tampoco hay imágenes."""
+    h, w = im.shape[:2]; i, d, a, b = [int(round(x * w)) for x in g]; m = np.ones((h, w), np.float32); m[a:h - b, i:w - d] = 0; m = cv2.GaussianBlur(m, (0, 0), .6)[..., None]; return (im * (1 - m) + np.array([20, 18, 18], np.float32) * m).astype(np.uint8)
+def vista(im, r, otra=None, vuelta=False, nivel=1.0, blanca=False):
     """Recorte de la carta tal como lo daría la cámara. Devuelve la imagen y dónde han quedado sus esquinas de verdad."""
     if nivel == 1 and r.random() < .07: im = gasta(im, r)
     if nivel == 1 and r.random() < .1: im = pegatina(im, r)
     h, w = im.shape[:2]; q = error(r); src = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32); dst = np.roll(q, 2, 0) if vuelta else q; f = fondo(r, otra)
+    if blanca and r.random() < .3: f = np.full((H, W, 3), r.uniform(.72, 1), np.float32) * np.exp(r.normal(0, .03, 3)).astype(np.float32) + liso(r, 20)[..., None] * r.uniform(0, .05)  # borde blanco sobre una mesa clara
     if r.random() < .35:  # funda de color alrededor
         c = q.mean(0); g = (q - c) * (1 + r.uniform(.03, .12)) + c; m = cv2.fillConvexPoly(np.zeros((H, W), np.uint8), (g * 16).astype(np.int32), 255, cv2.LINE_AA, 4).astype(np.float32)[..., None] / 255; f = f * (1 - m) + (r.uniform(0, 1, 3) * r.uniform(.1, 1)).astype(np.float32) * m
     P = cv2.getPerspectiveTransform(src, dst.astype(np.float32)); ms = mascara(w, h); m = cv2.warpPerspective(ms, P, (W, H), flags=cv2.INTER_LINEAR).astype(np.float32)[..., None] / 255

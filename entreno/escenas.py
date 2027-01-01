@@ -79,9 +79,13 @@ def camara(f, r):
     if r.random() < .4: f = (f - .5) * r.uniform(.6, 1.35) + .5
     o = (np.clip(f, 0, 1) * 255).astype(np.uint8)
     return cv2.imdecode(cv2.imencode(".jpg", o, [1, int(r.integers(35, 96))])[1], 1) if r.random() < .5 else o
-def escena(r, w, h, carta, foto):
-    """Devuelve la imagen, las esquinas de las cartas que se ven y las de las que se ven a medias (ni sí ni no)."""
-    fondo_ = base(r, w, h, carta, foto); eti = r.choice([0, 0, 0, 0, 0, 0, 0, 0, 0, .15, .9]); nueva = carta
+def escena(r, w, h, carta, foto, blanca=None):
+    """Devuelve la imagen, las esquinas de las cartas que se ven y las de las que se ven a medias (ni sí ni no). «blanca»: da cartas de borde blanco."""
+    fondo_ = base(r, w, h, carta, foto)
+    if blanca and r.random() < .13:  # cartas de borde blanco sobre algo claro: el borde casi no se distingue
+        todas = carta; carta = lambda: blanca() if r.random() < .85 else todas(); fondo_ = np.empty((h, w, 3), np.float32); fondo_[:] = r.uniform(.7, 1) * np.exp(r.normal(0, .03, 3)); fondo_ += suave(r, w, h, r.choice([3, 20]))[..., None] * r.uniform(0, .06)
+        if r.random() < .5: fondo_ += r.normal(0, r.uniform(.003, .03), (h, w, 1)).astype(np.float32)
+    eti = r.choice([0, 0, 0, 0, 0, 0, 0, 0, 0, .15, .9]); nueva = carta
     def carta():
         c = nueva()
         if r.random() < .05: c = gasta(c, r)

@@ -10,7 +10,7 @@ permissions:
 env:
   GITHUB_TOKEN: ${{ github.token }}
   HILOS: 3
-  DESDE: .62
+  DESDE: 0.74
 jobs:
   entrenar:
     strategy:
@@ -29,9 +29,11 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: datos, key: "cartas-${{ hashFiles('entreno/datos.py') }}", fail-on-cache-miss: true }
       - name: Partir de lo aprendido
-        run: python entreno/junta.py ojo 8 6 53129256320
+        run: |
+          git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" antes
+          mkdir -p sale && cp antes/ojo/media.pt sale/ && rm -rf antes
       - name: Ronda 1
-        run: python entreno/ojo.py entrena 1 6 9 ${{ matrix.w }}
+        run: python entreno/ojo.py entrena 1 6 10 ${{ matrix.w }}
       - uses: actions/upload-artifact@v4
         with: { name: "ojo-1-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
       - name: Juntar 1
@@ -40,7 +42,7 @@ jobs:
         if: matrix.w == 0
         run: python entreno/ojo.py prueba
       - name: Ronda 2
-        run: python entreno/ojo.py entrena 2 6 9 ${{ matrix.w }}
+        run: python entreno/ojo.py entrena 2 6 10 ${{ matrix.w }}
       - uses: actions/upload-artifact@v4
         with: { name: "ojo-2-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
       - name: Juntar 2
@@ -59,13 +61,13 @@ jobs:
           cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "ojo, ronda 2 (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
       - name: Ronda 3
-        run: python entreno/ojo.py entrena 3 6 9 ${{ matrix.w }}
+        run: python entreno/ojo.py entrena 3 6 10 ${{ matrix.w }}
       - uses: actions/upload-artifact@v4
         with: { name: "ojo-3-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
       - name: Juntar 3
         run: python entreno/junta.py ojo 3 6
       - name: Ronda 4
-        run: python entreno/ojo.py entrena 4 6 9 ${{ matrix.w }}
+        run: python entreno/ojo.py entrena 4 6 10 ${{ matrix.w }}
       - uses: actions/upload-artifact@v4
         with: { name: "ojo-4-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
       - name: Juntar 4
@@ -84,13 +86,13 @@ jobs:
           cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "ojo, ronda 4 (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
       - name: Ronda 5
-        run: python entreno/ojo.py entrena 5 6 9 ${{ matrix.w }}
+        run: python entreno/ojo.py entrena 5 6 10 ${{ matrix.w }}
       - uses: actions/upload-artifact@v4
         with: { name: "ojo-5-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
       - name: Juntar 5
         run: python entreno/junta.py ojo 5 6
       - name: Ronda 6
-        run: python entreno/ojo.py entrena 6 6 9 ${{ matrix.w }}
+        run: python entreno/ojo.py entrena 6 6 10 ${{ matrix.w }}
       - uses: actions/upload-artifact@v4
         with: { name: "ojo-6-${{ matrix.w }}", path: sale/peso.pt, retention-days: 1, compression-level: 0 }
       - name: Juntar 6

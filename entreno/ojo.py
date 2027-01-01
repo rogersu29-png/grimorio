@@ -36,17 +36,21 @@ class Flujo(torch.utils.data.IterableDataset):
         cv2.setNumThreads(1); w = torch.utils.data.get_worker_info(); r = np.random.default_rng([s.sem, w.id if w else 0]); c = Cartas(DATOS); fo = Fondos(DATOS); arte, k, fuera = clases(c); por = {}
         for i in c.vale:
             if k[i] not in fuera and not dorso(c.filas[i]): por.setdefault(int(k[i]), []).append(int(i))
-        cl = np.array(list(por)); guarda = [c[int(i)] for i in r.choice(c.vale, 24)]
+        cl = np.array(list(por)); guarda = [c[int(i)] for i in r.choice(c.vale, 24)]; lenguas = Idiomas(r); grueso = grosor_medio(c)
         while True:
             for a in np.array_split(r.permutation(cl), max(1, len(cl) // s.lote)):
                 X, Y, Q, T = [], [], [], []
                 for y in a:
-                    l = por[int(y)]; im = c[l[r.integers(len(l))]]; z = r.random(); guarda[r.integers(24)] = im; otra = guarda[r.integers(24)]
+                    l = por[int(y)]; i = l[r.integers(len(l))]; im = c[i]; z = r.random(); guarda[r.integers(24)] = im; otra = guarda[r.integers(24)]; f = c.filas[i]; blanca = f[8] == "white"
+                    if f[5] == "en" and f[7] in ANTIGUAS and not f[10] and f[9] == "normal":
+                        lenguas.guarda(im, f[7] + f[8], int(y))
+                        if r.random() < (.3 if f[7] == "2003" else .5): im = lenguas.cambia(im, f[7] + f[8], int(y))
+                        if f[2] == "4ed" and r.random() < .3: im = borde_negro(im, grueso); blanca = False
                     if z < .05: o, q, t = limpia(im), SITIO, 0
-                    elif z < .1: o, q = vista(im, r, otra, True); t = 1
+                    elif z < .1: o, q = vista(im, r, otra, True, blanca=blanca); t = 1
                     elif z < .14:  # aquí no hay carta
                         t, q = 2, SITIO; f = fo[int(r.integers(len(fo)))] if r.random() < .6 else otra; o = camara(luz(fondo(r, f).astype(np.float32), r).clip(0, 1.6).astype(np.float32), r)
-                    else: o, q = vista(im, r, otra); t = 0
+                    else: o, q = vista(im, r, otra, blanca=blanca); t = 0
                     X.append(o); Y.append(y if t == 0 else -1); Q.append((q - SITIO) / ANCHO * 10); T.append(t)
                 yield torch.from_numpy(np.stack(X)), torch.tensor(Y), torch.tensor(np.stack(Q), dtype=torch.float32).flatten(1), torch.tensor(T)
 def entra(x): return ((x.permute(0, 3, 1, 2).flip(1).float() / 255 - MEAN) / STD).to(memory_format=torch.channels_last)
@@ -119,6 +123,13 @@ def indice():
                 f = c.filas[i]; ar = clave(f)
                 R["es" if f[5] == "es" else "en"].append((uuid.UUID(f[0]).bytes, ar, uuid.UUID(f[12]).bytes[:4] if f[12] else b"\0" * 4, np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
             if a % 25600 == 0: di("índice", a, round(time.time() - t), "s")
+    # La cuarta edición de borde negro: las mismas cartas que la de borde blanco, con el borde cambiado.
+    negras = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "negras.json"))); ya = {x[0] for l in R.values() for x in l}; l = [int(i) for i in vale if c.filas[i][2] == "4ed" and c.filas[i][5] == "en" and c.filas[i][3] in negras and uuid.UUID(negras[c.filas[i][3]]).bytes not in ya]; g = grosor_medio(c, 400)
+    if l:
+        with torch.inference_mode(): v = huellas(o, [limpia(borde_negro(c[i], g)) for i in l]).numpy()
+    else: v = []
+    for i, z in zip(l, v): f = c.filas[i]; R["en"].append((uuid.UUID(negras[f[3]]).bytes, clave(f), uuid.UUID(f[12]).bytes[:4], np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
+    di("borde negro", len(l), "grosor", g)
     for n, l in R.items(): open(f"{SAL}/indice-{n}.bin", "wb").write(b"".join(b"".join(x[j] for x in l) for j in range(4))); di(n, len(l))
 def otra_mirada(x, e):
     """Lo mismo que hace la app: si las esquinas no estaban bien, se vuelve a recortar con las corregidas."""
@@ -157,6 +168,26 @@ def calibra(n=3000):
     json.dump(R, gzip.open(f"{SAL}/calibra.json.gz", "wt")); json.dump(VV, gzip.open(f"{SAL}/versiones.json.gz", "wt")); R = np.array([[x[0]] + [str(v) for v in x[1:]] for x in R])
     for g in dict.fromkeys(R[:, 0]):
         z = R[R[:, 0] == g][:, 1:].astype(float); q, riv, ar, orc = z[:, 0], z[:, 1], z[:, 2] > 0, z[:, 3] > 0; s = (q >= .66) | ((q >= .5) & (q - riv >= .13)); di(f"{g}: ilustración {ar.mean() * 100:.1f}%, carta {orc.mean() * 100:.1f}%, parecido {q.mean():.2f}; con la regla de Caja, seguras {s.mean() * 100:.1f}% y mal {(s & ~orc).mean() * 100:.2f}%")
+def idiomas(n=int(os.environ.get("CUANTAS", 3000))):
+    """Las cartas antiguas, con el texto en otro idioma, contra el índice entero: así son las del álbum de Roger."""
+    o = carga(); c = Cartas(DATOS); r = np.random.default_rng(21); fo = Fondos(DATOS); A, O, V, I = [], [], [], []
+    for f in ("indice-en.bin", "indice-es.bin"): b = np.fromfile(f"{SAL}/{f}", np.uint8); m = len(b) // (28 + DIM); I.append(b[:m * 16].reshape(m, 16)); A.append(b[m * 16:m * 24].copy().view(np.uint64)); O.append(b[m * 24:m * 28].copy().view(np.uint32)); V.append(b[m * 28:].view(np.int8).reshape(m, DIM).astype(np.float32))
+    A, O, V, I = np.concatenate(A), np.concatenate(O), np.concatenate(V), np.concatenate(I); V = torch.from_numpy(V / np.linalg.norm(V, axis=1, keepdims=True)); SETS = set("4ed 5ed 6ed 7ed all apc exo hml ice inv jud lgn mir mmq nem ody ons p02 pcy pls por s00 scg sth tmp tor uds ulg usg vis wth".split())
+    vale = np.array([i for i in c.vale if c.filas[i][2] in SETS and c.filas[i][5] == "en" and not c.filas[i][3].endswith("★")]); grueso = grosor_medio(c, 400); di("antiguas", len(vale), "grosor", grueso); fil = Idiomas(r, 3000)
+    for i in r.permutation(vale): fil.guarda(c[int(i)], c.filas[i][7] + c.filas[i][8], c.filas[i][1])
+    l = [int(i) for i in r.choice(vale, n)]
+    for que in ("original", "traducida", "traducida y borde negro"):
+        ims = [c[i] for i in l]
+        if que != "original": ims = [fil.cambia(im, c.filas[i][7] + c.filas[i][8], c.filas[i][1]) for im, i in zip(ims, l)]
+        if "negro" in que: ims = [borde_negro(im, grueso) if c.filas[i][2] == "4ed" else im for im, i in zip(ims, l)]
+        for niv in (0, .35, 1.):
+            rr = np.random.default_rng(4); h, t = mira(o, [limpia(im) if niv == 0 else vista(im, rr, None, False, niv, blanca=c.filas[i][8] == "white")[0] for im, i in zip(ims, l)]); N = []
+            for a in range(0, len(h), 200):
+                S = (h[a:a + 200] @ V.T).numpy()
+                for j, s in enumerate(S):
+                    i = l[a + j]; b = int(s.argmax()); q = float(s[b]); riv = float(np.where(O == O[b], -1, s).max()); f = c.filas[i]; de = np.nonzero(A == np.frombuffer(clave(f), np.uint64)[0])[0]; yo = de[(I[de] == np.frombuffer(uuid.UUID(f[0]).bytes, np.uint8)).all(1)]
+                    N.append([q, riv, O[b] == np.frombuffer(uuid.UUID(f[12]).bytes[:4], np.uint32)[0], s[de].max() - s[yo].max() if len(yo) else 1])
+            N = np.array(N, float); q, riv, ok = N[:, 0], N[:, 1], N[:, 2] > 0; s = (q >= .65) | ((q >= .5) & (q - riv >= .13)); di(f"{que}, nivel {niv}: carta {ok.mean() * 100:.1f}%, parecido {q.mean():.3f} (1%: {np.quantile(q, .01):.2f}), seguras {s.mean() * 100:.1f}%, mal {(s & ~ok).mean() * 100:.2f}%; la versión, a {np.quantile(N[ok, 3], .5):.3f} de la primera, 95% {np.quantile(N[ok, 3], .95):.3f}, 99% {np.quantile(N[ok, 3], .99):.3f}")
 if __name__ == "__main__":
     q = sys.argv[1]
     if q == "entrena": entrena(int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5]))
@@ -164,3 +195,4 @@ if __name__ == "__main__":
     elif q == "exporta": exporta()
     elif q == "indice": indice()
     elif q == "calibra": calibra()
+    elif q == "idiomas": idiomas()

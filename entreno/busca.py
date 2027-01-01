@@ -42,10 +42,11 @@ class Flujo(torch.utils.data.IterableDataset):
         # Las que llevan el dibujo por toda la carta o se leen tumbadas confunden más: salen más a menudo.
         raras = np.array([j for j, i in enumerate(c.gk) if c.filas[i][10] or c.filas[i][8] == "borderless" or c.filas[i][9] in ("split", "planar", "scheme", "art_series") or c.filas[i][4].startswith("Invasion of")], int); batallas = np.array([j for j, i in enumerate(c.gk) if c.filas[i][9] == "split" or c.filas[i][4].startswith("Invasion of")], int)
         def carta(): k = r.random(); l = batallas if k < .05 else raras if k < .3 else (); return c.grande(int(l[r.integers(len(l))] if len(l) else r.integers(len(c.gt))))
+        claras = np.array([j for j, i in enumerate(c.gk) if c.filas[i][8] == "white"], int); blanca = (lambda: c.grande(int(claras[r.integers(len(claras))]))) if len(claras) else None
         while True:
             w, h = TAM[r.integers(len(TAM))]; L = []
             for _ in range(max(4, int(s.lote * 384 * 512 / w / h))):
-                try: im, q, k = escena(r, w, h, carta, foto)
+                try: im, q, k = escena(r, w, h, carta, foto, blanca)
                 except Exception: continue
                 L.append((im, *blanco(q, k, w, h)))
             yield [torch.from_numpy(np.stack(x)) for x in zip(*L)]
