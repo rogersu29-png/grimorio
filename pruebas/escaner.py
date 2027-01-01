@@ -13,7 +13,7 @@ U=lambda k:'%08d-0000-4000-8000-000000000000'%k
 base=next(c for c in D['cards'] if c['set_code']=='hob')
 NUEVA,VIEJA=[next(s['code'] for s in D['sets'] if f(s['released_at'] or '')) for f in (lambda d:'2015'<d<'2026',lambda d:'1990'<d<'2010')]
 def ficha(k,name,code,num): return {**base,'id':U(k),'oracle_id':U(900+k),'name':name,'name_es':None,'id_es':None,'set_code':code,'collector_number':num,'finishes':['nonfoil','foil'],'type_line':'Artifact'}
-F={c['id']:c for c in (ficha(1,'Carta única',NUEVA,'10'),ficha(2,'Dos ediciones',NUEVA,'20'),ficha(3,'Dos ediciones','hob','30'),ficha(4,'Antigua',VIEJA,'40'),ficha(5,'Antigua',VIEJA,'41'),ficha(6,'Desviada',NUEVA,'60'),ficha(7,'Desviada','hob','70'))}
+F={c['id']:c for c in (ficha(1,'Carta única',NUEVA,'10'),ficha(2,'Dos ediciones',NUEVA,'20'),ficha(3,'Dos ediciones','hob','30'),ficha(4,'Antigua',VIEJA,'40'),ficha(5,'Antigua',VIEJA,'41'),ficha(6,'Desviada',NUEVA,'60'),ficha(7,'Desviada','hob','70'),ficha(8,'Con sello','hob','80'),ficha(9,'Con sello','phob','80p'))}
 MAL={'v':False}; ENV=[]
 def ap(r):
     q=r.request; u=urlparse(q.url); a={k:v[0] for k,v in parse_qs(u.query).items()}
@@ -56,6 +56,11 @@ with sync_playwright() as pw:
         ver({**arte([2,3]),'pie':['030/280 R','HOB • EN']}); g.wait_for_timeout(3000); ok('misma ilustración, otra edición: entra aparte',lista()[0]==['ready',3,1] and len(lista())==3,lista())
         ver({**arte([6,7]),'tiras':['nto. Roba una carta.','','070/280 R','HOBOEN','HOB • EN ANA']}); ok('edición fuera de su sitio: insiste y la encuentra',dice('Desviada') and lista()[0]==['ready',7,1],lista())
         ver(arte([4,5])); ok('antigua: no espera a leer lo que no lleva',dice('Antigua') and lista()[0][0]=='pick',lista())
+        if name=='movil':
+            ver(arte([9,8])); ok('igual salvo por un sello: entra la normal',dice('Con sello') and lista()[0]==['ready',8,1],lista())
+            g.goto(B+'escanear/revisar'); g.wait_for_selector('.scan-review'); ok('y avisa del sello',txt('.scan-review').count('¿Lleva un sello?')==1,txt('.scan-review')); g.click('.scan-review a:has-text("Con sello")'); g.wait_for_selector('.scan-pick'); ok('se puede elegir la del sello',g.locator('.scan-pick [role=radio]').count()==2 and 'Hay otra igual con un sello' in txt('.scan-pick'),txt('.scan-pick'))
+            g.click('.scan-pick [role=radio][aria-checked=false]'); g.click('.scan-pick button:has-text("Guardar")'); g.wait_for_selector('.scan-review'); g.wait_for_timeout(200); ok('elegida a mano, ya no avisa',lista()[0]==['ready',9,1] and '¿Lleva un sello?' not in txt('.scan-review'),lista())
+            g.click('.scan-review li:has-text("Con sello") button[aria-label^="Quitar una copia"]'); g.goto(B+'escanear'); g.wait_for_selector('.scan-camera')
         ver(arte([1],.41)); ok('borrosa: aconseja',dice('No la veo bien'),txt(E)); ok('y ofrece buscarla',dice('Buscar por nombre'),txt(E)); desb('con consejo'); ok('borrosa: no apunta nada',len(lista())==5,lista())
         ver(arte([1],.41,ancho=2.4)); ok('demasiado cerca',dice('Aleja un poco'),txt(E)); ver(arte([1],.41,ancho=.3)); ok('demasiado lejos',dice('Acerca un poco'),txt(E))
         if name=='movil':

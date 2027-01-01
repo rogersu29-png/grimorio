@@ -134,6 +134,12 @@ async function study(photo: Pixels, quads: Quad[]): Promise<Look[]> {
   return looks;
 }
 
+/** De cada versión, su imagen que más se parece: puede haber una en inglés y otra en español. */
+function versions(all: [string, number][]) {
+  const best = new Map<string, number>();
+  for (const [id, sim] of all.sort((p, q) => q[1] - p[1])) if (!best.has(id) && best.size < 120) best.set(id, sim);
+  return { ids: [...best.keys()], near: [...best.values()] };
+}
 /** Las ilustraciones más parecidas, cada una con todas las versiones que la llevan: primero las que más se parecen. */
 function nearest(v: Float32Array, count = 6): ArtHit[] {
   const sims = prints.compare(v), out: ArtHit[] = [];
@@ -143,8 +149,9 @@ function nearest(v: Float32Array, count = 6): ArtHit[] {
     const top = blocks.find((b) => at >= b.from && at < b.from + b.n);
     if (!top) break;
     const k = at - top.from, a = top.arts[k * 2], z = top.arts[k * 2 + 1], all: [string, number][] = [];
-    for (const b of blocks) for (let i = 0; i < b.n; i++) if (b.arts[i * 2] === a && b.arts[i * 2 + 1] === z) { all.push([uuid(b, i), sims[b.from + i]]); sims[b.from + i] = -2; }
-    out.push({ sim, es: top.es, art: a.toString(16).padStart(8, "0") + z.toString(16).padStart(8, "0"), oracle: hex(top.oracles.subarray(k * 4, k * 4 + 4)), ids: [...new Set(all.sort((p, q) => q[1] - p[1]).map((p) => p[0]))].slice(0, 120) });
+    let other = -1;
+    for (const b of blocks) for (let i = 0; i < b.n; i++) if (b.arts[i * 2] === a && b.arts[i * 2 + 1] === z) { const s = sims[b.from + i]; all.push([uuid(b, i), s]); if (b.es !== top.es && s > other) other = s; sims[b.from + i] = -2; }
+    out.push({ sim, es: top.es, lead: sim - other, art: a.toString(16).padStart(8, "0") + z.toString(16).padStart(8, "0"), oracle: hex(top.oracles.subarray(k * 4, k * 4 + 4)), ...versions(all) });
   }
   return out;
 }

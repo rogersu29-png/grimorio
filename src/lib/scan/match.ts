@@ -1,16 +1,18 @@
-// Decide qué carta es a partir de la ilustración y de lo que se lee abajo. Si las dos cosas no apuntan a una sola versión, no elige: pregunta.
+// Decide qué carta es a partir de su aspecto y de lo que se lee abajo. Si no apuntan a una sola versión, no elige: pregunta. La única excepción son los sellos.
 import type { Quad } from "./geometry";
 
 export interface Line { text: string; sure: number }
 /** Una ilustración parecida: cuánto se parece, si la imagen que encaja es la edición en español y todas las versiones que la llevan, primero las que más se parecen. */
-export interface ArtHit { sim: number; es: boolean; ids: string[]; /** Nombre de la ilustración. */ art?: string; /** Principio del identificador de la carta en las reglas: la misma carta puede tener varias ilustraciones. */ oracle?: string }
+export interface ArtHit { sim: number; es: boolean; /** Cuánto más se parece en ese idioma que en el otro. */ lead?: number; ids: string[]; /** Cuánto se parece cada versión, en el mismo orden. */ near?: number[]; /** Nombre de la ilustración. */ art?: string; /** Principio del identificador de la carta en las reglas: la misma carta puede tener varias ilustraciones. */ oracle?: string }
 export type ScanResult = { found: false } | { found: true; quad: Quad; arts: ArtHit[]; lines: Line[]; crop: Blob };
 
 /** Lo que hace falta saber de una versión para decidir. */
 export interface Print { id: string; set_code: string; collector_number: string; finishes: string[] }
 
-/** Cuándo se da por buena la ilustración: se parece mucho, o bastante y a mucha distancia de la siguiente. Medido con 2.100 fotos simuladas. */
-export const SURE = 0.55, FAIR = 0.45, GAP = 0.12;
+/** Cuándo se da por buena la carta: se parece mucho, o bastante y a mucha distancia de la siguiente. Medido con 40.000 fotos simuladas y 71 de verdad. */
+export const SURE = 0.62, FAIR = 0.5, GAP = 0.11;
+/** Por debajo de esta diferencia, el idioma que dice el aspecto puede no ser el bueno. */
+const TONGUE = 0.035;
 /** Por debajo, ni siquiera se propone. */
 export const MAYBE = 0.45;
 
@@ -88,11 +90,28 @@ function byPrinted<T extends Print>(all: T[], { code, number, codes = code ? [co
   // Una edición que se lee igual dos veces y no es ninguna de estas no es ruido: la versión buena no está aquí.
   return codes.length === 1 || codes.some((x, i) => codes.some((y, j) => i !== j && plain(x) === plain(y))) ? [] : num;
 }
+/**
+ * Las versiones que puede ser por su aspecto. Con otro marco o de otra época, la foto se parece bastante menos, aunque la ilustración sea la misma.
+ * En las fotos de prueba, la buena nunca se ha quedado a más de 0,03 de la primera: aquí se deja el doble, y más si la foto es mala. Si la expansión
+ * la ha fijado el usuario, hace falta mucha más diferencia para llevarle la contraria.
+ */
+function looksLike<T extends Print>(a: ArtHit, all: T[], set?: string): T[] {
+  if (!a.near) return all;
+  const room = (set ? 0.1 : 0.05) + 0.1 * (1 - a.sim), far = new Map(a.ids.map((id, i) => [id, a.near![0] - a.near![i]]));
+  return all.filter((c) => (far.get(c.id) ?? 0) <= room);
+}
 /** Las promociones, detrás de la versión normal. */
 const usual = <T extends Print>(l: T[]) => [...l.filter((c) => !isPromo(c) && c.set_code !== "plst"), ...l.filter((c) => isPromo(c) || c.set_code === "plst")];
 
+/** De versiones que llevan impreso lo mismo y solo cambian en un sello, la normal, que es casi siempre. null: cambian en algo más, o todas llevan sello. */
+function stampless<T extends Print>(l: T[]): T | null {
+  if (new Set(l.map((c) => `${printedCode(c)} ${printedNumber(c)}`)).size !== 1) return null;
+  const plainest = l.filter((c) => !isPromo(c) && c.set_code !== "plst").sort((a, b) => a.collector_number.length - b.collector_number.length)[0];
+  return plainest ?? null;
+}
+
 export type Verdict<T extends Print> =
-  | { kind: "sure"; card: T; options: T[] }
+  | { kind: "sure"; card: T; options: T[]; /** Hay otra igual salvo por un sello de promoción o de The List: se ha supuesto que es la normal. */ stamped?: boolean }
   | { kind: "doubt"; /** Por qué hay que elegir. */ why: "versions" | "text" | "weak"; options: T[] }
   | { kind: "unknown" };
 
@@ -112,14 +131,18 @@ export const languageOf = ({ arts, printed }: Reading) => printed.language ?? (a
  */
 export function decide<T extends Print>({ arts, printed }: Reading, cards: Map<string, T>, byText: T[], { set, spanish, old = () => false }: { set?: string; spanish?: Set<string>; old?: (c: T) => boolean } = {}): Verdict<T> {
   const inSet = (l: T[]) => (set ? l.filter((c) => c.set_code === set) : l), of = (a: ArtHit | undefined) => (a?.ids ?? []).flatMap((i) => cards.get(i) ?? []);
-  // Una carta en español no puede ser de una expansión que solo salió en inglés. De las promociones no hay datos fiables: no se descartan.
-  const printable = (l: T[]) => { if (!spanish?.size || languageOf({ arts, printed }) !== "es") return l; const f = l.filter((c) => spanish.has(c.set_code) || isPromo(c)); return f.length ? f : l; };
+  // Una carta en español no puede ser de una expansión que solo salió en inglés. De las promociones no hay datos fiables: no se descartan. Si el idioma no está claro, tampoco.
+  const inSpanish = printed.language ? printed.language === "es" : !!arts[0]?.es && (arts[0].lead ?? 1) >= TONGUE;
+  const printable = (l: T[]) => { if (!spanish?.size || !inSpanish) return l; const f = l.filter((c) => spanish.has(c.set_code) || isPromo(c)); return f.length ? f : l; };
   const fits = (c: T) => matches(c, printed);
   if (known(arts)) {
-    const all = printable(inSet(of(arts[0])));
-    if (all.length === 1) return { kind: "sure", card: all[0], options: all };
-    const text = byPrinted(all.filter((c) => !old(c)), printed);
-    if (text.length === 1) return { kind: "sure", card: text[0], options: all };
+    const every = printable(inSet(of(arts[0]))), all = looksLike(arts[0], every, set), rest = every.filter((c) => !all.includes(c)), modern = (l: T[]) => l.filter((c) => !old(c));
+    // Si lo impreso señala, con edición y número, a una que por su aspecto no parecía, manda lo impreso.
+    const other = rest.filter((c) => !old(c) && fits(c)), text = other.length && !all.some(fits) ? other : byPrinted(modern(all), printed), options = [...all, ...rest];
+    if (text.length === 1) return { kind: "sure", card: text[0], options };
+    if (all.length === 1) return { kind: "sure", card: all[0], options };
+    const normal = stampless(text.length ? text : all);
+    if (normal) return { kind: "sure", card: normal, options, stamped: true };
     if (all.length) return { kind: "doubt", why: "versions", options: [...usual(text), ...usual(all.filter((c) => !text.includes(c)))] };
   }
   // La ilustración sola no basta. Si el texto señala una versión y su ilustración está entre las más parecidas, las dos cosas coinciden.

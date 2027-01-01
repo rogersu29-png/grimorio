@@ -84,7 +84,7 @@ function Review() {
       for (const s of scans.filter((x) => x.state === "wait")) {
         try {
           const v = await resolve(s.seen!, setMap, set);
-          update(s.id, v.kind === "sure" ? { state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, s.seen!.printed) } : v.kind === "doubt" ? { state: "pick", why: v.why, options: v.options.slice(0, 60) } : { state: "none" });
+          update(s.id, v.kind === "sure" ? { state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, s.seen!.printed), stamped: v.stamped } : v.kind === "doubt" ? { state: "pick", why: v.why, options: v.options.slice(0, 60) } : { state: "none" });
         } catch { return; }
       }
     };
@@ -137,7 +137,7 @@ function Review() {
         return (
           <li key={s.id} className="flex items-center gap-1 border-b last:border-0">
             <a href={`#/escanear/elegir-${s.id}`} aria-label={`Cambiar ${name}`} className="-ml-2 flex min-w-0 flex-1 items-center gap-3 rounded-md py-3 pr-1 pl-2 transition-colors hover:bg-muted/60 active:bg-muted">{photo(s)}
-              <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm font-medium"><NumberedName card={s.card!} /></span><span className="block text-xs text-muted-foreground">{setMap.get(s.card!.set_code)?.name ?? s.card!.set_code.toUpperCase()}, {scanText(s).detail}</span>{s.repeated && <span className="block text-xs text-primary">Escaneada más de una vez. Comprueba que son {plural(s.quantity, "copia", "copias")}.</span>}</span></a>
+              <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm font-medium"><NumberedName card={s.card!} /></span><span className="block text-xs text-muted-foreground">{setMap.get(s.card!.set_code)?.name ?? s.card!.set_code.toUpperCase()}, {scanText(s).detail}</span>{s.stamped && <span className="block text-xs text-muted-foreground">¿Lleva un sello? Toca para cambiar de versión.</span>}{s.repeated && <span className="block text-xs text-primary">Escaneada más de una vez. Comprueba que son {plural(s.quantity, "copia", "copias")}.</span>}</span></a>
             <span className="-mr-2 flex shrink-0 items-center">
               <Button variant="ghost" size="icon" className="w-9 rounded-full" aria-label={`Quitar una copia de ${name}`} onClick={() => (s.quantity > 1 ? update(s.id, { quantity: s.quantity - 1 }) : drop(s))}><Minus size={16} strokeWidth={1.75} /></Button>
               <b className="min-w-5 text-center text-sm">{num(s.quantity)}</b>

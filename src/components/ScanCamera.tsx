@@ -74,7 +74,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
   const note = useCallback((g: Glance, photo: string, v: Verdict<Card> | null): string => {
     const reading = { arts: g.arts, printed: g.printed ?? NOTHING }, language = languageOf(reading), seen = reading, base = { photo, options: [], card: null, finish: "nonfoil" as const, language, seen };
     const entry: Entry = !v ? { ...base, state: "wait" }
-      : v.kind === "sure" ? { ...base, state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, reading.printed) }
+      : v.kind === "sure" ? { ...base, state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, reading.printed), stamped: v.stamped }
       : v.kind === "doubt" ? { ...base, state: "pick", why: v.why, options: v.options.slice(0, 60) } : { ...base, state: "none" };
     const { id } = use.current.add(entry);
     // Si se ha sabido por lo impreso, la ilustración buena no es la primera, sino la que lleva esa versión.
@@ -111,7 +111,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     const compare = (g: Glance & { printed: Printed }, r: Extract<Verdict<Card>, { kind: "sure" }>) => {
       if (r.card.id === session.latest?.card) return setNow({ kind: "same" });
       if (session.latest && !session.latest.card && session.latest.entry.options.some((c) => c.id === r.card.id)) {
-        const found = { state: "ready" as const, card: r.card, options: r.options.slice(0, 60), finish: guessFinish(r.card, g.printed), language: languageOf(g) };
+        const found = { state: "ready" as const, card: r.card, options: r.options.slice(0, 60), finish: guessFinish(r.card, g.printed), language: languageOf(g), stamped: r.stamped };
         const list = use.current.scans, twin = list.find((x) => x.state === "ready" && x.card!.id === r.card.id && x.finish === found.finish && x.language === found.language), id = twin?.id ?? session.latest.id;
         // Puede que ya la haya elegido a mano o la haya quitado: entonces no hay nada que completar.
         if (list.some((x) => x.id === session.latest!.id && x.state === "pick")) { use.current.update(session.latest.id, found); setOutcome({ kind: "scan", id }); }

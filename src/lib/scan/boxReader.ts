@@ -19,7 +19,7 @@ export interface Hint { quad: Quad; arts: ArtHit[] }
 
 const sim = (arts: ArtHit[]) => arts[0]?.sim ?? 0;
 /** Aquí se decide una compra: ante la duda se pregunta. Es más estricto que con una foto de una sola carta. */
-export const firm = (arts: ArtHit[]) => sim(arts) >= 0.66 || (sim(arts) >= 0.5 && sim(arts) - rival(arts) >= 0.13);
+export const firm = (arts: ArtHit[]) => sim(arts) >= 0.65 || (sim(arts) >= 0.5 && sim(arts) - rival(arts) >= 0.13);
 /** ¿Está la que se creía entre las que más se parecen ahora? */
 export const alike = (now: ArtHit[], before: ArtHit[]) => now.some((a) => keyOf(a) === keyOf(before[0]));
 /** Por debajo ni se propone: no se parece a ninguna carta que se conozca. */

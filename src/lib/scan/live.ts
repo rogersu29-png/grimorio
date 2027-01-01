@@ -9,7 +9,7 @@ export const artOf = (arts: ArtHit[]) => keyOf(arts[0]);
  * Un solo fotograma basta si la ilustración es muy clara. En vídeo se mira muchas veces, y con la regla de las fotos
  * sueltas alguna borrosa acabaría colándose: por eso aquí se pide más, o que dos fotogramas digan lo mismo.
  */
-const clear = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= 0.62 || (arts[0].sim >= 0.5 && arts[0].sim - rival(arts) >= 0.12));
+const clear = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= 0.7 || (arts[0].sim >= 0.55 && arts[0].sim - rival(arts) >= 0.15));
 
 /** ¿Se ve esta ilustración? Hay cartas con dos ilustraciones casi iguales, y entre un fotograma y otro gana una u otra: cuentan como la misma. */
 const shows = (arts: ArtHit[], art: string) => !!art && arts.some((a) => keyOf(a) === art && arts[0].sim - a.sim < 0.08);

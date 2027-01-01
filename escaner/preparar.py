@@ -3,6 +3,7 @@
 Por cada imagen guarda 156 bytes: 16 del identificador de la carta en Scryfall, 8 de la ilustración, 4 de la carta en las reglas y 128 números que resumen su aspecto.
 Cada archivo lleva primero todos los identificadores, luego todas las ilustraciones, y así. Las cartas en español van en archivos aparte («-es»)
 con el identificador de la versión en inglés, que es el que usa Grimorio. De las cartas de dos caras se guardan las dos.
+De las cartas de arte («art_series»), solo la de delante, porque el dorso es igual en muchas; y con otro nombre de ilustración, para no mezclarlas con la carta de juego.
 Los modelos (busca.onnx, ojo.onnx y texto.onnx) no cambian aquí: cómo se entrenaron, en escaner/entreno.
 Uso: python preparar.py carpeta_de_datos
 """
@@ -34,10 +35,10 @@ def bulk(tipo):
 def caras(c, i):
     """Cada cara con imagen: carta, dirección, ilustración y carta en las reglas. Las que Scryfall aún no tiene bien se dejan para otra semana."""
     if c["image_status"] not in ("highres_scan", "lowres"): return []
-    fs = c.get("card_faces") or [{}]; o = c.get("oracle_id") or fs[0].get("oracle_id"); o = uuid.UUID(o).bytes[:4] if o else b"\0" * 4
-    def arte(a, k): return uuid.UUID(a).bytes[:8] if a else uuid.UUID(c["id"]).bytes[:7] + bytes([k])
+    suelta = c.get("layout") == "art_series"; fs = c.get("card_faces") or [{}]; o = c.get("oracle_id") or fs[0].get("oracle_id"); o = uuid.UUID(o).bytes[:4] if o else b"\0" * 4
+    def arte(a, k): b = uuid.UUID(a).bytes[:8] if a else uuid.UUID(i).bytes[:7] + bytes([k]); return b[:7] + bytes([b[7] ^ 255]) if suelta else b
     if c.get("image_uris"): return [(uuid.UUID(i).bytes, arte(c.get("illustration_id") or fs[0].get("illustration_id"), 0), o, c["image_uris"]["normal"])]
-    return [(uuid.UUID(i).bytes, arte(f.get("illustration_id"), k), o, f["image_uris"]["normal"]) for k, f in enumerate(fs[:2]) if f.get("image_uris")]
+    return [(uuid.UUID(i).bytes, arte(f.get("illustration_id"), k), o, f["image_uris"]["normal"]) for k, f in enumerate(fs[:1 if suelta else 2]) if f.get("image_uris")]
 
 def lee(nombre):
     """Los cuatro bloques de un índice."""
@@ -76,7 +77,7 @@ def suma(nombre, lista, modelo):
 
 if __name__ == "__main__":
     modelo = ort.InferenceSession(f"{DIR}/ojo.onnx", providers=["CPUExecutionProvider"]); cat = {c["id"]: c for c in bulk("default_cards") if "paper" in c["games"]}; por = {(c["set"], c["collector_number"]): i for i, c in cat.items()}
-    ya = tiene(False); en = [x for i, c in cat.items() for x in caras(c, i) if x[:2] not in ya]; ya = tiene(True); es, por_set, en_es = [], {}, {}
+    ya = tiene(False); en = [x for i, c in cat.items() if c["lang"] != "es" for x in caras(c, i) if x[:2] not in ya]; ya = tiene(True); es, por_set, en_es = [], {}, {}
     for c in cat.values(): por_set[c["set"]] = por_set.get(c["set"], 0) + 1
     for c in bulk("all_cards"):
         i = por.get((c["set"], c["collector_number"]))

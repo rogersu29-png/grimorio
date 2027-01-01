@@ -10,11 +10,11 @@ const nada: Printed = { code: null, number: null, language: null, foil: null }, 
 const ve = (arts: Record<string, number>, printed = nada): Glance => ({ arts: Object.entries(arts).map(([id, sim]) => ({ sim, es: false, ids: [id, `${id}-otra`] })), printed, photo: new Blob([Object.keys(arts)[0]]) });
 const dice = (s: Step[]) => s.map((x) => (x.kind === "card" ? `${x.kind} ${x.art}${x.last ? " fin" : ""}` : x.kind === "unsure" ? `${x.kind} ${x.looks}` : x.kind)).join(", ");
 const pasa = (w: Watcher, l: (Glance | null)[]) => l.map((g) => dice(w.look(g)));
-const A = ve({ a: 0.8, z: 0.4 }), B = ve({ b: 0.8, z: 0.4 }), floja = ve({ a: 0.47, z: 0.34 }), borrosa = ve({ z: 0.41, a: 0.4 });
+const A = ve({ a: 0.8, z: 0.4 }), B = ve({ b: 0.8, z: 0.4 }), floja = ve({ a: 0.53, z: 0.4 }), borrosa = ve({ z: 0.41, a: 0.4 });
 
 ok("muy clara: basta un fotograma", pasa(new Watcher(), [A]), ["card a"]);
 ok("clara a medias: hacen falta dos iguales", pasa(new Watcher(), [floja, floja]), ["unsure 1", "card a"]);
-ok("a medias y distintas: no se decide", pasa(new Watcher(), [floja, ve({ b: 0.47, z: 0.34 }), floja]), ["unsure 1", "unsure 2", "unsure 3"]);
+ok("a medias y distintas: no se decide", pasa(new Watcher(), [floja, ve({ b: 0.53, z: 0.4 }), floja]), ["unsure 1", "unsure 2", "unsure 3"]);
 ok("borrosa: nunca se decide", pasa(new Watcher(), Array(12).fill(borrosa)).at(-1), "unsure 12");
 ok("tres lecturas y se acaba la espera", pasa(new Watcher(), [A, A, A]), ["card a", "card a", "card a fin"]);
 ok("si se retira antes, se apunta con lo que haya", pasa(new Watcher(), [A, null, null, null]), ["card a", "", "card a fin, empty", "empty"]);
@@ -53,7 +53,7 @@ ok("lo leído cuenta cuando llega", llega.kind === "card" && [llega.glance.print
 const hit = (sim: number, art: string, oracle: string, ids: string[]): ArtHit => ({ sim, es: false, ids, art, oracle });
 ok("el nombre de una ilustración no cambia con el orden", keyOf(hit(0.8, "x", "1", ["p", "q"])) === keyOf(hit(0.7, "x", "1", ["q", "p"])), true);
 ok("otra ilustración de la misma carta no le hace sombra", rival([hit(0.6, "x", "1", ["p"]), hit(0.58, "y", "1", ["q"]), hit(0.3, "z", "2", ["r"])]), 0.3);
-ok("una carta distinta casi igual de parecida, sí", known([hit(0.5, "x", "1", ["p"]), hit(0.48, "y", "2", ["q"])]), false);
+ok("una carta distinta casi igual de parecida, sí", known([hit(0.58, "x", "1", ["p"]), hit(0.56, "y", "2", ["q"])]), false);
 
 // Lo impreso abajo, buscado en varias tiras: las dos primeras son su sitio, y las demás, más arriba y más abajo.
 const tiras = (...l: string[]) => readPrinted(l.map((text) => ({ text, sure: 0.9 })));
@@ -63,9 +63,25 @@ const mid = v("mid", "mid", "75"), cmm = v("cmm", "cmm", "664"), pmid = v("pmid"
 ok("dos líneas en su sitio: igual que siempre", tiras("075/277 U", "MID·EN BILLY"), { code: "MID", number: "075", language: "en", foil: false });
 ok("más abajo se lee lo que en su sitio no", cual([cmm, mid], tiras("", "", "Flashback", "075/2770", "MIDENBILYCHRIS", "MID·EN BILLY", "")), "mid");
 ok("el ruido no tapa la buena", cual([mid, cmm], tiras("", "", "8207", "U0664", "CMH·EN ROWYN", "ENROWYNN", "")), "cmm");
-ok("la promoción lleva lo mismo impreso: se pregunta, con la normal delante", cual([pmid, cmm, mid], tiras("", "", "075/277", "MID·EN BILLY", "", "", "")), "mid pmid cmm");
+ok("la promoción lleva lo mismo impreso: se supone la normal", cual([pmid, cmm, mid], tiras("", "", "075/277", "MID·EN BILLY", "", "", "")), "mid");
+ok("si todas llevan sello, se pregunta", cual([pmid, v("pre", "pmid", "75s")], nada), "pmid pre");
+ok("The List copia el número de la original", cual([v("lista", "plst", "MID-75"), mid], nada), "mid");
 ok("una edición que no es ninguna de estas, leída dos veces: se pregunta", cual([mid, cmm], tiras("", "", "075/300", "XLN·EN DAN", "XLN·EN DAN", "", "")), "mid cmm");
 ok("el año de una carta antigua no es el número de la reedición", cual([vieja, reedicion], tiras("019920", "")), "vieja reedicion");
 ok("de las antiguas no se saca nada de lo impreso", cual([vieja, mid], tiras("019/264", "")), "vieja mid");
 ok("al juntar fotogramas no se pierde lo leído en las tiras", cual([mid, cmm], mergePrinted([tiras("", "", "", "075/277", "", "", ""), tiras("", ""), tiras("", "", "", "", "MID·EN BILLY", "", "")])), "mid");
+
+// Una carta en español no puede ser de una expansión que solo salió en inglés, si está claro que es española.
+const lengua = (lead: number) => { const r = decide({ arts: [{ sim: 0.9, es: true, lead, ids: ["mid", "cmm"] }], printed: nada }, new Map([mid, cmm].map((c) => [c.id, c])), [], { spanish: new Set(["mid"]) }); return r.kind === "sure" ? r.card.id : r.kind; };
+ok("idioma claro: se descarta la que no salió en español; dudoso: no", [lengua(0.09), lengua(0.01)], ["mid", "doubt"]);
+
+// La misma ilustración con otro marco se parece bastante menos: esas versiones no se ofrecen.
+const aspecto = (near: number[], printed: Printed, set?: string, sim = near[0]) => { const all = [mid, cmm, pmid], r = decide({ arts: [{ sim, es: false, ids: all.map((c) => c.id), near }], printed }, new Map(all.map((c) => [c.id, c])), [], { set }); return r.kind === "unknown" ? r.kind : `${r.kind} ${r.kind === "sure" ? r.card.id : r.options.map((c) => c.id).join(" ")}`; };
+ok("una sola con ese aspecto: es esa", aspecto([0.95, 0.75, 0.7], nada), "sure mid");
+ok("la normal, su promoción y una de otro marco: la normal", aspecto([0.95, 0.75, 0.95], nada), "sure mid");
+ok("dos expansiones con el mismo aspecto: se pregunta", aspecto([0.95, 0.94, 0.95], nada), "doubt mid cmm pmid");
+ok("con la foto peor, se deja más margen", [aspecto([0.95, 0.87, 0.6], nada), aspecto([0.6, 0.52, 0.3], nada)], ["sure mid", "doubt mid cmm"]);
+ok("si lo impreso señala otra, manda lo impreso", aspecto([0.95, 0.75, 0.7], pie("CMM", "664")), "sure cmm");
+ok("pero no con la mitad", aspecto([0.95, 0.75, 0.7], pie("CMM", null)), "sure mid");
+ok("la expansión fijada pesa más que un parecido algo menor", [aspecto([0.95, 0.87, 0.6], nada, "cmm"), aspecto([0.95, 0.7, 0.6], nada, "cmm")], ["sure cmm", "doubt cmm"]);
 console.log(`Escáner: ${n} comprobaciones correctas.`);

@@ -18,6 +18,8 @@ export interface Scan {
   quantity: number;
   /** Se ha escaneado más de una vez: puede ser la misma copia. */
   repeated: boolean;
+  /** Hay otra versión igual, salvo por un sello: se ha puesto la normal. */
+  stamped?: boolean;
   seen?: Seen;
 }
 export type Entry = Omit<Scan, "id" | "quantity" | "repeated">;
