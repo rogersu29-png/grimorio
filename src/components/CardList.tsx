@@ -12,6 +12,9 @@ import { useOwn } from "./Own";
 import { Button } from "./ui/button";
 import { CARD_GRID, Rarity } from "./ui/display";
 
+/** El borde negro de las cartas que se enseñan con la imagen de la de borde blanco. */
+export const BlackEdge = () => <svg viewBox="0 0 63 88" aria-hidden="true" className="pointer-events-none absolute inset-0 size-full rounded-[4.75%/3.4%]"><path fillRule="evenodd" fill="#151313" d="M0 0H63V88H0ZM2.7 2.7V85.3H60.3V2.7Z" /></svg>;
+
 export function CardImage({ card, lang, size = "normal", face = "front", className }: { card: Card; lang: string; size?: "small" | "normal" | "large"; face?: "front" | "back"; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const url = imageUrl(card, size, lang, face);
@@ -19,7 +22,8 @@ export function CardImage({ card, lang, size = "normal", face = "front", classNa
   // En una miniatura no cabe el texto: se queda el hueco.
   if ((!url || failed === url) && size === "small") return <span className={cn(shape, "grid place-content-center text-muted-foreground")}><ImageOff size={16} strokeWidth={1.75} aria-label="Imagen no disponible" /></span>;
   if (!url || failed === url) return <span className={cn(shape, "grid place-content-center gap-2 p-4 text-center text-sm text-muted-foreground")}><strong className="font-medium text-foreground">{displayName(card, lang)}</strong>Imagen no disponible</span>;
-  return <img src={url} alt="" loading="lazy" decoding="async" className={cn(shape, "object-cover")} onError={() => setFailed(url)} />;
+  const image = <img src={url} alt="" loading="lazy" decoding="async" className={card.image_id ? "size-full object-cover" : cn(shape, "object-cover")} onError={() => setFailed(url)} />;
+  return card.image_id ? <span className={cn(shape, "relative overflow-hidden")}>{image}<BlackEdge /></span> : image;
 }
 
 /** Hace que el reflejo de foil siga al ratón sin volver a pintar la lista. */

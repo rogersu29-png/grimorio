@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } fro
 import type { Card } from "../lib/api";
 import { displayName, imageUrl, rarityColor } from "../lib/cards";
 import { cn } from "../lib/cn";
-import { CardImage, followPointer } from "./CardList";
+import { BlackEdge, CardImage, followPointer } from "./CardList";
 import type { Version } from "./CardVersions";
 
 export interface Rail { /** Pasa a la de al lado, con el mismo arrastre que con el dedo. */ go: (d: 1 | -1) => void }
@@ -14,6 +14,7 @@ function Picture({ card, lang, face }: { card: Card; lang: string; face: "front"
     <span className="relative block">
       <CardImage card={card} lang={lang} size="normal" face={face} />
       {big && <img src={big} alt="" decoding="async" className={cn("absolute inset-0 size-full rounded-[4.75%/3.4%] object-cover transition-opacity duration-200", ready !== big && "opacity-0")} onLoad={() => setReady(big)} />}
+      {card.image_id && <BlackEdge />}
     </span>
   );
 }
