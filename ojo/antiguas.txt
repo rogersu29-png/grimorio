@@ -1,0 +1,16 @@
+14:14:42 borde negro 376 grosor [0.04 0.04 0.04 0.04]
+14:14:45 índice 111174 + 376
+14:14:50 antiguas 7172 grosor [0.04 0.04 0.04 0.04]
+/home/runner/work/grimorio/grimorio/entreno/ojo.py:198: RuntimeWarning: Mean of empty slice
+  N = np.array(N, float); q, riv, ok = N[:, 0], N[:, 1], N[:, 2] > 0; s = (q >= .65) | ((q >= .5) & (q - riv >= .13)); di(f"{que}, nivel {niv}: carta {ok.mean() * 100:.1f}%, parecido {q.mean():.3f} (1%: {np.quantile(q, .01):.2f}), seguras {s.mean() * 100:.1f}%, mal {(s & ~ok).mean() * 100:.2f}%; la versión, a {np.quantile(N[ok, 3], .5):.3f} de la primera, 95% {np.quantile(N[ok, 3], .95):.3f}, 99% {np.quantile(N[ok, 3], .99):.3f}; borde {(bo.argmax(1) == y).mean() * 100:.1f}%, con nota de .9, {sb.mean() * 100:.0f}% y falla {(bo.argmax(1) != y)[sb].mean() * 100:.2f}%")
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+14:15:24 original, nivel 0: carta 100.0%, parecido 1.000 (1%: 1.00), seguras 100.0%, mal 0.00%; la versión, a 0.000 de la primera, 95% 0.000, 99% 0.000; borde 22.9%, con nota de .9, 0% y falla nan%
+14:16:05 original, nivel 0.35: carta 100.0%, parecido 0.947 (1%: 0.80), seguras 99.9%, mal 0.00%; la versión, a 0.000 de la primera, 95% 0.000, 99% 0.000; borde 22.7%, con nota de .9, 0% y falla nan%
+14:16:44 original, nivel 1.0: carta 99.6%, parecido 0.884 (1%: 0.53), seguras 98.3%, mal 0.00%; la versión, a 0.000 de la primera, 95% 0.000, 99% 0.004; borde 21.8%, con nota de .9, 0% y falla nan%
+14:17:10 traducida, nivel 0: carta 100.0%, parecido 0.795 (1%: 0.62), seguras 99.1%, mal 0.00%; la versión, a 0.000 de la primera, 95% 0.000, 99% 0.055; borde 23.4%, con nota de .9, 0% y falla nan%
+14:17:47 traducida, nivel 0.35: carta 99.5%, parecido 0.751 (1%: 0.54), seguras 94.9%, mal 0.03%; la versión, a 0.000 de la primera, 95% 0.009, 99% 0.073; borde 22.9%, con nota de .9, 0% y falla nan%
+14:18:28 traducida, nivel 1.0: carta 97.2%, parecido 0.709 (1%: 0.45), seguras 85.6%, mal 0.10%; la versión, a 0.000 de la primera, 95% 0.013, 99% 0.072; borde 21.7%, con nota de .9, 0% y falla nan%
+14:18:52 traducida y borde negro, nivel 0: carta 99.8%, parecido 0.792 (1%: 0.61), seguras 98.7%, mal 0.07%; la versión, a 0.000 de la primera, 95% 0.037, 99% 0.076; borde 22.6%, con nota de .9, 0% y falla nan%
+14:19:31 traducida y borde negro, nivel 0.35: carta 99.3%, parecido 0.748 (1%: 0.54), seguras 94.2%, mal 0.03%; la versión, a 0.000 de la primera, 95% 0.036, 99% 0.082; borde 21.1%, con nota de .9, 0% y falla nan%
+14:20:07 traducida y borde negro, nivel 1.0: carta 96.6%, parecido 0.707 (1%: 0.45), seguras 84.2%, mal 0.03%; la versión, a 0.000 de la primera, 95% 0.039, 99% 0.094; borde 20.9%, con nota de .9, 0% y falla nan%
