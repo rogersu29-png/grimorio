@@ -4,10 +4,11 @@ from comun import *
 AXE=open(RAIZ+'node_modules/axe-core/axe.min.js').read()
 HILO='''let ve=null;const uno=new Uint8Array([255,216,255,217]);new BroadcastChannel("prueba").onmessage=e=>{ve=e.data};
 const sitio=(w,h)=>[[w*.3,h*.2],[w*.7,h*.2],[w*.7,h*.75],[w*.3,h*.75]].map(p=>ve&&ve.ancho?[w/2+(p[0]-w/2)*ve.ancho,p[1]]:p),carta=quad=>({quad,arts:ve.arts,real:1,crop:new Blob([uno],{type:"image/jpeg"})});
-onmessage=({data:d})=>{const id=d.id,f=d.live??d.find??d.read;if(d.load)return postMessage({id,ready:1});
+onmessage=({data:d})=>{const id=d.id,f=d.live??d.find;if(d.load)return postMessage({id,ready:1});
  if(d.print){const v=ve||{pie:["",""]};d.print.close();return setTimeout(()=>postMessage({id,lines:[...v.pie,...(d.search&&v.tiras||[])].map(text=>({text,sure:.9}))}),60)}
+ if(d.quads)return setTimeout(()=>postMessage({id,cards:d.quads.map(carta)}),60);
  const q=sitio(f.width,f.height),l=ve?[{quad:q,score:.9}]:[];
- setTimeout(()=>postMessage(d.live?{id,spots:l,seen:ve?carta(q):null,photo:f}:d.find?{id,found:l,photo:f}:{id,cards:d.quads.map(carta),photo:f},[f]),60)}'''
+ setTimeout(()=>postMessage(d.live?{id,spots:l,seen:ve?carta(q):null,photo:f}:{id,found:l,photo:f},[f]),60)}'''
 U=lambda k:'%08d-0000-4000-8000-000000000000'%k
 base=next(c for c in D['cards'] if c['set_code']=='hob')
 NUEVA,VIEJA=[next(s['code'] for s in D['sets'] if f(s['released_at'] or '')) for f in (lambda d:'2015'<d<'2026',lambda d:'1990'<d<'2010')]

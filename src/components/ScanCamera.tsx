@@ -156,7 +156,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
         if (seen && !job.now && (closer || same || lost >= TRY)) {
           const mine: Job = { art: artOf(seen.arts), printed: null };
           job.now = mine;
-          s.print(photo, seen.quad, closer).then((l) => { mine.printed = readPrinted(l); }).catch(() => { mine.printed = NOTHING; });
+          s.print(photo, seen.quad, closer).then((l) => { mine.printed = readPrinted(l); }).catch(() => { mine.printed = NOTHING; }).finally(() => photo.close());
         } else photo.close();
         const g: Glance | null = seen && { arts: seen.arts, printed, photo: seen.crop };
         if (g) glance.current = g;

@@ -41,10 +41,15 @@ ok("las pequeñas de alrededor no cuentan", main([spot(card(540, 960, 90))], 108
   // Enderezar: cada punto de la carta sale de su sitio en la foto.
   const q = card(150, 150, 120, 25), data = new Uint8ClampedArray(300 * 300 * 4);
   for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) { data[(y * 300 + x) * 4] = x / 2; data[(y * 300 + x) * 4 + 1] = y / 2; }
-  const out = [new Float32Array(20), new Float32Array(20)];
-  straighten({ data, width: 300, height: 300 }, q, [0, 0, 1, 1], 4, 5, (c, i, v) => { if (c < 2) out[c][i] = v * 2; });
-  const where = onPhoto(q, Array.from({ length: 20 }, (_, i) => [((i % 4) + 0.5) / 4, (Math.floor(i / 4) + 0.5) / 5]));
-  ok("enderezar lee cada punto de donde está", where.every(([x, y], i) => near(out[0][i], x - 0.5, 1.6) && near(out[1][i], y - 0.5, 1.6)));
+  const right = (w: number, h: number, most?: number) => {
+    const out = [new Float32Array(w * h), new Float32Array(w * h)], where = onPhoto(q, Array.from({ length: w * h }, (_, i) => [((i % w) + 0.5) / w, (Math.floor(i / w) + 0.5) / h]));
+    straighten({ data, width: 300, height: 300 }, q, [0, 0, 1, 1], w, h, (c, i, v) => { if (c < 2) out[c][i] = v * 2; }, most);
+    return where.every(([x, y], i) => near(out[0][i], x - 0.5, 1.6) && near(out[1][i], y - 0.5, 1.6));
+  };
+  ok("enderezar lee cada punto de donde está, también al reducir", [right(120, 168), right(200, 280), right(40, 56), right(4, 5), right(4, 5, 8)], [true, true, true, true, true]);
+  let dark = 0;
+  straighten({ data: data.fill(200), width: 300, height: 300 }, card(0, 150, 120), [0, 0, 1, 1], 10, 14, (c, i, v) => { if (!c && v === 0) dark++; });
+  ok("lo que se sale de la foto queda negro", dark, 70);
 }
 
 const c = (id: string, oracle_id: string, eur: number | null, eur_min = eur): Priced => ({ id, oracle_id, eur, eur_min }), a1 = c("a1", "aaaaaaaa-1", 2), a2 = c("a2", "aaaaaaaa-1", 0.5), b1 = c("b1", "b", null, 7), sin = c("s", "s", null);

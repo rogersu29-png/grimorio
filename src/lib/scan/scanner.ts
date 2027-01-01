@@ -1,7 +1,7 @@
 import { fetchCards, fetchPrinted, type Card } from "../api";
 import { PRINTED_SINCE, decide, known, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
 import { loadFiles, spanishSets, type Manifest } from "./pack";
-import { main, type Quad, type Spot } from "./geometry";
+import { around, main, type Quad, type Region, type Spot } from "./geometry";
 import type { CardRead, FromWorker, ToWorker } from "./worker";
 
 type Ask = ToWorker extends infer M ? (M extends { id: number } ? Omit<M, "id"> : never) : never;
@@ -17,7 +17,7 @@ class Thread {
     };
     this.worker.onerror = () => { for (const w of this.waiting.values()) w.bad(new Error("El escáner se ha parado. Ciérralo y vuelve a abrirlo.")); this.waiting.clear(); };
   }
-  ask(m: Ask, move: Transferable[]) {
+  ask(m: Ask, move: Transferable[] = []) {
     return new Promise<FromWorker>((ok, bad) => { const id = ++this.next; this.waiting.set(id, { ok, bad }); this.worker.postMessage({ ...m, id }, move); });
   }
   close() { this.worker.terminate(); this.waiting.clear(); }
@@ -39,34 +39,40 @@ export class Scanner {
     if (!("spots" in r)) throw new Error(SILENT);
     return r;
   }
-  /** Dónde está cada carta de la foto. */
-  async find(photo: ImageBitmap): Promise<{ found: Spot[]; photo: ImageBitmap }> {
+  /** Dónde está cada carta de la foto. La foto se queda a mano para mirar luego cada una: «of» dice cuál es. */
+  async find(photo: ImageBitmap): Promise<{ found: Spot[]; photo: ImageBitmap; of: number }> {
     const r = await this.eye.ask({ find: photo }, [photo]);
     if (!("found" in r)) throw new Error(SILENT);
-    return r;
+    return { ...r, of: r.id };
   }
-  /** Qué carta hay en cada sitio. */
-  async read(photo: ImageBitmap, quads: Quad[], crop = true): Promise<{ cards: CardRead[]; photo: ImageBitmap }> {
-    const r = await this.eye.ask({ read: photo, quads, crop }, [photo]);
+  /** Qué carta hay en cada sitio de esa foto. */
+  async read(of: number, quads: Quad[], crop = true): Promise<CardRead[]> {
+    const r = await this.eye.ask({ of, quads, crop });
     if (!("cards" in r)) throw new Error(SILENT);
-    return r;
+    return r.cards;
   }
-  /** Lo impreso abajo. «search»: insistir si no se lee en su sitio. */
+  /** Lo impreso abajo. «search»: insistir si no se lee en su sitio. Solo viaja ese trozo de la foto. */
   async print(photo: ImageBitmap, quad: Quad, search: boolean): Promise<Line[]> {
-    const r = await this.reader.ask({ print: photo, quad, search }, [photo]);
+    const [x, y, w, h] = around(quad, FOOT, photo.width, photo.height);
+    if (w < 8 || h < 4) return [];
+    const foot = await createImageBitmap(photo, x, y, w, h), r = await this.reader.ask({ print: foot, quad: quad.map(([a, b]) => [a - x, b - y]) as Quad, search }, [foot]);
     if (!("lines" in r)) throw new Error(SILENT);
     return r.lines;
   }
   /** Una foto suelta de una carta, de principio a fin. */
   async scan(photo: ImageBitmap): Promise<ScanResult> {
-    const { width, height } = photo, { found, photo: back } = await this.find(photo), one = main(found, width, height);
-    if (!one) { back.close(); return { found: false }; }
-    const { cards: [card], photo: again } = await this.read(back, [one.quad]);
-    return { found: true, quad: card.quad, arts: card.arts, crop: card.crop, lines: await this.print(again, card.quad, known(card.arts) && card.arts[0].ids.length > 1) };
+    const { width, height } = photo, { found, photo: back, of } = await this.find(photo), one = main(found, width, height);
+    try {
+      if (!one) return { found: false };
+      const [card] = await this.read(of, [one.quad]);
+      return { found: true, quad: card.quad, arts: card.arts, crop: card.crop, lines: await this.print(back, card.quad, known(card.arts) && card.arts[0].ids.length > 1) };
+    } finally { back.close(); }
   }
   close() { this.eye.close(); this.reader.close(); }
 }
 const SILENT = "El escáner no ha respondido.";
+/** Parte de abajo a la izquierda de la carta, donde está lo impreso, con margen para buscarlo. */
+const FOOT: Region = [-0.03, 0.84, 0.5, 1.03];
 
 /** Lo que se ha visto en la foto. Se guarda para poder terminar cuando vuelva la conexión. */
 export interface Seen { arts: ArtHit[]; printed: Printed }

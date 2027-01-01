@@ -7,12 +7,12 @@ HILO='''let e=null;const uno=new Uint8Array([255,216,255,217]);new BroadcastChan
 const c=new OffscreenCanvas(8,8),x=c.getContext("2d",{willReadFrequently:true}),W=%d,H=%d;
 const donde=(k,w,h)=>{const a=k.w/2,t=a*88/63;return [[k.x-a,k.y-t],[k.x+a,k.y-t],[k.x+a,k.y+t],[k.x-a,k.y+t]].map(([x,y])=>[x*w/W,y*h/H])};
 const cerca=(u,v)=>(e?.cartas??[]).map(k=>({k,d:Math.hypot(k.x-u,k.y-v)/k.w})).sort((a,b)=>a.d-b.d)[0],medio=q=>[(q[0][0]+q[2][0])/2,(q[0][1]+q[2][1])/2];
-onmessage=({data:d})=>{const id=d.id;if(d.load)return postMessage({id,ready:1});
+let w=1,h=1;onmessage=({data:d})=>{const id=d.id;if(d.load)return postMessage({id,ready:1});
  if(d.print){x.drawImage(d.print,d.print.width/2-4,d.print.height/2-4,8,8,0,0,8,8);const p=x.getImageData(0,0,8,8).data;let r=0,g=0;for(let i=0;i<256;i+=4){r+=p[i];g+=p[i+1]}d.print.close();
   const k=(e?.cartas??[]).find(k=>Math.abs(k.x-r/64/255*W)<k.w/2&&Math.abs(k.y-g/64/255*H)<k.w*.75);return setTimeout(()=>postMessage({id,lines:(k?.pie??["",""]).map(text=>({text,sure:.9}))}),20)}
- const b=d.find??d.read,w=b.width,h=b.height;
+ if(d.find){w=d.find.width;h=d.find.height;}const b=d.find;
  if(d.find)return setTimeout(()=>postMessage({id,found:(e?.cartas??[]).map(k=>({quad:donde(k,w,h),score:.9})),photo:b},[b]),e?.lento??5);
- setTimeout(()=>postMessage({id,cards:d.quads.map(q=>{const [u,v]=medio(q),m=cerca(u*W/w,v*H/h);return {quad:q,arts:(d.crop?0:m?.k.vivo)||m?.k.arts||[],real:m?.k.real??1,crop:new Blob([uno],{type:"image/jpeg"})}}),photo:b},[b]),e?.lento??5)}'''%(W,HH)
+ setTimeout(()=>postMessage({id,cards:d.quads.map(q=>{const [u,v]=medio(q),m=cerca(u*W/w,v*H/h);return {quad:q,arts:(d.crop?0:m?.k.vivo)||m?.k.arts||[],real:m?.k.real??1,crop:new Blob([uno],{type:"image/jpeg"})}})}),e?.lento??5)}'''%(W,HH)
 def degradado():
     if not os.path.exists('degradado.png'):
         im=Image.new('RGB',(W,HH)); im.putdata([(round(x/W*255),round(y/HH*255),90) for y in range(HH) for x in range(W)]); im.save('degradado.png')

@@ -23,8 +23,8 @@ import { Empty, Notice } from "../components/ui/display";
 import { SearchInput, Segmented } from "../components/ui/fields";
 import { Panel } from "../components/ui/panel";
 
-/** Con más puntos, el móvil tarda en mover la foto y no se lee mejor. */
-const LONG = 4096;
+/** Lado largo de las fotos. Con más puntos, el móvil tarda en moverlas y no se lee mejor. */
+const LONG = 3200;
 const HERE = "#/escanear/caja", STRICT = "grimorio_caja_edicion";
 /** Lo que se dice de una carta señalada: la tiene, le falta, o todavía no se sabe. */
 type Kind = "mine" | "missing" | null;
@@ -234,7 +234,7 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
   onShot: (b: ImageBitmap, before?: Hint[]) => void; onOpen: (id: string) => void; onDrop: (s: Shot) => void; onShow: (id: string) => void;
 }) {
   // Se pide la cámara en su formato completo: con nueve cartas hace falta todo el detalle posible.
-  const { set, setSet } = useScans(), { video, live, problem, torch, light, focus } = useCamera(LONG, 3072), file = useRef<HTMLInputElement>(null), frames = useRef<Frames | null>(null), latest = useRef(NOTHING_SEEN), idle = useRef(false);
+  const { set, setSet } = useScans(), { video, live, problem, torch, light, focus } = useCamera(LONG, 2400), file = useRef<HTMLInputElement>(null), frames = useRef<Frames | null>(null), latest = useRef(NOTHING_SEEN), idle = useRef(false);
   // Con una foto a medias, primero la foto.
   idle.current = ready && !busy;
   const [size, setSize] = useState<[number, number]>([3, 4]), [waiting, setWaiting] = useState(false), [bad, setBad] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [sight, setSight] = useState(NOTHING_SEEN);
@@ -251,16 +251,16 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
         const frame = await f.take(), s = scanner.current;
         if (!frame || !on || !s) { frame?.close(); return; }
         if (!idle.current) { frame.close(); await rest(120); continue; }
-        const { width: w, height: h } = frame, old = latest.current.tracks, { found, photo } = await s.find(frame);
+        const { width: w, height: h } = frame, old = latest.current.tracks, { found, photo, of } = await s.find(frame);
+        photo.close();
         const tracks: Track[] = found.map(({ quad }) => { const same = old.find((t) => overlap(t.quad, quad, 0.4)); return { quad, arts: same?.arts ?? [], checked: same?.checked ?? 0, doubts: same?.doubts ?? 0 }; });
         // De cada vez se miran unas pocas: primero las que no se saben y luego las que llevan más tiempo sin mirar, por si al mover el móvil ahora hay otra en ese sitio.
         const ask = tracks.sort((a, b) => Number(firm(a.arts)) - Number(firm(b.arts)) || a.checked - b.checked).slice(0, AT_ONCE);
         if (on && ask.length) {
-          const r = await s.read(photo, ask.map((t) => t.quad), false);
-          r.photo.close();
+          const cards = await s.read(of, ask.map((t) => t.quad), false);
           // Una que ya se sabía no se olvida por un fotograma malo, sino por tres seguidos.
-          ask.forEach((t, i) => { const now = r.cards[i].real > 0.5 ? r.cards[i].arts : []; t.checked = ++turn; if (firm(now) || !firm(t.arts) || ++t.doubts > 2) { t.arts = now; t.doubts = 0; } });
-        } else photo.close();
+          ask.forEach((t, i) => { const now = cards[i].real > 0.5 ? cards[i].arts : []; t.checked = ++turn; if (firm(now) || !firm(t.arts) || ++t.doubts > 2) { t.arts = now; t.doubts = 0; } });
+        }
         if (!on) return;
         show({ w, h, tracks });
         await rest(PAUSE);

@@ -50,21 +50,45 @@ export interface Pixels { data: Uint8ClampedArray; width: number; height: number
 /** Parte de la carta, en tanto por uno: izquierda, arriba, derecha y abajo. Puede salirse de la carta. */
 export type Region = [number, number, number, number];
 
-/** Endereza una parte de la carta y la escribe por colores en «out», ya con la escala que pide cada modelo. */
-export function straighten(img: Pixels, q: Quad, [u0, v0, u1, v1]: Region, w: number, h: number, put: (channel: 0 | 1 | 2, index: number, value: number) => void) {
-  const [a, b, c, d, e, f, g, i] = projection(q), { data, width, height } = img;
-  for (let y = 0, n = 0; y < h; y++) {
-    const v = v0 + ((v1 - v0) * (y + 0.5)) / h;
-    for (let x = 0; x < w; x++, n++) {
-      const u = u0 + ((u1 - u0) * (x + 0.5)) / w, k = 1 / (g * u + i * v + 1);
-      const sx = (a * u + b * v + c) * k - 0.5, sy = (d * u + e * v + f) * k - 0.5;
-      const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
-      if (x0 < 0 || y0 < 0 || x0 + 1 >= width || y0 + 1 >= height) { put(0, n, 0); put(1, n, 0); put(2, n, 0); continue; }
-      const p = (y0 * width + x0) * 4, r = p + width * 4;
-      for (let ch = 0; ch < 3; ch++) put(ch as 0 | 1 | 2, n, (data[p + ch] * (1 - fx) + data[p + 4 + ch] * fx) * (1 - fy) + (data[r + ch] * (1 - fx) + data[r + 4 + ch] * fx) * fy);
+/**
+ * Endereza una parte de la carta y la escribe por colores en «out», ya con la escala que pide cada modelo.
+ * Si en la foto es más grande, cada punto es la media de varios, como mucho «most» por lado: así no salen puntos sueltos. Lo que se sale de la foto queda negro.
+ */
+export function straighten(img: Pixels, q: Quad, [u0, v0, u1, v1]: Region, w: number, h: number, put: (channel: 0 | 1 | 2, index: number, value: number) => void, most = 4) {
+  const [a, b, c, d, e, f, g, i] = projection(q), { data, width, height } = img, [cw, ch] = sizeOf(q), n = Math.max(1, Math.min(most, Math.round(Math.max((cw * (u1 - u0)) / w, (ch * (v1 - v0)) / h))));
+  if (n === 1) {
+    for (let y = 0, j = 0; y < h; y++) {
+      const v = v0 + ((v1 - v0) * (y + 0.5)) / h;
+      for (let x = 0; x < w; x++, j++) {
+        const u = u0 + ((u1 - u0) * (x + 0.5)) / w, k = 1 / (g * u + i * v + 1);
+        const sx = (a * u + b * v + c) * k - 0.5, sy = (d * u + e * v + f) * k - 0.5;
+        const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+        if (x0 < 0 || y0 < 0 || x0 + 1 >= width || y0 + 1 >= height) { put(0, j, 0); put(1, j, 0); put(2, j, 0); continue; }
+        const p = (y0 * width + x0) * 4, r = p + width * 4;
+        for (let t = 0; t < 3; t++) put(t as 0 | 1 | 2, j, (data[p + t] * (1 - fx) + data[p + 4 + t] * fx) * (1 - fy) + (data[r + t] * (1 - fx) + data[r + 4 + t] * fx) * fy);
+      }
     }
+    return;
+  }
+  const red = new Float32Array(w), green = new Float32Array(w), blue = new Float32Array(w), W = w * n, step = (u1 - u0) / W, all = 1 / (n * n);
+  for (let y = 0; y < h; y++) {
+    red.fill(0); green.fill(0); blue.fill(0);
+    for (let s = 0; s < n; s++) {
+      // A lo largo de una fila todo crece a pasos iguales.
+      const v = v0 + ((v1 - v0) * (y * n + s + 0.5)) / (h * n), u = u0 + step / 2, dx = a * step, dy = d * step, dz = g * step;
+      let px = a * u + b * v + c, py = d * u + e * v + f, pz = g * u + i * v + 1;
+      for (let x = 0; x < W; x++, px += dx, py += dy, pz += dz) {
+        const sx = px / pz, sy = py / pz;
+        if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
+        const p = ((sy | 0) * width + (sx | 0)) * 4, o = (x / n) | 0;
+        red[o] += data[p]; green[o] += data[p + 1]; blue[o] += data[p + 2];
+      }
+    }
+    for (let x = 0, j = y * w; x < w; x++, j++) { put(0, j, red[x] * all); put(1, j, green[x] * all); put(2, j, blue[x] * all); }
   }
 }
+/** Un trozo rectangular de la foto: izquierda, arriba, ancho y alto. */
+export const box = (x: number, y: number, w: number, h: number): Quad => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
 /** Rectángulo de la foto que contiene esa parte de la carta, con un poco de margen: izquierda, arriba, ancho y alto. */
 export function around(q: Quad, [u0, v0, u1, v1]: Region, width: number, height: number): [number, number, number, number] {

@@ -1,6 +1,6 @@
 // Reconoce las cartas dentro del dispositivo, en hilos aparte para que la pantalla no se pare. La foto no sale de aquí.
 import * as ort from "onnxruntime-web/wasm";
-import { around, best, flip, main, onPhoto, sizeOf, straighten, type Pixels, type Quad, type Region, type Spot } from "./geometry";
+import { best, box, flip, main, onPhoto, sizeOf, straighten, type Pixels, type Quad, type Region, type Spot } from "./geometry";
 import { readPrinted, type ArtHit, type Line } from "./match";
 import { DIM, Prints } from "./dot";
 
@@ -14,15 +14,15 @@ export type ToWorker = { id: number } & (
   | { live: ImageBitmap; fresh: boolean; guide: Quad | null }
   /** Todas las cartas de una foto. */
   | { find: ImageBitmap }
-  /** Cuáles son las de esos sitios. «crop»: con su recorte, para la lista. */
-  | { read: ImageBitmap; quads: Quad[]; crop: boolean }
-  /** Las dos líneas de abajo a la izquierda. «search»: si no están en su sitio, buscarlas alrededor. */
+  /** Cuáles son las de esos sitios de la última foto, la del mensaje «of». «crop»: con su recorte, para la lista. */
+  | { of: number; quads: Quad[]; crop: boolean }
+  /** Las dos líneas de abajo a la izquierda, en un recorte de la carta. «search»: si no están en su sitio, buscarlas alrededor. */
   | { print: ImageBitmap; quad: Quad; search: boolean });
 export type FromWorker = { id: number } & (
   | { error: string } | { ready: number }
   | { spots: Spot[]; seen: CardRead | null; photo: ImageBitmap }
   | { found: Spot[]; photo: ImageBitmap }
-  | { cards: CardRead[]; photo: ImageBitmap }
+  | { cards: CardRead[] }
   | { lines: Line[] });
 export interface CardRead {
   /** Esquinas afinadas. */ quad: Quad;
@@ -70,18 +70,18 @@ async function load(files: Record<string, ArrayBuffer>) {
 }
 
 const canvas = new OffscreenCanvas(1, 1), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-/** Copia un trozo de la foto al tamaño que haga falta. Lo que se sale queda negro. */
-function piece(photo: ImageBitmap, x: number, y: number, w: number, h: number, W: number, H: number): Pixels {
-  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } else ctx.clearRect(0, 0, W, H);
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(photo, x, y, w, h, 0, 0, W, H);
-  return ctx.getImageData(0, 0, W, H);
+/** Los puntos de una imagen. Se sacan una sola vez: en muchos móviles está en la tarjeta gráfica, y traerla cuesta más que mirarla. */
+function pixels(photo: ImageBitmap): Pixels {
+  const { width, height } = photo;
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  ctx.drawImage(photo, 0, 0);
+  return ctx.getImageData(0, 0, width, height);
 }
 
 /** Busca las cartas en un trozo de la foto. */
-async function spotsIn(photo: ImageBitmap, points: number, [x, y, w, h]: number[] = [0, 0, photo.width, photo.height]): Promise<Spot[]> {
-  const k = Math.sqrt(points / (w * h)), W = Math.max(160, Math.round((w * k) / 32) * 32), H = Math.max(160, Math.round((h * k) / 32) * 32), px = piece(photo, x, y, w, h, W, H).data, n = W * H, t = new Float32Array(3 * n);
-  for (let i = 0; i < n; i++) { t[i] = px[i * 4]; t[n + i] = px[i * 4 + 1]; t[2 * n + i] = px[i * 4 + 2]; }
+async function spotsIn(photo: Pixels, points: number, [x, y, w, h]: number[] = [0, 0, photo.width, photo.height]): Promise<Spot[]> {
+  const k = Math.sqrt(points / (w * h)), W = Math.max(160, Math.round((w * k) / 32) * 32), H = Math.max(160, Math.round((h * k) / 32) * 32), n = W * H, t = new Float32Array(3 * n);
+  straighten(photo, box(x, y, w, h), ALL, W, H, (c, i, v) => { t[c * n + i] = v; });
   const out = await finder.run({ x: new ort.Tensor("float32", t, [1, 3, H, W]) }), note = out.nota.data as Float32Array, at = out.esquinas.data as Float32Array, cols = W / CELL, cells = note.length, l: Spot[] = [];
   for (let c = 0; c < cells; c++) {
     if (note[c] < SEEN) continue;
@@ -91,7 +91,7 @@ async function spotsIn(photo: ImageBitmap, points: number, [x, y, w, h]: number[
   return best(l);
 }
 /** Todas las cartas de una foto. Si salen pequeñas, se vuelve a mirar por trozos, más de cerca. */
-async function findAll(photo: ImageBitmap): Promise<Spot[]> {
+async function findAll(photo: Pixels): Promise<Spot[]> {
   const { width: w, height: h } = photo, first = await spotsIn(photo, WIDE), size = first.map((s) => sizeOf(s.quad)[0]).sort((a, b) => a - b)[first.length >> 1] ?? 0, seen = size * Math.sqrt(WIDE / (w * h));
   if (!first.length || seen > 62) return first;
   const l = [...first], tw = w * 0.56, th = h * 0.56;
@@ -104,15 +104,9 @@ async function findAll(photo: ImageBitmap): Promise<Spot[]> {
 
 interface Look { quad: Quad; vec: Float32Array; kind: number[] }
 /** La huella de cada carta, sus esquinas corregidas y si está del derecho. */
-async function eyes(photo: ImageBitmap, quads: Quad[]): Promise<Look[]> {
+async function eyes(photo: Pixels, quads: Quad[]): Promise<Look[]> {
   const n = EYE_W * EYE_H, x = new Float32Array(quads.length * 3 * n);
-  quads.forEach((q, j) => {
-    // Primero se reduce con cuidado y luego se endereza: así no aparecen puntos sueltos en las fotos grandes.
-    const [bx, by, bw, bh] = around(q, AROUND, photo.width, photo.height), k = Math.min(1, (EYE_W * 1.5) / sizeOf(q)[0]);
-    if (bw < 4 || bh < 4) return;
-    const W = Math.max(4, Math.round(bw * k)), H = Math.max(4, Math.round(bh * k));
-    straighten(piece(photo, bx, by, bw, bh, W, H), q.map(([a, b]) => [((a - bx) * W) / bw, ((b - by) * H) / bh]) as Quad, AROUND, EYE_W, EYE_H, (c, i, v) => { x[(j * 3 + c) * n + i] = v; });
-  });
+  quads.forEach((q, j) => straighten(photo, q, AROUND, EYE_W, EYE_H, (c, i, v) => { x[(j * 3 + c) * n + i] = v; }));
   const out = await eye.run({ x: new ort.Tensor("float32", x, [quads.length, 3, EYE_H, EYE_W]) }), vec = out.huella.data as Float32Array, at = out.esquinas.data as Float32Array, kind = out.tipo.data as Float32Array;
   return quads.map((q, j) => {
     const card = [0, 1, 2, 3].map((i) => [(at[j * 8 + i * 2] - MX) / (1 - 2 * MX), (at[j * 8 + i * 2 + 1] - MY) / (1 - 2 * MY)]), e = Array.from(kind.subarray(j * 3, j * 3 + 3), Math.exp), all = e[0] + e[1] + e[2];
@@ -121,10 +115,19 @@ async function eyes(photo: ImageBitmap, quads: Quad[]): Promise<Look[]> {
 }
 /** Cuánto se ha movido la esquina que más, en anchos de carta. */
 const moved = (a: Quad, b: Quad) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]))) / sizeOf(b)[0];
+/** Veces que se puede volver a mirar la misma carta. */
+const AGAIN = 2;
 /** Mira cada carta y, si las esquinas no estaban bien puestas o está del revés, la vuelve a mirar. */
-async function study(photo: ImageBitmap, quads: Quad[]): Promise<Look[]> {
-  const looks = await eyes(photo, quads), again = looks.flatMap((l, j) => (l.kind[1] > 0.5 ? [{ j, q: flip(quads[j]) }] : l.kind[2] < 0.5 && moved(l.quad, quads[j]) > 0.022 ? [{ j, q: l.quad }] : []));
-  if (again.length) (await eyes(photo, again.map((a) => a.q))).forEach((l, i) => { if (l.kind[0] > 0.3) looks[again[i].j] = l; });
+async function study(photo: Pixels, quads: Quad[]): Promise<Look[]> {
+  const from = [...quads], looks = await eyes(photo, quads);
+  let left = quads.map((_, j) => j);
+  for (let turn = 0; turn < AGAIN && left.length; turn++) {
+    left = left.filter((j) => looks[j].kind[1] > 0.5 || (looks[j].kind[2] < 0.5 && moved(looks[j].quad, from[j]) > 0.022));
+    if (!left.length) break;
+    const next = left.map((j) => (looks[j].kind[1] > 0.5 ? flip(from[j]) : looks[j].quad));
+    (await eyes(photo, next)).forEach((l, i) => { const j = left[i]; if (l.kind[0] > 0.3) { looks[j] = l; from[j] = next[i]; } else left[i] = -1; });
+    left = left.filter((j) => j >= 0);
+  }
   return looks;
 }
 
@@ -143,15 +146,16 @@ function nearest(v: Float32Array, count = 6): ArtHit[] {
   return out;
 }
 
+const small = new OffscreenCanvas(189, 264), paint = small.getContext("2d")!;
 /** Recorte de la carta ya recta, para enseñarla en la lista. */
-async function crop(photo: ImageBitmap, q: Quad): Promise<Blob> {
-  const w = 189, h = 264, out = new ImageData(w, h), [bx, by, bw, bh] = around(q, ALL, photo.width, photo.height), k = Math.min(1, (w * 1.4) / sizeOf(q)[0]), W = Math.max(4, Math.round(bw * k)), H = Math.max(4, Math.round(bh * k));
+async function crop(photo: Pixels, q: Quad): Promise<Blob> {
+  const { width: w, height: h } = small, out = new ImageData(w, h);
   out.data.fill(255);
-  if (bw > 3 && bh > 3) straighten(piece(photo, bx, by, bw, bh, W, H), q.map(([a, b]) => [((a - bx) * W) / bw, ((b - by) * H) / bh]) as Quad, ALL, w, h, (c, i, v) => { out.data[i * 4 + c] = v; });
-  canvas.width = w; canvas.height = h; ctx.putImageData(out, 0, 0);
-  return canvas.convertToBlob({ type: "image/jpeg", quality: 0.82 });
+  straighten(photo, q, ALL, w, h, (c, i, v) => { out.data[i * 4 + c] = v; });
+  paint.putImageData(out, 0, 0);
+  return small.convertToBlob({ type: "image/jpeg", quality: 0.82 });
 }
-const close = async (photo: ImageBitmap, l: Look, vec = l.vec, cut = true): Promise<CardRead> => ({ quad: l.quad, arts: nearest(vec), real: 1 - l.kind[2], crop: cut ? await crop(photo, l.quad) : new Blob() });
+const close = async (photo: Pixels, l: Look, vec = l.vec, cut = true): Promise<CardRead> => ({ quad: l.quad, arts: nearest(vec), real: 1 - l.kind[2], crop: cut ? await crop(photo, l.quad) : new Blob() });
 
 /** Lo que se lleva visto de la carta que está delante. Cada fotograma borroso falla de una manera distinta: sumados, aciertan. */
 let sum: Float32Array | null = null;
@@ -162,7 +166,7 @@ function blend(v: Float32Array, fresh: boolean): Float32Array {
   const size = Math.hypot(...sum);
   return sum.map((a) => a / size);
 }
-async function live(photo: ImageBitmap, fresh: boolean, guide: Quad | null): Promise<{ spots: Spot[]; seen: CardRead | null }> {
+async function live(photo: Pixels, fresh: boolean, guide: Quad | null): Promise<{ spots: Spot[]; seen: CardRead | null }> {
   const spots = await spotsIn(photo, LIVE), one = main(spots, photo.width, photo.height);
   // Si no se distingue ninguna carta, se prueba justo donde se pide ponerla: el ojo aguanta mejor el desenfoque.
   const quad = one?.quad ?? guide;
@@ -172,13 +176,10 @@ async function live(photo: ImageBitmap, fresh: boolean, guide: Quad | null): Pro
   return { spots, seen: await close(photo, look, blend(look.vec, fresh)) };
 }
 
-async function read(photo: ImageBitmap, quad: Quad, strips: Region[]): Promise<Line[]> {
-  // Solo se copia la esquina donde está el texto: con la foto entera se iba más tiempo en copiarla que en leerla.
-  const [bx, by, bw, bh] = around(quad, [strips[0][0], strips[0][1], strips[0][2], strips[strips.length - 1][3]], photo.width, photo.height);
-  if (bw < 8 || bh < 4) return strips.map(() => ({ text: "", sure: 0 }));
-  const img = piece(photo, bx, by, bw, bh, bw, bh), near = quad.map(([px, py]) => [px - bx, py - by]) as Quad, H = 48, ratio = strips.map(([u0, v0, u1, v1]) => ((u1 - u0) * 745) / ((v1 - v0) * 1040)), W = Math.floor(H * Math.max(...ratio)), n = W * H;
+async function read(photo: Pixels, quad: Quad, strips: Region[]): Promise<Line[]> {
+  const H = 48, ratio = strips.map(([u0, v0, u1, v1]) => ((u1 - u0) * 745) / ((v1 - v0) * 1040)), W = Math.floor(H * Math.max(...ratio)), n = W * H;
   const x = new Float32Array(strips.length * 3 * n);
-  strips.forEach((r, k) => { const w = Math.min(W, Math.ceil(H * ratio[k])); straighten(img, near, r, w, H, (c, i, v) => { x[k * 3 * n + (2 - c) * n + Math.floor(i / w) * W + (i % w)] = v / 127.5 - 1; }); });
+  strips.forEach((r, k) => { const w = Math.min(W, Math.ceil(H * ratio[k])); straighten(photo, quad, r, w, H, (c, i, v) => { x[k * 3 * n + (2 - c) * n + Math.floor(i / w) * W + (i % w)] = v / 127.5 - 1; }); });
   const out = await text.run({ x: new ort.Tensor("float32", x, [strips.length, 3, H, W]) }), t = Object.values(out)[0], [, steps, size] = t.dims, p = t.data as Float32Array;
   return strips.map((_, k) => {
     let last = 0, s = "", sure = 0, m = 0;
@@ -193,7 +194,7 @@ async function read(photo: ImageBitmap, quad: Quad, strips: Region[]): Promise<L
   });
 }
 /** Lee las dos líneas de abajo a la izquierda: número y rareza, y edición e idioma. */
-async function readBottom(photo: ImageBitmap, quad: Quad, search: boolean): Promise<Line[]> {
+async function readBottom(photo: Pixels, quad: Quad, search: boolean): Promise<Line[]> {
   const lines = await read(photo, quad, LINES);
   if (search) for (const strip of SEARCH) {
     const { code, number } = readPrinted(lines);
@@ -204,16 +205,22 @@ async function readBottom(photo: ImageBitmap, quad: Quad, search: boolean): Prom
 }
 
 const port = self as unknown as { postMessage: (m: FromWorker, move?: Transferable[]) => void; onmessage: (e: MessageEvent<ToWorker>) => void };
+/** La última foto en la que se han buscado cartas. */
+let shot: { of: number; pixels: Pixels } | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 port.onmessage = ({ data }) => {
   const { id } = data;
   queue = queue.then(async () => {
     try {
       if ("load" in data) port.postMessage({ id, ready: await load(data.load) });
-      else if ("live" in data) port.postMessage({ id, ...await live(data.live, data.fresh, data.guide), photo: data.live }, [data.live]);
-      else if ("find" in data) port.postMessage({ id, found: await findAll(data.find), photo: data.find }, [data.find]);
-      else if ("read" in data) { const cards: CardRead[] = []; for (const l of data.quads.length ? await study(data.read, data.quads) : []) cards.push(await close(data.read, l, l.vec, data.crop)); port.postMessage({ id, cards, photo: data.read }, [data.read]); }
-      else { const lines = await readBottom(data.print, data.quad, data.search); data.print.close(); port.postMessage({ id, lines }); }
+      else if ("live" in data) port.postMessage({ id, ...await live(pixels(data.live), data.fresh, data.guide), photo: data.live }, [data.live]);
+      else if ("find" in data) { shot = { of: id, pixels: pixels(data.find) }; port.postMessage({ id, found: await findAll(shot.pixels), photo: data.find }, [data.find]); }
+      else if ("quads" in data) {
+        const photo = shot, cards: CardRead[] = [];
+        if (photo?.of !== data.of) throw new Error("Esa foto ya no está.");
+        for (const l of data.quads.length ? await study(photo.pixels, data.quads) : []) cards.push(await close(photo.pixels, l, l.vec, data.crop));
+        port.postMessage({ id, cards });
+      } else { const photo = pixels(data.print); data.print.close(); port.postMessage({ id, lines: await readBottom(photo, data.quad, data.search) }); }
     } catch (e) {
       port.postMessage({ id, error: e instanceof Error ? e.message : String(e) });
     }
