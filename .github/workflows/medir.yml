@@ -2,6 +2,7 @@ name: Medir el escáner (temporal)
 on:
   push:
     branches: [importar-historial]
+    paths: [que.txt]
 permissions:
   contents: write
 jobs:

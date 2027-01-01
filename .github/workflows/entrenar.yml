@@ -1,0 +1,22 @@
+name: Entrenar el escáner (temporal)
+on:
+  push:
+    branches: [importar-historial]
+    paths: [entreno/orden.json, .github/workflows/entrenar.yml]
+permissions:
+  contents: read
+jobs:
+  banco:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q timm
+      - run: df -h / /mnt; free -g; python entreno/banco.py
