@@ -276,7 +276,9 @@ export const fetchValuation = () => all<DayValue>((a, b) => supabase.rpc("my_val
 export async function fetchOracle(id: string): Promise<Oracle | null> {
   const { data, error } = await supabase.from("oracles").select("oracle_text,text_es,own_es,type_es,es_set,legalities,power,toughness").eq("oracle_id", id).maybeSingle();
   if (error) throw error;
-  return data as Oracle | null;
+  const o = data as Oracle | null;
+  // Las cartas de arte no tienen texto: la fuente solo trae el separador de las dos caras.
+  return o && { ...o, oracle_text: /\p{L}{2}|\{/u.test(o.oracle_text ?? "") ? o.oracle_text : null };
 }
 /** El texto en español: el oficial y, si no hay, la traducción propia. */
 export const spanishText = (o: Oracle | null | undefined): string | null => o?.text_es ?? o?.own_es ?? null;

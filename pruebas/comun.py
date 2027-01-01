@@ -46,12 +46,14 @@ def HIST(id):
         out.append(dict(day=HOY(k),eur=c['eur'] and round(c['eur']*g,2),foil=c['eur_foil'] and round(c['eur_foil']*g,2),weekly=k>35,source=1 if k<3 else 3))
     return out[::-1]
 for x_ in D['cards']: x_['cmc']=sum(int(y) if y.isdigit() else 0 if y=='X' else 1 for y in re.findall(r'\{([^}]+)\}',(x_['mana_cost'] or '').split(' // ')[0]))
-# Las que no tienen texto oficial llevan una traducción propia. Con None, una que tampoco la tiene.
+# Las que no tienen texto oficial llevan una traducción propia. Con None, una que tampoco la tiene; con «//», una carta de arte, sin texto.
 PROPIO={}
 def ORA(a):
     n=next((c for c in D['cards'] if 'eq.'+str(c['oracle_id'])==a.get('oracle_id')),D['cards'][0])
     es=len(n['name'])%3!=0
-    return {"power":"4" if "Creature" in (n["type_line"] or "") else None,"toughness":"5" if "Creature" in (n["type_line"] or "") else None,"oracle_text":"Vigilance\n{2}{W}, {T}: Put a +1/+1 counter on target creature you control.\n{G/W}{W/P}: This creature gains trample. Add {C} or {S}.\nCycling {X}{2/U}","text_es":"Vigilancia.\n{2}{W}, {T}: Pon un contador +1/+1 sobre la criatura objetivo que controles.\n{G/W}{W/P}: Esta criatura gana la habilidad de arrollar. Agrega {C} o {S}.\nCiclo {X}{2/U}" if es else None,"type_es":"Criatura legendaria — Mediano ciudadano" if es else None,"es_set":"hob" if es else None,"own_es":None if es else PROPIO.get(n["name"],"Vigilancia.\n{2}{W}, {T}: Pon un contador +1/+1 sobre la criatura objetivo que controlas."),"legalities":{"modern":"legal","vintage":"restricted"}}
+    o={"power":"4" if "Creature" in (n["type_line"] or "") else None,"toughness":"5" if "Creature" in (n["type_line"] or "") else None,"oracle_text":"Vigilance\n{2}{W}, {T}: Put a +1/+1 counter on target creature you control.\n{G/W}{W/P}: This creature gains trample. Add {C} or {S}.\nCycling {X}{2/U}","text_es":"Vigilancia.\n{2}{W}, {T}: Pon un contador +1/+1 sobre la criatura objetivo que controles.\n{G/W}{W/P}: Esta criatura gana la habilidad de arrollar. Agrega {C} o {S}.\nCiclo {X}{2/U}" if es else None,"type_es":"Criatura legendaria — Mediano ciudadano" if es else None,"es_set":"hob" if es else None,"own_es":None if es else PROPIO.get(n["name"],"Vigilancia.\n{2}{W}, {T}: Pon un contador +1/+1 sobre la criatura objetivo que controlas."),"legalities":{"modern":"legal","vintage":"restricted"}}
+    if PROPIO.get(n["name"])=='//': o.update(oracle_text='\n//\n',text_es=None,own_es=None)
+    return o
 def dibujo(texto,w,h,n=0):
     """Las imágenes son inventadas: en el repositorio no hay ilustraciones de cartas."""
     p=f'dibujos/{w}x{h}-{n%12}-{re.sub("[^A-Za-z0-9]","",texto)[:24]}.png'
