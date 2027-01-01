@@ -20,15 +20,22 @@ class Salida(nn.Module):
     """Para el móvil: entra la imagen en números de 0 a 255 y ya sale todo listo. «esquinas», en tanto por uno del recorte."""
     def __init__(s, o): super().__init__(); s.o = o; s.register_buffer("m", MEAN * 255); s.register_buffer("d", STD * 255); s.register_buffer("q", torch.tensor(SITIO.reshape(-1) / np.tile([W, H], 4), dtype=torch.float32)); s.register_buffer("e", torch.tensor(np.tile([ANCHO / W, ANCHO / H], 4), dtype=torch.float32))
     def forward(s, x): h, q, t = s.o((x - s.m) / s.d); return h, s.q + q * .1 * s.e, t
+def nombre(f): return f[1] + "#arte" if f[9] == "art_series" and f[1] else f[1]
+def dorso(f): return f[9] == "art_series" and f[11] == 1
+def clave(f):
+    """Ocho letras que distinguen la ilustración en el índice. Las cartas de arte no se mezclan con la carta de verdad."""
+    try: a = uuid.UUID(f[1]).bytes[:8]
+    except (ValueError, TypeError, AttributeError): a = uuid.UUID(f[0]).bytes[:7] + bytes([f[11]])
+    return a[:7] + bytes([a[7] ^ 255]) if f[9] == "art_series" else a
 def clases(c):
     """Número de ilustración de cada imagen. Unas cuantas se apartan para comprobar con cartas que no ha visto nunca."""
-    arte = {}; k = np.array([arte.setdefault(f[1], len(arte)) for f in c.filas]); r = np.random.default_rng(99); fuera = set(r.choice(len(arte), min(FUERA, len(arte) // 10), replace=False).tolist()); return arte, k, fuera
+    arte = {}; k = np.array([arte.setdefault(nombre(f), len(arte)) for f in c.filas]); r = np.random.default_rng(99); fuera = set(r.choice(len(arte), min(FUERA, len(arte) // 10), replace=False).tolist()); return arte, k, fuera
 class Flujo(torch.utils.data.IterableDataset):
     def __init__(s, sem, lote=64): s.sem, s.lote = sem, lote
     def __iter__(s):
         cv2.setNumThreads(1); w = torch.utils.data.get_worker_info(); r = np.random.default_rng([s.sem, w.id if w else 0]); c = Cartas(DATOS); fo = Fondos(DATOS); arte, k, fuera = clases(c); por = {}
         for i in c.vale:
-            if k[i] not in fuera: por.setdefault(int(k[i]), []).append(int(i))
+            if k[i] not in fuera and not dorso(c.filas[i]): por.setdefault(int(k[i]), []).append(int(i))
         cl = np.array(list(por)); guarda = [c[int(i)] for i in r.choice(c.vale, 24)]
         while True:
             for a in np.array_split(r.permutation(cl), max(1, len(cl) // s.lote)):
@@ -70,7 +77,10 @@ def prueba(o, c, k, fuera, n=1000):
     di(" | ".join(s)); o.train()
 def entrena(ronda, rondas, minutos, quien):
     torch.manual_seed(ronda * 100 + quien); c = Cartas(DATOS); arte, k, fuera = clases(c); o = Ojo(ronda == 1 and not DESDE and not os.environ.get("SINRED")); A = f"{SAL}/media.pt"
-    if ronda > 1 or DESDE: z = torch.load(A); o.load_state_dict(z["red"]); P = z["P"].float()
+    if ronda > 1 or DESDE:
+        z = torch.load(A); o.load_state_dict(z["red"]); P = z["P"].float()
+        if len(P) != len(arte):  # venía de cuando las cartas de arte iban con la carta de verdad
+            antes = {}; ka = np.array([antes.setdefault(f[1], len(antes)) for f in c.filas]); assert len(antes) == len(P); N = torch.zeros(len(arte), DIM); N[torch.tensor(k)] = P[torch.tensor(ka)]; P = N
     else: P = maestros(c, arte)
     P = nn.Parameter(P); o = o.to(memory_format=torch.channels_last).train()
     cab = [p for n, p in o.named_parameters() if not n.startswith("cuerpo")]; cue = [p for n, p in o.named_parameters() if n.startswith("cuerpo")]; MAXL = (1e-3, 2e-3, 2.5e-3)
@@ -102,12 +112,11 @@ def indice():
     """Una fila por imagen: identificador de la carta (16), ilustración (8), a qué carta corresponde en las reglas (4) y la huella (128). Las españolas, aparte."""
     o = carga(); c = Cartas(DATOS); t = time.time(); R = {"en": [], "es": []}
     with torch.inference_mode():
-        for a in range(0, len(c.vale), 256):
-            l = c.vale[a:a + 256]; v = huellas(o, [limpia(c[int(i)]) for i in l]).numpy()
+        vale = np.array([i for i in c.vale if not dorso(c.filas[i])])
+        for a in range(0, len(vale), 256):
+            l = vale[a:a + 256]; v = huellas(o, [limpia(c[int(i)]) for i in l]).numpy()
             for i, z in zip(l, v):
-                f = c.filas[i]
-                try: ar = uuid.UUID(f[1]).bytes[:8]
-                except ValueError: ar = uuid.UUID(f[0]).bytes[:7] + bytes([f[11]])
+                f = c.filas[i]; ar = clave(f)
                 R["es" if f[5] == "es" else "en"].append((uuid.UUID(f[0]).bytes, ar, uuid.UUID(f[12]).bytes[:4] if f[12] else b"\0" * 4, np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
             if a % 25600 == 0: di("índice", a, round(time.time() - t), "s")
     for n, l in R.items(): open(f"{SAL}/indice-{n}.bin", "wb").write(b"".join(b"".join(x[j] for x in l) for j in range(4))); di(n, len(l))
@@ -125,18 +134,18 @@ def mira(o, ims):
     b = [o(entra(torch.from_numpy(np.stack(z[i:i + 128])))) for i in range(0, len(z), 128)]; return torch.cat([u[0] for u in b]), torch.softmax(torch.cat([u[2] for u in b]), 1).numpy()
 def calibra(n=3000):
     """Con el índice entero, el mismo que lleva la app: cuánto se parece la carta buena y cuánto la mejor de las otras, para elegir cuándo fiarse."""
-    o = carga(); c = Cartas(DATOS); arte, k, fuera = clases(c); r = np.random.default_rng(8); fo = Fondos(DATOS); A, O, V = [], [], []
-    for f in ("indice-en.bin", "indice-es.bin"): b = np.fromfile(f"{SAL}/{f}", np.uint8); m = len(b) // (28 + DIM); A.append(b[m * 16:m * 24].copy().view(np.uint64)); O.append(b[m * 24:m * 28].copy().view(np.uint32)); V.append(b[m * 28:].view(np.int8).reshape(m, DIM).astype(np.float32))
-    A, O, V = np.concatenate(A), np.concatenate(O), np.concatenate(V); V = torch.from_numpy(V / np.linalg.norm(V, axis=1, keepdims=True)); di("índice", len(A)); R = []
+    o = carga(); c = Cartas(DATOS); arte, k, fuera = clases(c); r = np.random.default_rng(8); fo = Fondos(DATOS); A, O, V, I, VV = [], [], [], [], []
+    for f in ("indice-en.bin", "indice-es.bin"): b = np.fromfile(f"{SAL}/{f}", np.uint8); m = len(b) // (28 + DIM); I.append(b[:m * 16].reshape(m, 16)); A.append(b[m * 16:m * 24].copy().view(np.uint64)); O.append(b[m * 24:m * 28].copy().view(np.uint32)); V.append(b[m * 28:].view(np.int8).reshape(m, DIM).astype(np.float32))
+    A, O, V, I = np.concatenate(A), np.concatenate(O), np.concatenate(V), np.concatenate(I); c.vale = np.array([i for i in c.vale if not dorso(c.filas[i])]); V = torch.from_numpy(V / np.linalg.norm(V, axis=1, keepdims=True)); di("índice", len(A)); R = []
     def puntua(h, l, nota, tipo):
         for a in range(0, len(h), 200):
             S = (h[a:a + 200] @ V.T).numpy()
             for j, s in enumerate(S):
                 t = int(s.argmax()); q = float(s[t]); riv = float(np.where(O == O[t], -1, s).max()); i = l[a + j]
                 if i < 0: R.append([nota, round(q, 4), round(riv, 4), -1, -1, round(float(1 - tipo[a + j][2]), 3), -1]); continue
-                f = c.filas[i]
-                try: ar = np.frombuffer(uuid.UUID(f[1]).bytes[:8], np.uint64)[0]
-                except ValueError: ar = np.frombuffer(uuid.UUID(f[0]).bytes[:7] + bytes([f[11]]), np.uint64)[0]
+                f = c.filas[i]; ar = np.frombuffer(clave(f), np.uint64)[0]; de = np.nonzero(A == ar)[0]; yo = de[(I[de] == np.frombuffer(uuid.UUID(f[0]).bytes, np.uint8)).all(1)]
+                # Entre las versiones de la misma ilustración, cuánto más se parece la mejor que la buena. Sirve para saber qué versiones se pueden descartar.
+                if len(de) > 1 and len(yo): z = s[de]; b = de[int(z.argmax())]; VV.append([nota, int(i), str(uuid.UUID(bytes=I[b].tobytes())), round(float(z.max() - s[yo].max()), 4), len({I[d].tobytes() for d in de}), round(float(z.max()), 4)])
                 R.append([nota, round(q, 4), round(riv, 4), int(A[t] == ar), int(bool(f[12]) and O[t] == np.frombuffer(uuid.UUID(f[12]).bytes[:4], np.uint32)[0]), round(float(1 - tipo[a + j][2]), 3), int(i)])
     for niv in (.35, .7, 1.):
         l = [int(i) for i in r.choice(c.vale, n)]; h, t = mira(o, [vista(c[i], r, None, False, niv)[0] for i in l]); puntua(h, l, f"una {niv}", t)
@@ -145,7 +154,7 @@ def calibra(n=3000):
     x = []
     for _ in range(n // 2): f = fo[int(r.integers(len(fo)))]; x.append(camara(luz(fondo(r, f).astype(np.float32), r).clip(0, 1.6).astype(np.float32), r))
     h, t = mira(o, x); puntua(h, [-1] * len(x), "nada", t)
-    json.dump(R, gzip.open(f"{SAL}/calibra.json.gz", "wt")); R = np.array([[x[0]] + [str(v) for v in x[1:]] for x in R])
+    json.dump(R, gzip.open(f"{SAL}/calibra.json.gz", "wt")); json.dump(VV, gzip.open(f"{SAL}/versiones.json.gz", "wt")); R = np.array([[x[0]] + [str(v) for v in x[1:]] for x in R])
     for g in dict.fromkeys(R[:, 0]):
         z = R[R[:, 0] == g][:, 1:].astype(float); q, riv, ar, orc = z[:, 0], z[:, 1], z[:, 2] > 0, z[:, 3] > 0; s = (q >= .66) | ((q >= .5) & (q - riv >= .13)); di(f"{g}: ilustración {ar.mean() * 100:.1f}%, carta {orc.mean() * 100:.1f}%, parecido {q.mean():.2f}; con la regla de Caja, seguras {s.mean() * 100:.1f}% y mal {(s & ~orc).mean() * 100:.2f}%")
 if __name__ == "__main__":

@@ -20,6 +20,6 @@ jobs:
       - run: |
           git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
           mkdir -p sale && cp fuera/ojo/media.pt sale/ && python entreno/ojo.py indice && python entreno/ojo.py exporta && python entreno/ojo.py calibra 2>&1 | tee sale/registro.txt
-          cp sale/indice-*.bin sale/ojo.onnx sale/calibra.json.gz sale/registro.txt fuera/ojo/ && cp datos/filas.json.gz fuera/filas.json.gz
+          cp sale/indice-*.bin sale/ojo.onnx sale/calibra.json.gz sale/versiones.json.gz sale/registro.txt fuera/ojo/ && cp datos/filas.json.gz fuera/filas.json.gz
           cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Índice de cartas (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
