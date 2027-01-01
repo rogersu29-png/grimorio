@@ -1,18 +1,19 @@
 /** Lo que el escáner necesita guardar en el dispositivo la primera vez. */
 export interface PackFile { name: string; bytes: number; hash: string }
 export interface Manifest { cards: number; files: PackFile[] }
-const BASE = new URL("escaner/", document.baseURI).href, CACHE = "escaner";
+/** La lista cambia de nombre cuando cambian los modelos: una versión de la app abierta desde antes no se encuentra con archivos que no entiende. */
+const BASE = new URL("escaner/", document.baseURI).href, CACHE = "escaner", LIST = `${BASE}lista.json`;
 const urlOf = (f: PackFile) => `${BASE}${f.name}?v=${f.hash}`;
 
 /** El índice de lo que hay publicado. Sin conexión, el último que se guardó. */
 export async function readManifest(): Promise<Manifest> {
-  const cache = await caches.open(CACHE), key = `${BASE}manifest.json`;
+  const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(key, { cache: "no-store" });
-    if (res.ok) { await cache.put(key, res.clone()); return await res.json() as Manifest; }
+    const res = await fetch(LIST, { cache: "no-store" });
+    if (res.ok) { await cache.put(LIST, res.clone()); return await res.json() as Manifest; }
     if (res.status !== 404) throw new Error(`Respuesta ${res.status}`);
   } catch (e) {
-    const old = await cache.match(key);
+    const old = await cache.match(LIST);
     if (old) return await old.json() as Manifest;
     throw e;
   }
@@ -44,7 +45,7 @@ export async function download(m: Manifest, files: PackFile[], onBytes: (n: numb
     await cache.put(urlOf(f), new Response(blob));
   }
   const keep = new Set(m.files.map(urlOf));
-  for (const r of await cache.keys()) if (!r.url.endsWith("manifest.json") && !keep.has(r.url)) await cache.delete(r);
+  for (const r of await cache.keys()) if (r.url !== LIST && !keep.has(r.url)) await cache.delete(r);
 }
 
 export async function loadFiles(m: Manifest): Promise<Record<string, ArrayBuffer>> {

@@ -1,168 +1,304 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, CircleHelp, Images, PackageOpen, Search, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Camera, Check, CircleHelp, Images, List, LoaderCircle, PackageOpen, Search, Trash2, WifiOff } from "lucide-react";
 import { errorText, searchCards, type Card } from "../lib/api";
 import { copiesOf, displayName, eur, eurShort, num, plural, shortDate } from "../lib/cards";
 import { cn } from "../lib/cn";
-import { FILL, overlap, priceRange, sizeOf, standing, totalOf, type Standing } from "../lib/scan/box";
-import { again, lanesHere, readBox, versionsOf, type BoxCard } from "../lib/scan/boxReader";
+import { START, owned, priceRange, stand, standing, totalOf, type Mine } from "../lib/scan/box";
+import { again, firm, readBox, versionsOf, type BoxCard, type Found } from "../lib/scan/boxReader";
 import { openPhoto, useCamera } from "../lib/scan/camera";
 import { Frames } from "../lib/scan/frames";
-import type { Quad } from "../lib/scan/geometry";
+import { overlap, sizeOf, type Quad } from "../lib/scan/geometry";
+import type { ArtHit } from "../lib/scan/match";
 import type { Manifest } from "../lib/scan/pack";
 import { Scanner, forgetCards } from "../lib/scan/scanner";
-import { session, useScans, type Shot } from "../lib/scan/list";
+import { session, useScans, type Mark, type Shot } from "../lib/scan/list";
 import { useStore } from "../lib/store";
 import { CardImage } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { Metrics } from "../components/Metrics";
-import { Problem, Round, SetPicker, TopBar, Working } from "../components/ScanParts";
+import { Problem, Round, SetPicker, TopBar, Working, dark } from "../components/ScanParts";
 import { Button } from "../components/ui/button";
-import { Empty, Notice, Progress, RowsSkeleton } from "../components/ui/display";
-import { SearchInput } from "../components/ui/fields";
+import { Empty, Notice } from "../components/ui/display";
+import { SearchInput, Segmented } from "../components/ui/fields";
 import { Panel } from "../components/ui/panel";
 
 /** Con más puntos, el móvil tarda en mover la foto y no se lee mejor. */
 const LONG = 4096;
-type Step = { kind: "finding" } | { kind: "reading"; done: number; all: number } | null;
-export function BoxView({ manifest }: { manifest: Manifest }) {
+const HERE = "#/escanear/caja", STRICT = "grimorio_caja_edicion";
+/** Lo que se dice de una carta señalada: la tiene, le falta, o todavía no se sabe. */
+type Kind = "mine" | "missing" | null;
+/** Si hay una versión dudosa, cuentan todas las que puede ser. */
+const sightOf = (arts: ArtHit[]): NonNullable<Mark["seen"]> => ({ ids: arts[0]?.ids ?? [], oracles: arts[0]?.oracle ? [arts[0].oracle] : [], sure: firm(arts) });
+
+export function BoxView({ manifest, part }: { manifest: Manifest; part: string }) {
   const { byCard, items, setMap, sync, prefs } = useStore(), { set } = useScans();
-  const [cards, setCards] = useState(session.box.cards), [shot, setShot] = useState(session.box.shot), [step, setStep] = useState<Step>(null), [camera, setCamera] = useState(!session.box.cards.length);
+  const [cards, setCards] = useState(session.box.cards), [shots, setShots] = useState(session.box.shots), [current, setCurrent] = useState<string | null>(session.box.shots.at(-1)?.id ?? null);
   const [ready, setReady] = useState(false), [error, setError] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null), [detail, setDetail] = useState<Card | null>(null);
-  /** Las cartas salen pequeñas en la foto: se reconocen peor. */
-  const [far, setFar] = useState(false);
-  const scanner = useRef<Scanner | null>(null), run = useRef(0), now = useRef(cards);
-  const put = (l: BoxCard[]) => { now.current = l; setCards(l); };
-  useEffect(() => { if (!step) session.box = { cards, shot }; }, [cards, shot, step]);
+  const [strict, setStrict] = useState(() => localStorage.getItem(STRICT) === "misma");
+  const scanner = useRef<Scanner | null>(null), alive = useRef(true), queue = useRef(Promise.resolve()), now = useRef(cards), pics = useRef(shots);
+  const put = (l: BoxCard[]) => { now.current = l; session.box.cards = l; setCards(l); };
+  const place = (l: Shot[]) => { pics.current = l; session.box.shots = l; setShots(l); };
+  const change = (id: string, f: (s: Shot) => Shot) => place(pics.current.map((s) => (s.id === id ? f(s) : s)));
   useEffect(() => {
-    const s = new Scanner(lanesHere());
-    scanner.current = s;
+    const s = new Scanner();
+    scanner.current = s; alive.current = true;
+    // Una foto que se quedó a medias al salir ya no se va a terminar.
+    place(pics.current.map((x) => (x.busy ? { ...x, busy: false, marks: x.marks.filter((m) => m.id || m.seen) } : x)));
     s.load(manifest).then(() => setReady(true)).catch((e) => setError(errorText(e)));
-    return () => { run.current++; s.close(); scanner.current = null; forgetCards(); };
+    return () => { alive.current = false; s.close(); scanner.current = null; forgetCards(); };
   }, [manifest]);
 
-  async function read(photo: ImageBitmap) {
-    const mine = ++run.current, w = photo.width, h = photo.height, k = Math.min(1, 1400 / Math.max(w, h)), c = Object.assign(document.createElement("canvas"), { width: Math.round(w * k), height: Math.round(h * k) });
+  const mine = useMemo((): Mine => {
+    const all = new Map<string, number>();
+    for (const i of items) if (i.card.oracle_id) { const k = i.card.oracle_id.slice(0, START); all.set(k, (all.get(k) ?? 0) + i.quantity); }
+    return { copies: (id) => copiesOf(byCard.get(id)), cards: (o) => all.get(o) ?? 0 };
+  }, [items, byCard]);
+  const known = (c: BoxCard) => (c.state === "sure" || c.state === "pick" ? standing(c, mine) : null);
+  const kindOf = useCallback((m: Mark): Kind => {
+    const c = m.id ? cards.find((x) => x.id === m.id) : undefined, s = c && (c.state === "sure" || c.state === "pick") ? standing(c, mine) : m.seen?.sure && (!c || c.state === "wait") ? stand(m.seen.ids, m.seen.oracles, mine) : null;
+    return s && (owned(s.kind, strict) ? "mine" : "missing");
+  }, [cards, mine, strict]);
+
+  /** Lo que se va sabiendo de una carta de la foto. La segunda vez, ya con su nombre, sustituye a la primera. */
+  const learn = (shot: string, f: Found) => {
+    const s = pics.current.find((x) => x.id === shot);
+    if (!s) return;
+    const old = s.marks.find((m) => m.at === f.at), before = old?.id ? now.current.find((c) => c.id === old.id) : undefined;
+    // Si ya la ha elegido a mano, manda lo que ha dicho.
+    if (before?.picked) return;
+    let id = old?.id ?? null;
+    if (f.card) {
+      const c = f.card, rest = !before ? now.current : before.times > 1 ? now.current.map((x) => (x === before ? { ...x, times: x.times - 1 } : x)) : now.current.filter((x) => x !== before);
+      const same = rest.find((x) => (c.card ? x.card?.id === c.card.id : c.state === "pick" && x.state === "pick" && x.art === c.art));
+      id = same?.id ?? (before?.times === 1 ? before.id : crypto.randomUUID());
+      put(same ? rest.map((x) => (x === same ? { ...x, times: x.times + 1 } : x)) : [...rest, { ...c, id, times: 1 }]);
+    }
+    change(shot, (x) => ({ ...x, marks: [...x.marks.filter((m) => m.at !== f.at), { at: f.at, quad: f.quad, id, seen: sightOf(f.seen.arts) }].sort((a, b) => a.at - b.at) }));
+  };
+  /** Las fotos se miran por orden, aunque se sigan haciendo más. */
+  async function add(photo: ImageBitmap) {
+    const w = photo.width, h = photo.height, k = Math.min(1, 1600 / Math.max(w, h)), c = Object.assign(document.createElement("canvas"), { width: Math.round(w * k), height: Math.round(h * k) }), id = crypto.randomUUID();
     c.getContext("2d")!.drawImage(photo, 0, 0, c.width, c.height);
     const url = URL.createObjectURL(await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("No se ha podido guardar la foto."))), "image/jpeg", 0.85)));
-    if (shot) URL.revokeObjectURL(shot.url);
-    session.box = { cards: now.current, shot: null };
-    setError(null); setFar(false); setCamera(false); setStep({ kind: "finding" }); setShot({ url, w, h, marks: [] });
-    // Las que no se reconocieron antes se vuelven a intentar con esta foto.
-    put(now.current.filter((x) => x.state !== "none" && x.state !== "ask"));
-    window.scrollTo(0, 0);
-    // Tras un fallo puede llegar todavía alguna respuesta suelta: ya no cuenta.
-    let over = false;
-    try {
-      const n = await readBox(scanner.current!, photo, setMap, set, {
-        found: (l) => { setFar(l.length > 2 && small(l, w, h)); setShot((s) => s && { ...s, marks: l.map((quad, at) => ({ quad, id: null, at })) }); },
-        read: (done, all, r) => {
-          setStep({ kind: "reading", done, all });
-          if (!r) return;
-          const l = now.current, same = l.find((x) => (r.card.card ? x.card?.id === r.card.card.id : r.card.state === "pick" && x.state === "pick" && x.art === r.card.art)), id = same?.id ?? crypto.randomUUID();
-          put(same ? l.map((x) => (x === same ? { ...x, times: x.times + 1 } : x)) : [...l, { ...r.card, id, times: 1 }]);
-          // Las esquinas pueden haberse afinado: la marca nueva sustituye a la que había en ese sitio.
-          setShot((s) => s && { ...s, marks: [...s.marks.filter((m) => m.id || !overlap(m.quad, r.quad, 0.5)), { quad: r.quad, id, at: r.at }] });
-        }
-      }, () => over || run.current !== mine);
-      if (run.current !== mine) return;
+    setError(null); setCurrent(id);
+    place([...pics.current, { id, url, w, h, busy: true, marks: [] }]);
+    if (!window.location.hash.endsWith("caja-foto")) window.location.hash = `${HERE}-foto`;
+    queue.current = queue.current.then(async () => {
+      const gone = () => !alive.current || !pics.current.some((x) => x.id === id);
+      if (gone() || !scanner.current) { photo.close(); return; }
+      try { await readBox(scanner.current, photo, setMap, set, { found: (l) => change(id, (s) => ({ ...s, marks: l.map((quad, at) => ({ at, quad, id: null, seen: null })) })), read: (f) => learn(id, f) }, gone); }
+      catch (e) { if (alive.current) setError(errorText(e)); }
       // Los trozos que al final no eran una carta no se dejan marcados.
-      setShot((s) => s && { ...s, marks: s.marks.filter((m) => m.id).sort((a, b) => a.at - b.at) });
-      if (!n) setError("No se ve ninguna carta entera. Llena la rejilla con las cartas, con luz y sin reflejos.");
-    } catch (e) { if (run.current === mine) setError(errorText(e)); }
-    finally { over = true; photo.close(); if (run.current === mine) setStep(null); }
+      if (alive.current) change(id, (s) => ({ ...s, busy: false, marks: s.marks.filter((m) => m.seen) }));
+    });
   }
+  /** Quita una foto y las cartas que solo salían en ella. */
+  function drop(shot: Shot) {
+    const gone = new Map<string, number>();
+    for (const m of shot.marks) if (m.id) gone.set(m.id, (gone.get(m.id) ?? 0) + 1);
+    put(now.current.flatMap((c) => { const n = gone.get(c.id) ?? 0; return n >= c.times ? [] : n ? [{ ...c, times: c.times - n }] : [c]; }));
+    place(pics.current.filter((s) => s.id !== shot.id)); URL.revokeObjectURL(shot.url);
+    setCurrent(pics.current.at(-1)?.id ?? null);
+    window.history.back();
+  }
+  const clear = () => { for (const s of pics.current) URL.revokeObjectURL(s.url); put([]); place([]); setCurrent(null); setError(null); window.location.replace(HERE); };
 
   // Lo que se vio sin conexión se consulta en cuanto vuelve.
-  const waiting = cards.filter((c) => c.state === "wait").map((c) => c.id).join();
+  const waiting = cards.filter((c) => c.state === "wait").map((c) => c.id).join(), busy = shots.some((s) => s.busy);
   useEffect(() => {
-    if (!waiting || step) return;
+    if (!waiting || busy) return;
     const go = async () => {
-      for (const c of cards.filter((x) => x.state === "wait")) {
-        try {
-          const known = await again(c, setMap, set);
-          put(now.current.map((x) => (x.id === c.id ? { ...x, ...known } : x)));
-        } catch { return; }
+      for (const c of now.current.filter((x) => x.state === "wait")) {
+        try { const found = await again(c, setMap, set); put(now.current.map((x) => (x.id === c.id ? { ...x, ...found } : x))); } catch { return; }
       }
     };
     void go();
     window.addEventListener("online", go);
     return () => window.removeEventListener("online", go);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waiting, step]);
+  }, [waiting, busy, setMap, set]);
 
-  const byOracle = useMemo(() => { const m = new Map<string, number>(); for (const i of items) if (i.card.oracle_id) m.set(i.card.oracle_id, (m.get(i.card.oracle_id) ?? 0) + i.quantity); return m; }, [items]);
-  const stand = (c: BoxCard) => (c.state === "sure" || c.state === "pick" ? standing(c, (id) => copiesOf(byCard.get(id)), (o) => byOracle.get(o) ?? 0) : null);
-  const group = (k: Standing) => cards.filter((c) => stand(c)?.kind === k).sort((a, b) => (priceRange(b)?.from ?? -1) - (priceRange(a)?.from ?? -1));
-  const missing = group("missing"), other = group("other"), have = group("have"), unknown = cards.filter((c) => !stand(c)), cost = totalOf(missing), otherCost = totalOf(other), known = cards.length - unknown.length;
-  const picked = cards.find((c) => c.id === open);
   /** De varias cartas parecidas, primero se dice cuál es; si esa ilustración sale en varias ediciones, falta decir la edición. */
   async function choose(c: BoxCard, card: Card) {
-    const change = (p: Partial<BoxCard>) => put(now.current.map((x) => (x.id === c.id ? { ...x, ...p } : x)));
+    const edit = (p: Partial<BoxCard>) => put(now.current.map((x) => (x.id === c.id ? { ...x, ...p, picked: true } : x)));
     const versions = c.state === "ask" && c.options.some((o) => o.id === card.id) ? await versionsOf(c.seen, card) : [];
-    if (versions.length > 1) change({ state: "pick", card: null, options: versions, art: c.seen.arts.find((a) => a.ids.includes(card.id))?.ids[0] ?? c.art });
-    else change({ state: "sure", card, options: c.options.some((o) => o.id === card.id) && c.state !== "ask" ? c.options : [card] });
+    if (versions.length > 1) edit({ state: "pick", card: null, options: versions });
+    else edit({ state: "sure", card, options: c.options.some((o) => o.id === card.id) && c.state !== "ask" ? c.options : [card] });
   }
-  const clear = () => { run.current++; if (shot) URL.revokeObjectURL(shot.url); put([]); setShot(null); setError(null); setCamera(true); };
+  const shot = shots.find((s) => s.id === current) ?? shots.at(-1), picked = cards.find((c) => c.id === open), view = part === "caja-lista" ? "list" : part === "caja-foto" && shot ? "shot" : "camera";
+  useEffect(() => { if (part === "caja-foto" && !shot) window.location.replace(HERE); }, [part, shot]);
+  const panels = <>
+    {picked && <BoxPanel key={picked.id} item={picked} onClose={() => setOpen(null)} onPick={(card) => void choose(picked, card)}
+      onRemove={() => { put(now.current.filter((x) => x.id !== picked.id)); place(pics.current.map((s) => ({ ...s, marks: s.marks.filter((m) => m.id !== picked.id) }))); }} onDetail={(c) => { window.history.back(); setTimeout(() => setDetail(c), 400); }} />}
+    {detail && <CardPanel card={detail} tab="precio" onClose={() => setDetail(null)} />}
+  </>;
+  if (view !== "list") return <><BoxCamera {...{ ready, error, shots, cards, mine, strict, kindOf, busy }} scanner={scanner} shot={view === "shot" ? shot! : null} lang={prefs.language} onShot={(b) => void add(b)} onOpen={setOpen} onDrop={drop} onShow={(id) => { setCurrent(id); window.location.hash = `${HERE}-foto`; }} />{panels}</>;
 
-  if (camera) return <BoxCamera ready={ready} error={error} count={cards.length} onShot={(b) => void read(b)} onList={() => setCamera(false)} />;
+  const sorted = (f: (c: BoxCard) => boolean) => cards.filter(f).sort((a, b) => (priceRange(b)?.from ?? -1) - (priceRange(a)?.from ?? -1)), has = (c: BoxCard) => { const s = known(c); return s ? owned(s.kind, strict) : null; };
+  const missing = sorted((c) => has(c) === false), have = sorted((c) => has(c) === true), unknown = cards.filter((c) => has(c) === null), cost = totalOf(missing), total = missing.length + have.length;
   return (
     <div className="box flex max-w-3xl flex-col gap-6">
       <div className="flex items-center justify-between gap-4"><h1>Caja</h1>
-        <span className="flex items-center gap-2">{cards.length > 0 && !step && <Button variant="ghost" className="px-3" onClick={clear}>Vaciar</Button>}<Button variant="outline" className="px-3" disabled={!!step} onClick={() => setCamera(true)}><Camera size={18} strokeWidth={1.75} />Otra foto</Button></span></div>
-      {step && <div className="flex flex-col gap-2"><p role="status" className="text-sm text-muted-foreground">{step.kind === "finding" ? "Buscando las cartas" : `Reconociendo ${num(Math.min(step.done + 1, step.all))} de ${num(step.all)}`}</p><Progress label="Progreso" pct={step.kind === "finding" ? 4 + Math.min(9, shot?.marks.length ?? 0) * 4 : 40 + (step.done / step.all) * 60} /></div>}
+        <span className="flex items-center gap-2">{cards.length + shots.length > 0 && <Button variant="ghost" className="px-3" onClick={clear}>Vaciar</Button>}<Button variant="outline" className="px-3" onClick={() => window.location.replace(HERE)}><Camera size={18} strokeWidth={1.75} />Otra foto</Button></span></div>
       {error && <Notice>{error}</Notice>}
-      {far && !step && <Notice good>Las cartas salen pequeñas. Acércate hasta que llenen la rejilla y se reconocerán mejor.</Notice>}
-      {known > 0 && <Metrics items={[
-        { label: "Te faltan", value: num(missing.length), note: `de ${plural(known, "carta", "cartas")}` },
+      {total > 0 && <Metrics items={[
+        { label: "Te faltan", value: num(missing.length), note: `de ${plural(total, "carta", "cartas")}` },
         { label: "Comprarlas", value: eurShort(cost.sum), note: cost.open ? "mínimo" : cost.blank ? `${num(cost.blank)} sin precio` : "en total" },
-        { label: "Otra edición", value: num(other.length), note: other.length ? eurShort(otherCost.sum) : "ninguna" }
+        { label: "Ya las tienes", value: num(have.length), note: plural(shots.length, "foto", "fotos") }
       ]} />}
-      {shot && <ShotView shot={shot} cards={cards} stand={stand} busy={!!step} lang={prefs.language} onOpen={setOpen} />}
-      {step && !cards.length && <RowsSkeleton rows={3} />}
-      <Group title="Te faltan" className="missing" list={missing} stand={stand} onOpen={setOpen} />
-      <Group title="Las tienes en otra edición" className="other" list={other} stand={stand} onOpen={setOpen} />
-      <Group title="Ya las tienes" className="have" list={have} stand={stand} onOpen={setOpen} />
-      <Group title="Sin reconocer" className="unknown" list={unknown} stand={stand} onOpen={setOpen} note={step || !unknown.some((c) => c.state === "none" || c.state === "ask") ? undefined : "Tócalas para buscarlas por su nombre, o haz otra foto más cerca. Las que ya están no se repiten."} />
-      {!cards.length && !step && !shot && <Empty icon={<PackageOpen size={32} strokeWidth={1.5} />} title="La caja está vacía" text="Haz una foto a varias cartas y aquí verás cuáles te faltan y cuánto cuestan."><Button onClick={() => setCamera(true)}>Hacer la foto</Button></Empty>}
-      {known > 0 && <p className="text-xs text-muted-foreground">Precio de referencia en Cardmarket{sync?.prices_day ? ` del ${shortDate(sync.prices_day)}` : ""}, de una copia normal. No distingue idioma ni estado. Nada de esto cambia tu colección.</p>}
-      {picked && <BoxPanel key={picked.id} item={picked} onClose={() => setOpen(null)} onPick={(card) => void choose(picked, card)}
-        onRemove={() => { put(now.current.filter((x) => x.id !== picked.id)); setShot((s) => s && { ...s, marks: s.marks.filter((m) => m.id !== picked.id) }); }} onDetail={(c) => { window.history.back(); setTimeout(() => setDetail(c), 400); }} />}
-      {detail && <CardPanel card={detail} tab="precio" onClose={() => setDetail(null)} />}
+      {total > 0 && <Segmented label="Qué cuenta como que la tienes" value={strict ? "misma" : "todas"} onValue={(v) => { setStrict(v === "misma"); localStorage.setItem(STRICT, v); }} options={[{ id: "todas", label: "En cualquier edición" }, { id: "misma", label: "Solo la misma" }]} />}
+      <Group title="Te faltan" className="missing" list={missing} stand={known} onOpen={setOpen} />
+      <Group title="Sin reconocer" className="unknown" list={unknown} stand={known} onOpen={setOpen} note={busy || !unknown.some((c) => c.state === "none" || c.state === "ask") ? undefined : "Tócalas para buscarlas por su nombre, o hazles otra foto más de cerca."} />
+      <Group title="Ya las tienes" className="have" list={have} stand={known} onOpen={setOpen} />
+      {!cards.length && <Empty icon={<PackageOpen size={32} strokeWidth={1.5} />} title="La caja está vacía" text="Haz fotos a las cartas y aquí verás cuáles te faltan y cuánto cuestan."><Button onClick={() => window.location.replace(HERE)}>Hacer una foto</Button></Empty>}
+      {total > 0 && <p className="text-xs text-muted-foreground">Precio de referencia en Cardmarket{sync?.prices_day ? ` del ${shortDate(sync.prices_day)}` : ""}, de una copia normal. No distingue idioma ni estado. Nada de esto cambia tu colección.</p>}
+      {panels}
     </div>
   );
 }
 
-/** ¿Ocupan bastante menos que las casillas de la rejilla? */
-const small = (l: Quad[], w: number, h: number) => l.map((q) => sizeOf(q)[0]).sort((a, b) => a - b)[l.length >> 1] < Math.min(w / 189, h / 264) * 63 * FILL * 0.78;
 /** «desde» cuando puede ser más de una versión con precios distintos. */
 function priceText(c: BoxCard): string {
   const p = priceRange(c);
   return !p ? "Sin precio" : p.to > p.from ? `desde ${eurShort(p.from)}` : eurShort(p.from);
 }
 const nameOf = (c: BoxCard, lang: string) => (c.card ? displayName(c.card, lang) : c.state === "pick" ? displayName(c.options[0], lang) : c.state === "wait" ? "Sin conexión" : c.state === "ask" ? "¿Cuál es?" : "No se reconoce");
-type Stand = (c: BoxCard) => { kind: Standing; copies: number } | null;
+type Stand = (c: BoxCard) => ReturnType<typeof standing> | null;
 
-/** La foto con cada carta señalada: dorada y con su precio si falta, apagada si ya se tiene. */
-function ShotView({ shot, cards, stand, busy, lang, onOpen }: { shot: Shot; cards: BoxCard[]; stand: Stand; busy: boolean; lang: string; onOpen: (id: string) => void }) {
-  const line = (q: Quad) => q.map((p) => p.map((v) => v.toFixed(0)).join()).join(" ");
-  const marks = shot.marks.map((m) => { const card = cards.find((c) => c.id === m.id), s = card && stand(card); return { ...m, card, kind: s?.kind ?? null }; });
+/** Verde, la tiene; rojo, le falta. Siempre los mismos, sea cual sea el tema: van encima de una foto. */
+const COLOR = { mine: "#22c55e", missing: "#ff3b4e" };
+/** Marco de cada carta, con un filo oscuro debajo para que se vea sobre cualquier fondo. */
+function Outlines({ w, h, marks, fit = "meet" }: { w: number; h: number; marks: { quad: Quad; kind: Kind }[]; fit?: "meet" | "slice" }) {
   return (
-    <figure className="shot relative mx-auto overflow-hidden rounded-xl bg-black" style={{ aspectRatio: `${shot.w} / ${shot.h}`, width: `min(100%, calc(70dvh * ${shot.w / shot.h}))` }}>
-      <img src={shot.url} alt="Tu foto" className={cn("size-full object-contain", busy && "opacity-80")} />
-      <svg viewBox={`0 0 ${shot.w} ${shot.h}`} className="absolute inset-0 size-full" aria-hidden="true">{marks.map((m, i) => (
-        <polygon key={i} points={line(m.quad)} fill={m.kind === "have" ? "rgb(0 0 0 / .6)" : "none"} stroke={m.kind === "missing" ? "var(--primary)" : "white"} strokeOpacity={m.kind === "have" ? 0.5 : 1} strokeWidth={m.kind === "missing" ? 3 : 2} strokeDasharray={m.kind ? undefined : "8 6"} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      ))}</svg>
-      {marks.map((m, i) => {
-        if (!m.card) return null;
-        const xs = m.quad.map((p) => p[0]), ys = m.quad.map((p) => p[1]), x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys)), w = Math.min(shot.w, Math.max(...xs)) - x, h = Math.min(shot.h, Math.max(...ys)) - y, pct = (v: number, all: number) => `${(v / all) * 100}%`;
-        const text = m.kind === "missing" || m.kind === "other" ? priceText(m.card) : m.kind === "have" ? "La tienes" : m.card.state === "wait" ? "Sin conexión" : "¿Cuál es?";
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio={`xMidYMid ${fit}`} className="marks pointer-events-none absolute inset-0 size-full" aria-hidden="true">{marks.map((m, i) => {
+      const points = m.quad.map((p) => p.map((v) => v.toFixed(0)).join()).join(" ");
+      return <g key={i} fill="none" strokeLinejoin="round">
+        <polygon points={points} stroke="black" strokeOpacity=".55" strokeWidth={m.kind ? 7 : 4} vectorEffect="non-scaling-stroke" />
+        <polygon points={points} data-kind={m.kind ?? "unknown"} stroke={m.kind ? COLOR[m.kind] : "white"} strokeWidth={m.kind ? 4 : 2} strokeDasharray={m.kind ? undefined : "7 6"} vectorEffect="non-scaling-stroke" />
+      </g>;
+    })}</svg>
+  );
+}
+
+/** La foto con cada carta enmarcada. Tocar una carta la abre. */
+function ShotView({ shot, cards, kindOf, mine, lang, onOpen }: { shot: Shot; cards: BoxCard[]; kindOf: (m: Mark) => Kind; mine: Mine; lang: string; onOpen: (id: string) => void }) {
+  const marks = shot.marks.map((m) => ({ ...m, kind: kindOf(m), card: cards.find((c) => c.id === m.id) })), pct = (v: number, all: number) => `${(v / all) * 100}%`;
+  return (
+    <figure className="shot relative" style={{ aspectRatio: `${shot.w} / ${shot.h}`, width: `min(100cqw, calc(100cqh * ${shot.w / shot.h}))` }}>
+      <img src={shot.url} alt="Tu foto" className="size-full object-contain" />
+      <Outlines w={shot.w} h={shot.h} marks={marks} />
+      {marks.map((m) => {
+        if (!m.seen) return null;
+        const xs = m.quad.map((p) => p[0]), ys = m.quad.map((p) => p[1]), x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys)), w = Math.min(shot.w, Math.max(...xs)) - x, h = Math.min(shot.h, Math.max(...ys)) - y, c = m.card, other = c && (c.state === "sure" || c.state === "pick") && standing(c, mine).kind === "other";
+        const tag = m.kind === "missing" ? (c && c.state !== "wait" ? priceText(c) : null) : m.kind === "mine" ? (other ? "Otra edición" : null) : c?.state === "wait" ? "Sin conexión" : c ? "¿Cuál es?" : null;
         return (
-          <button key={i} type="button" onClick={() => onOpen(m.card!.id)} aria-label={`${nameOf(m.card, lang)}: ${m.kind === "missing" ? `te falta, ${text}` : m.kind === "other" ? `la tienes en otra edición, ${text}` : text.toLowerCase()}`} style={{ left: pct(x, shot.w), top: pct(y, shot.h), width: pct(w, shot.w), height: pct(h, shot.h) }} className="absolute flex items-end justify-center rounded-md p-1 -outline-offset-2 transition-colors hover:bg-white/10 active:bg-white/20">
-            <span className={cn("tag flex max-w-full items-center gap-1 rounded-lg px-2 py-1 text-center text-xs leading-4 font-semibold", m.kind === "missing" ? "bg-primary text-primary-foreground" : "bg-black/80 text-white")}>{m.kind === "have" && <Check size={14} strokeWidth={2} className="shrink-0" />}<span className="min-w-0">{text}</span></span>
+          <button key={m.at} type="button" disabled={!c} onClick={() => onOpen(c!.id)} aria-label={`${c ? nameOf(c, lang) : "Carta"}: ${m.kind === "missing" ? `te falta${tag ? `, ${tag}` : ""}` : m.kind === "mine" ? (other ? "la tienes en otra edición" : "la tienes") : (tag ?? "mirando").toLowerCase()}`} style={{ left: pct(x, shot.w), top: pct(y, shot.h), width: pct(w, shot.w), height: pct(h, shot.h) }} className="absolute grid place-items-end justify-center rounded-md p-1 -outline-offset-2 transition-colors hover:bg-white/10 active:bg-white/20">
+            {m.kind === "mine" && <span className="absolute top-1 right-1 grid size-6 place-items-center rounded-full text-black shadow-md" style={{ background: COLOR.mine }}><Check size={16} strokeWidth={3} /></span>}
+            {tag && <span className={cn("tag max-w-full rounded-md px-1.5 py-0.5 text-center text-xs leading-4 font-semibold shadow-md", m.kind === "missing" ? "text-black" : "bg-black/80 text-white")} style={m.kind === "missing" ? { background: COLOR.missing } : undefined}>{tag}</span>}
           </button>
         );
       })}
     </figure>
+  );
+}
+/** Cuántas le faltan y cuántas tiene, con su color. */
+function Count({ kind, n }: { kind: Kind; n: number }) {
+  return <span className="flex items-center gap-2 text-sm font-semibold whitespace-nowrap"><i className="size-3 shrink-0 rounded-full" style={{ background: kind ? COLOR[kind] : "white" }} aria-hidden="true" />{kind === "missing" ? `Te ${n === 1 ? "falta" : "faltan"} ${num(n)}` : kind === "mine" ? `Tienes ${num(n)}` : `${num(n)} por elegir`}</span>;
+}
+
+/** Lo que tarda en volver a mirar el vídeo: con esto basta para seguir la mano y no calienta el móvil. */
+const PAUSE = 90;
+/** Una carta que se está viendo en directo. «seen»: lo que se sabe de ella; «checked»: cuándo se miró por última vez. */
+interface Track { quad: Quad; seen: Mark["seen"]; checked: number; /** Veces seguidas que no se ha vuelto a reconocer. */ doubts?: number }
+/** Cuántas se miran de cada vez. */
+const AT_ONCE = 3;
+
+/** La cámara y la foto recién hecha van en el mismo sitio: se hace la foto, se ve el resultado y, tocando el mismo botón, se hace otra. */
+function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, shot, lang, onShot, onOpen, onDrop, onShow }: {
+  scanner: React.RefObject<Scanner | null>; ready: boolean; error: string | null; shots: Shot[]; cards: BoxCard[]; mine: Mine; strict: boolean; kindOf: (m: Mark) => Kind; busy: boolean; shot: Shot | null; lang: string;
+  onShot: (b: ImageBitmap) => void; onOpen: (id: string) => void; onDrop: (s: Shot) => void; onShow: (id: string) => void;
+}) {
+  // Se pide la cámara en su formato completo: con nueve cartas hace falta todo el detalle posible.
+  const { set, setSet } = useScans(), { video, live, problem, torch, light, focus } = useCamera(LONG, 3072), file = useRef<HTMLInputElement>(null), want = useRef(false), working = useRef(busy), shoot = useRef(onShot);
+  working.current = busy; shoot.current = onShot;
+  const [size, setSize] = useState<[number, number]>([3, 4]), [waiting, setWaiting] = useState(false), [bad, setBad] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [tracks, setTracks] = useState<Track[]>([]);
+  const filming = live && !shot && !choosing;
+  // En directo: se señalan las cartas y se van pintando, antes incluso de hacer la foto.
+  useEffect(() => {
+    const v = video.current;
+    if (!filming || !ready || !v) return;
+    const frames = new Frames(v), rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    let on = true, turn = 0, old: Track[] = [];
+    const run = async () => {
+      while (on) {
+        const frame = await frames.take(), s = scanner.current;
+        if (!frame || !on || !s) { frame?.close(); return; }
+        if (want.current) { want.current = false; setWaiting(false); shoot.current(frame); return; }
+        // Con una foto a medias, primero la foto.
+        if (working.current) { frame.close(); await rest(200); continue; }
+        const { found, photo } = await s.find(frame), next: Track[] = found.map(({ quad }) => { const same = old.find((t) => overlap(t.quad, quad, 0.4)); return { quad, seen: same?.seen ?? null, checked: same?.checked ?? 0, doubts: same?.doubts }; });
+        // Cada vez se miran unas pocas: primero las que no se saben y luego las que llevan más tiempo sin mirar, por si al mover el móvil ahora hay otra en ese sitio.
+        const ask = next.sort((a, b) => Number(!!a.seen?.sure) - Number(!!b.seen?.sure) || a.checked - b.checked).slice(0, want.current ? 0 : AT_ONCE);
+        if (on && ask.length) {
+          const r = await s.read(photo, ask.map((t) => t.quad), false);
+          r.photo.close();
+          ask.forEach((t, i) => { const now = r.cards[i].real > 0.5 ? sightOf(r.cards[i].arts) : null; t.checked = ++turn; if (now?.sure || !t.seen || (t.doubts = (t.doubts ?? 0) + 1) > 2) { t.seen = now; t.doubts = 0; } });
+        } else photo.close();
+        if (!on) return;
+        old = next; setTracks(next);
+        await rest(PAUSE);
+      }
+    };
+    run().catch(() => undefined);
+    return () => { on = false; frames.stop(); setTracks([]); };
+  }, [filming, ready, video, scanner]);
+  const press = () => { if (shot) window.history.back(); else { want.current = true; setWaiting(true); } };
+  const choose = async (f: File | undefined) => {
+    if (!f) return;
+    setWaiting(true); setBad(null);
+    try { onShot(await openPhoto(f, LONG)); } catch { setBad("Ese archivo no se puede abrir como foto."); } finally { setWaiting(false); }
+  };
+  function aim(e: React.PointerEvent<HTMLDivElement>) { const r = e.currentTarget.getBoundingClientRect(); if (filming) void focus((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
+  const [w, h] = size, tally = (l: Mark[]) => { const k = l.map(kindOf); return { missing: k.filter((x) => x === "missing").length, mine: k.filter((x) => x === "mine").length, unknown: l.filter((m, i) => k[i] === null && m.seen).length }; };
+  const marks = tracks.map((t) => ({ quad: t.quad, kind: kindOf({ at: 0, quad: t.quad, id: null, seen: t.seen }) })), sofar = { missing: marks.filter((m) => m.kind === "missing").length, mine: marks.filter((m) => m.kind === "mine").length };
+  const t = shot && tally(shot.marks), far = !!shot && !shot.busy && shot.marks.length > 2 && shot.marks.map((m) => sizeOf(m.quad)[0]).sort((a, b) => a - b)[shot.marks.length >> 1] < Math.min(shot.w, shot.h) * 0.11, all = cards.filter((c) => c.state === "sure" || c.state === "pick").length, cost = shot && totalOf([...new Set(shot.marks.filter((m) => kindOf(m) === "missing").map((m) => m.id))].flatMap((id) => cards.find((c) => c.id === id && c.state !== "wait") ?? []));
+  return (
+    <div className="box-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border">
+      <div className="relative flex size-full flex-col pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="relative h-11 shrink-0 [&>div]:!top-0"><TopBar set={set} onChoose={() => setChoosing(true)} torch={shot ? null : torch} onTorch={() => void light()} closeLabel="Volver al escáner" onClose={() => { window.location.hash = "#/escanear"; }} /></div>
+        <div className="relative my-3 grid min-h-0 flex-1 place-items-center [container-type:size]">
+          <div className={cn("relative", shot && "hidden")} style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }} onPointerUp={aim}>
+            <video ref={video} playsInline muted onLoadedMetadata={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} onResize={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} className={cn("size-full object-contain", !live && "invisible")} />
+            {filming && <Outlines w={w} h={h} marks={marks} />}
+          </div>
+          {shot && <ShotView {...{ shot, cards, kindOf, mine, lang, onOpen }} />}
+        </div>
+        {problem && !shot && <Problem text={problem} />}
+        <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-3 px-4">
+          {shots.length > 0 && <ul className="strip flex h-14 gap-2 overflow-x-auto py-0.5 [scrollbar-width:none]" aria-label="Tus fotos">{shots.map((s, i) => {
+            const n = tally(s.marks).missing, here = s.id === shot?.id;
+            return <li key={s.id} className="shrink-0"><button type="button" aria-label={`Foto ${i + 1}: ${s.busy ? "mirando" : `te faltan ${n}`}`} aria-current={here || undefined} onClick={() => onShow(s.id)} className={cn("relative block h-full w-11 overflow-hidden rounded-md border-2 transition-colors", here ? "border-white" : "border-white/25")}>
+              <img src={s.url} alt="" className="size-full object-cover" /><span className="absolute inset-0 grid place-items-center bg-black/45 text-sm font-semibold" style={!s.busy && n ? { color: "#ffb3ba" } : undefined}>{s.busy ? <LoaderCircle size={18} strokeWidth={2} className="animate-spin" /> : n ? num(n) : <Check size={18} strokeWidth={2.5} style={{ color: COLOR.mine }} />}</span></button></li>;
+          })}</ul>}
+          <div role="status" aria-live="polite" className="grid min-h-10 place-items-center">
+            {error || bad ? <p className="text-center text-sm">{error ?? bad}</p>
+              : shot ? (shot.busy && !t!.missing && !t!.mine ? <Working>{shot.marks.length ? `Mirando ${plural(shot.marks.length, "carta", "cartas")}` : "Buscando las cartas"}</Working>
+                : !shot.marks.length ? <p className="text-center text-sm">No se ve ninguna carta. Acércate un poco y haz otra foto.</p>
+                : <div className="tally flex flex-wrap items-center justify-center gap-x-4 gap-y-1"><Count kind="missing" n={t!.missing} /><Count kind="mine" n={t!.mine} />{!shot.busy && t!.unknown > 0 && <Count kind={null} n={t!.unknown} />}{cost!.sum > 0 && <span className="text-sm text-white/80">{cost!.open ? "desde " : ""}{eurShort(cost!.sum)}</span>}{far && <p className="w-full text-center text-xs text-white/80">Salen pequeñas. Más de cerca se reconocen mejor.</p>}</div>)
+              : !ready ? <Working>Preparando el escáner</Working>
+              : problem ? null
+              : marks.length ? <div className="tally flex items-center gap-4">{sofar.missing + sofar.mine > 0 ? <><Count kind="missing" n={sofar.missing} /><Count kind="mine" n={sofar.mine} /></> : <p className="text-sm">{plural(marks.length, "carta a la vista", "cartas a la vista")}</p>}</div>
+              : <p className="text-center text-sm">Apunta a las cartas y haz la foto. Da igual cuántas y cómo estén puestas.</p>}
+          </div>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            {shot ? <Round aria-label="Quitar esta foto" onClick={() => onDrop(shot)}><Trash2 size={20} strokeWidth={1.75} /></Round> : <Round aria-label="Elegir una foto" disabled={waiting || !ready} onClick={() => file.current?.click()}><Images size={20} strokeWidth={1.75} /></Round>}
+            <button type="button" aria-label={shot ? "Otra foto" : "Hacer la foto"} disabled={!shot && (waiting || !ready || !live)} onClick={press} className="shutter size-18 rounded-full border-4 border-white bg-white/25 p-1 transition-[scale,opacity] active:scale-95 disabled:opacity-40"><span className="grid size-full place-items-center rounded-full bg-white text-black">{shot && <Camera size={26} strokeWidth={1.75} />}</span></button>
+            {cards.length > 0 ? <a href={`${HERE}-lista`} className={cn("flex h-11 items-center gap-2 justify-self-end rounded-full px-4 text-sm font-semibold", dark)}><List size={18} strokeWidth={1.75} />Lista{all > 0 && <span className="tabular-nums">{num(all)}</span>}</a> : <span />}
+          </div>
+          <input ref={file} type="file" accept="image/*" hidden onChange={(ev) => { void choose(ev.target.files?.[0]); ev.target.value = ""; }} />
+        </div>
+      </div>
+      {choosing && <SetPicker value={set} onValue={(v) => { setSet(v); setChoosing(false); }} onClose={() => setChoosing(false)} />}
+    </div>
   );
 }
 
@@ -223,48 +359,5 @@ function BoxPanel({ item, onClose, onPick, onRemove, onDetail }: { item: BoxCard
         {search ? item.options.length > 0 && <Button variant="outline" onClick={() => setSearch(false)}>Volver a las propuestas</Button> : item.state !== "wait" && <Button variant="outline" onClick={() => setSearch(true)}><Search size={18} strokeWidth={1.75} />No es ninguna, buscar por nombre</Button>}
       </div>
     </Panel>
-  );
-}
-
-function BoxCamera({ ready, error, count, onShot, onList }: { ready: boolean; error: string | null; count: number; onShot: (b: ImageBitmap) => void; onList: () => void }) {
-  // Se pide la cámara en su formato completo: con nueve cartas hace falta todo el detalle posible.
-  const { set, setSet } = useScans(), { video, live, problem, torch, light } = useCamera(LONG, 3072), frames = useRef<Frames | null>(null), file = useRef<HTMLInputElement>(null);
-  const [size, setSize] = useState<[number, number]>([3, 4]), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), [choosing, setChoosing] = useState(false);
-  useEffect(() => {
-    if (!live || !video.current) return;
-    const f = new Frames(video.current);
-    frames.current = f;
-    return () => { f.stop(); frames.current = null; };
-  }, [live, video]);
-  const shoot = async () => { setBusy(true); const b = await frames.current?.take(); setBusy(false); if (b) onShot(b); };
-  const choose = async (f: File | undefined) => {
-    if (!f) return;
-    setBusy(true);
-    try { onShot(await openPhoto(f, LONG)); } catch { setBad("Ese archivo no se puede abrir como foto."); setBusy(false); }
-  };
-  const [w, h] = size, e = Math.min(w / (3 * 63), h / (3 * 88)), cw = 63 * e, ch = 88 * e, x0 = (w - 3 * cw) / 2, y0 = (h - 3 * ch) / 2;
-  return (
-    <div className="box-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border">
-      <div className="relative size-full">
-        <TopBar set={set} onChoose={() => setChoosing(true)} torch={torch} onTorch={() => void light()} closeLabel="Volver al escáner" onClose={() => { window.location.hash = "#/escanear"; }} />
-        <div className="absolute inset-x-0 top-20 bottom-44 grid place-items-center [container-type:size]">
-          <div className="relative" style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }}>
-            <video ref={video} playsInline muted onLoadedMetadata={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} onResize={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} className={cn("size-full object-contain", !live && "invisible")} />
-            {live && <svg viewBox={`0 0 ${w} ${h}`} className="box-guide pointer-events-none absolute inset-0 size-full" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <rect key={i} x={x0 + ((i % 3) + (1 - FILL) / 2) * cw} y={y0 + (Math.floor(i / 3) + (1 - FILL) / 2) * ch} width={cw * FILL} height={ch * FILL} rx={cw * 0.05} fill="none" stroke="white" strokeOpacity=".8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)}</svg>}
-          </div>
-        </div>
-        {problem && <Problem text={problem} />}
-        <div className="absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] mx-auto flex max-w-md flex-col gap-4">
-          <div role="status" aria-live="polite">{error || bad ? <p className="min-h-10 text-center text-sm">{error ?? bad}</p> : !ready ? <Working>Preparando el escáner</Working> : !problem && <p className="flex min-h-10 items-center justify-center text-center text-sm">Llena la rejilla con hasta 9 cartas y haz la foto.</p>}</div>
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <Round aria-label="Elegir una foto" disabled={busy || !ready} onClick={() => file.current?.click()}><Images size={20} strokeWidth={1.75} /></Round>
-            <button type="button" aria-label="Hacer la foto" disabled={busy || !ready || !live} onClick={() => void shoot()} className="shutter size-18 rounded-full border-4 border-white bg-white/25 p-1 transition-[scale,opacity] active:scale-95 disabled:opacity-40"><span className="block size-full rounded-full bg-white" /></button>
-            {count > 0 ? <button type="button" onClick={onList} className="flex h-11 items-center justify-self-end rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90">Ver {num(count)}</button> : <span />}
-          </div>
-          <input ref={file} type="file" accept="image/*" hidden onChange={(ev) => { void choose(ev.target.files?.[0]); ev.target.value = ""; }} />
-        </div>
-      </div>
-      {choosing && <SetPicker value={set} onValue={(v) => { setSet(v); setChoosing(false); }} onClose={() => setChoosing(false)} />}
-    </div>
   );
 }

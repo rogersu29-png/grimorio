@@ -6,7 +6,7 @@ import { cn } from "../lib/cn";
 import { openPhoto, toDataUrl, useCamera } from "../lib/scan/camera";
 import { Frames } from "../lib/scan/frames";
 import { Watcher, artOf, type Glance, type Step } from "../lib/scan/live";
-import { guessFinish, languageOf, matches, readPrinted, type Verdict } from "../lib/scan/match";
+import { NOTHING, guessFinish, keyOf, languageOf, matches, readPrinted, type Printed, type Verdict } from "../lib/scan/match";
 import type { Quad } from "../lib/scan/geometry";
 import type { Manifest } from "../lib/scan/pack";
 import { Scanner, forgetCards, printsIts, resolve } from "../lib/scan/scanner";
@@ -24,8 +24,10 @@ type Outcome = { kind: "scan"; id: string } | { kind: "message"; text: string } 
 /** Lo que está pasando ahora mismo delante de la cámara. */
 type Now = { kind: "idle" } | { kind: "looking" } | { kind: "edition" } | { kind: "tip"; text: string; search: boolean } | { kind: "same" };
 const IDLE: Now = { kind: "idle" };
-/** Fotogramas sin reconocerla antes de dar un consejo, y antes de ofrecer buscarla a mano. */
-const TIP = 3, SEARCH = 7;
+/** Una lectura de lo impreso en marcha: de qué carta es y, cuando acaba, lo que pone. */
+interface Job { art: string; printed: Printed | null }
+/** Fotogramas sin reconocerla antes de intentar leerla, de dar un consejo y de ofrecer buscarla a mano. */
+const TRY = 4, TIP = 9, SEARCH = 22;
 /** Tiempo sin ver ninguna carta antes de avisar: una carta muy desenfocada ni siquiera se distingue de la mesa. */
 const BLIND = 6000;
 /** Con la carta ya apuntada o sin nada delante no hace falta mirar tan seguido: gasta menos batería. */
@@ -33,18 +35,25 @@ const REST = 350;
 
 function tipFor(q: Quad, w: number, h: number): string {
   const share = (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1])) / 2 / Math.min(w, h);
-  if (share > 0.78) return "Aleja un poco el móvil: tan cerca, la cámara no enfoca.";
-  if (share < 0.28) return "Acerca un poco el móvil a la carta.";
-  return "No la veo nítida. Sujétala quieta, con luz y sin reflejos.";
+  if (share > 0.88) return "Aleja un poco el móvil: tan cerca, la cámara no enfoca.";
+  if (share < 0.24) return "Acerca un poco el móvil a la carta.";
+  return "No la veo bien. Toca la carta en la pantalla para enfocarla, y busca luz sin reflejos.";
+}
+/** Dónde se pide poner la carta: en el centro de la imagen y con aire alrededor. */
+function guideOf(w: number, h: number): Quad {
+  const a = Math.min(w, (h * 63) / 88) * 0.3, b = (a * 88) / 63;
+  return [[w / 2 - a, h / 2 - b], [w / 2 + a, h / 2 - b], [w / 2 + a, h / 2 + b], [w / 2 - a, h / 2 + b]];
 }
 
 export function ScanCamera({ manifest }: { manifest: Manifest }) {
   const { setMap } = useStore(), { scans, add, update, set, setSet } = useScans();
-  const { video, live, problem, setProblem, torch, light } = useCamera(LONG, 1440), file = useRef<HTMLInputElement>(null), scanner = useRef<Scanner | null>(null), back = useRef(0);
+  const { video, live, problem, setProblem, torch, light, focus } = useCamera(LONG, 1440), file = useRef<HTMLInputElement>(null), scanner = useRef<Scanner | null>(null), back = useRef(0);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false), [outcome, setOutcome] = useState<Outcome>(null), [choosing, setChoosing] = useState(false);
   /** Dónde está la carta en el vídeo, y qué se sabe de ella. */
   const [box, setBox] = useState<{ quad: Quad; w: number; h: number } | null>(null), [now, setNow] = useState<Now>(IDLE);
+  /** Dónde se ha tocado para enfocar. */
+  const [touch, setTouch] = useState<{ x: number; y: number; at: number } | null>(null);
   /** Foto elegida del dispositivo, con la carta marcada, hasta volver a la cámara. */
   const [still, setStill] = useState<{ url: string; w: number; h: number; quad: Quad | null; sure: boolean } | null>(null);
   // Lo que usa el vídeo mientras corre, siempre con los datos de ahora.
@@ -63,13 +72,13 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
 
   /** Apunta la carta en la lista con lo que se sabe de ella. */
   const note = useCallback((g: Glance, photo: string, v: Verdict<Card> | null): string => {
-    const language = languageOf(g), seen = { arts: g.arts, printed: g.printed }, base = { photo, options: [], card: null, finish: "nonfoil" as const, language, seen };
+    const reading = { arts: g.arts, printed: g.printed ?? NOTHING }, language = languageOf(reading), seen = reading, base = { photo, options: [], card: null, finish: "nonfoil" as const, language, seen };
     const entry: Entry = !v ? { ...base, state: "wait" }
-      : v.kind === "sure" ? { ...base, state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, g.printed) }
+      : v.kind === "sure" ? { ...base, state: "ready", card: v.card, options: v.options.slice(0, 60), finish: guessFinish(v.card, reading.printed) }
       : v.kind === "doubt" ? { ...base, state: "pick", why: v.why, options: v.options.slice(0, 60) } : { ...base, state: "none" };
     const { id } = use.current.add(entry);
     // Si se ha sabido por lo impreso, la ilustración buena no es la primera, sino la que lleva esa versión.
-    const art = (entry.card && g.arts.find((a) => a.ids.includes(entry.card!.id))?.ids[0]) || artOf(g.arts);
+    const art = (entry.card && keyOf(g.arts.find((a) => a.ids.includes(entry.card!.id)))) || artOf(g.arts);
     session.latest = { art, card: entry.card?.id ?? null, entry, id };
     setOutcome({ kind: "scan", id });
     return id;
@@ -81,8 +90,10 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     if (!ready || !live || still || choosing || !s || !v) return;
     const frames = new Frames(v), watcher = new Watcher(session.latest?.art), tried = new Map<string, Verdict<Card>>();
     /** «closer»: se sabe qué carta es y falta la edición. En los fotogramas siguientes se insiste en leerla. */
-    let on = true, calm = false, closer = false, seenAt = performance.now(), reading: Promise<void> = Promise.resolve();
-    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed }, use.current.setMap, use.current.set);
+    let on = true, calm = false, closer = false, same = false, fresh = true, lost = 0, seenAt = performance.now();
+    /** Lo impreso abajo se lee aparte, sin parar el vídeo: cuando acaba, se apunta al fotograma que toque si sigue la misma carta. */
+    const job: { now: Job | null } = { now: null };
+    const ask = (g: Glance) => resolve({ arts: g.arts, printed: g.printed ?? NOTHING }, use.current.setMap, use.current.set);
     const keep = async (g: Glance, verdict: Verdict<Card> | null) => {
       const photo = await toDataUrl(g.photo);
       if (!on) return;
@@ -90,14 +101,14 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       navigator.vibrate?.(60);
     };
     /** Con edición y número leídos, qué versión es. Cada lectura se consulta una sola vez. */
-    const byText = async (g: Glance) => {
+    const byText = async (g: Glance & { printed: Printed }) => {
       const key = [artOf(g.arts), g.printed.code, g.printed.number].join();
       let r = tried.get(key);
       if (!r) { try { r = await ask(g); } catch { return null; } tried.set(key, r); }
       return r.kind === "sure" ? r : null;
     };
     /** Lo impreso señala una versión y hay una carta apuntada: ¿es la misma, es la versión que faltaba por elegir, o es otra? */
-    const compare = (g: Glance, r: Extract<Verdict<Card>, { kind: "sure" }>) => {
+    const compare = (g: Glance & { printed: Printed }, r: Extract<Verdict<Card>, { kind: "sure" }>) => {
       if (r.card.id === session.latest?.card) return setNow({ kind: "same" });
       if (session.latest && !session.latest.card && session.latest.entry.options.some((c) => c.id === r.card.id)) {
         const found = { state: "ready" as const, card: r.card, options: r.options.slice(0, 60), finish: guessFinish(r.card, g.printed), language: languageOf(g) };
@@ -111,11 +122,11 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       return keep(g, r);
     };
     const unsure = (looks: number, at: { quad: Quad; w: number; h: number } | null) => {
-      if (looks >= TIP && at) setNow({ kind: "tip", text: tipFor(at.quad, at.w, at.h), search: looks >= SEARCH }); else if (looks > 0) setNow((n) => (n.kind === "same" && looks < 2 ? n : { kind: "looking" }));
+      if (looks >= TIP && at) setNow({ kind: "tip", text: tipFor(at.quad, at.w, at.h), search: looks >= SEARCH }); else if (looks > 0) setNow((n) => (n.kind === "same" && looks < 3 ? n : { kind: "looking" }));
     };
     const follow = async (step: Step, at: { quad: Quad; w: number; h: number } | null) => {
-      closer = false;
-      if (step.kind === "empty") return setNow(performance.now() - seenAt > BLIND ? { kind: "tip", text: "¿Hay una carta delante? Aleja un poco el móvil y busca más luz.", search: false } : IDLE);
+      closer = false; same = step.kind === "same"; lost = step.kind === "unsure" || step.kind === "text" ? step.looks : 0;
+      if (step.kind === "empty") { fresh = true; return setNow(performance.now() - seenAt > BLIND ? { kind: "tip", text: "¿Hay una carta delante? Aleja un poco el móvil y busca más luz.", search: false } : IDLE); }
       if (step.kind === "unsure") return unsure(step.looks, at);
       if (step.kind === "text") { const r = await byText(step.glance); return !on ? undefined : r && matches(r.card, step.glance.printed) ? compare(step.glance, r) : unsure(step.looks, at); }
       if (step.kind === "same") {
@@ -136,15 +147,22 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       while (on) {
         const shot = await frames.take();
         if (!shot || !on) { shot?.close(); return; }
-        const w = shot.width, h = shot.height, { quad, photo } = await s.find(shot), at = quad && { quad, w, h };
+        const w = shot.width, h = shot.height, { seen, photo } = await s.live(shot, fresh, guideOf(w, h)), at = seen && { quad: seen.quad, w, h };
         if (!on) { photo.close(); return; }
-        setBox(at);
+        setBox(at); fresh = false;
         if (at) seenAt = performance.now();
-        await reading;
-        if (!on) { photo.close(); return; }
-        const see = async (g: Glance | null) => { if (g) glance.current = g; const steps = on ? watcher.look(g) : []; for (const step of steps) if (on) await follow(step, at); calm = !steps.length ? calm : ["same", "empty"].includes(steps[steps.length - 1].kind); };
-        if (at) reading = s.read(photo, at.quad, true, closer).then((r) => see({ arts: r.arts, printed: readPrinted(r.lines), photo: r.crop })); else { photo.close(); reading = see(null); }
-        reading.catch(() => undefined);
+        let printed: Printed | null = null;
+        if (job.now?.printed) { if (seen && job.now.art === artOf(seen.arts)) printed = job.now.printed; job.now = null; }
+        if (seen && !job.now && (closer || same || lost >= TRY)) {
+          const mine: Job = { art: artOf(seen.arts), printed: null };
+          job.now = mine;
+          s.print(photo, seen.quad, closer).then((l) => { mine.printed = readPrinted(l); }).catch(() => { mine.printed = NOTHING; });
+        } else photo.close();
+        const g: Glance | null = seen && { arts: seen.arts, printed, photo: seen.crop };
+        if (g) glance.current = g;
+        const steps = watcher.look(g);
+        for (const step of steps) if (on) await follow(step, at);
+        if (steps.length) calm = ["same", "empty"].includes(steps[steps.length - 1].kind);
         if (calm) await new Promise((ok) => setTimeout(ok, REST));
       }
     };
@@ -164,7 +182,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
       const r = await scanner.current!.scan(bitmap).catch((e) => { setOutcome({ kind: "message", text: errorText(e) }); return null; });
       if (r?.found) {
         setStill({ ...photo, quad: r.quad, sure: false });
-        const g: Glance = { arts: r.arts, printed: readPrinted(r.lines), photo: r.crop }, v = await resolve({ arts: g.arts, printed: g.printed }, setMap, set).catch(() => null);
+        const printed = readPrinted(r.lines), g: Glance = { arts: r.arts, printed, photo: r.crop }, v = await resolve({ arts: g.arts, printed }, setMap, set).catch(() => null);
         note(g, await toDataUrl(g.photo), v);
         setStill({ ...photo, quad: r.quad, sure: v?.kind === "sure" });
       } else if (r) setOutcome({ kind: "message", text: "No se ve ninguna carta entera en esa foto." });
@@ -184,12 +202,21 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
     if (!g) return;
     window.location.hash = `#/escanear/elegir-${note(g, await toDataUrl(g.photo), { kind: "unknown" })}`;
   }
+  /** Tocar la carta la enfoca: muchos móviles se quedan enfocando la mesa. */
+  function aim(e: React.PointerEvent<HTMLDivElement>) {
+    const v = video.current;
+    if (!v?.videoWidth || still || !(e.target instanceof Element) || e.target.closest("button,a")) return;
+    const r = e.currentTarget.getBoundingClientRect(), k = Math.max(r.width / v.videoWidth, r.height / v.videoHeight), x = e.clientX - r.left, y = e.clientY - r.top, part = (p: number, size: number, all: number) => Math.min(1, Math.max(0, 0.5 + (p - size / 2) / (all * k)));
+    setTouch({ x, y, at: Date.now() });
+    void focus(part(x, r.width, v.videoWidth), part(y, r.height, v.videoHeight));
+  }
   const last = outcome?.kind === "scan" ? scans.find((s) => s.id === outcome.id) : undefined, known = now.kind === "same" || now.kind === "edition", copies = scans.reduce((n, s) => n + s.quantity, 0);
   return (
     <div className="scan-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border">
-      <div className="relative size-full">
+      <div className="relative size-full" onPointerUp={aim}>
         <video ref={video} playsInline muted className={cn("absolute inset-0 size-full object-cover", !live && "invisible")} />
-        {live && !still && <Guide seen={!!box} />}
+        {live && !still && <Guide video={video.current} seen={!!box} />}
+        {live && !still && touch && <span key={touch.at} aria-hidden="true" className="focus-ring pointer-events-none absolute size-16 -translate-1/2 rounded-full border-2 border-white" style={{ left: touch.x, top: touch.y }} onAnimationEnd={() => setTouch(null)} />}
         {live && !still && box && <Outline {...box} sure={known} fit="slice" />}
         {still && <img src={still.url} alt="" className="absolute inset-0 size-full bg-black object-contain" />}
         {still?.quad && <Outline quad={still.quad} w={still.w} h={still.h} sure={still.sure} fit="meet" />}
@@ -224,14 +251,16 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
   );
 }
 
-/** Marco donde poner la carta. Es pequeño a propósito: con la carta más cerca, muchas cámaras no enfocan. */
-const Guide = ({ seen }: { seen: boolean }) => (
-  <div aria-hidden="true" className="scan-guide pointer-events-none absolute inset-x-0 top-20 bottom-48 grid place-items-center [container-type:size]">
-    <div className={cn("relative aspect-[63/88] h-[min(100cqh,calc(62cqw*88/63))] transition-opacity duration-300 motion-reduce:transition-none", seen ? "opacity-30" : "opacity-90")}>
-      {["top-0 left-0 rounded-tl-xl border-t-2 border-l-2", "top-0 right-0 rounded-tr-xl border-t-2 border-r-2", "bottom-0 left-0 rounded-bl-xl border-b-2 border-l-2", "right-0 bottom-0 rounded-br-xl border-r-2 border-b-2"].map((c) => <span key={c} className={cn("absolute size-8 border-white", c)} />)}
-    </div>
-  </div>
-);
+/** Marco donde poner la carta. Es pequeño a propósito: con la carta más cerca, muchas cámaras no enfocan. Si no se distingue la carta, se mira justo aquí. */
+function Guide({ video, seen }: { video: HTMLVideoElement | null; seen: boolean }) {
+  const w = video?.videoWidth || 1080, h = video?.videoHeight || 1920, q = guideOf(w, h), [x0, y0] = q[0], [x1, y1] = q[2], r = (x1 - x0) * 0.05, l = (x1 - x0) * 0.13;
+  const corner = (x: number, y: number, a: number, b: number) => `M${x} ${y + b * l}V${y + b * r}Q${x} ${y} ${x + a * r} ${y}H${x + a * l}`;
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" className={cn("scan-guide pointer-events-none absolute inset-0 size-full transition-opacity duration-300 motion-reduce:transition-none", seen ? "opacity-0" : "opacity-90")}>
+      <path d={corner(x0, y0, 1, 1) + corner(x1, y0, -1, 1) + corner(x1, y1, -1, -1) + corner(x0, y1, 1, -1)} fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
 function Result({ scan, onAnother }: { scan: Scan; onAnother: () => void }) {
   const ok = scan.state === "ready", first = scan.card ?? (scan.why === "versions" ? scan.options[0] : null), { title, detail } = scanText(scan), { setMap } = useStore(), name = first?.name ?? title;
   return (

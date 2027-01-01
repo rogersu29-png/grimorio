@@ -1,11 +1,13 @@
 # Escáner en vivo: la carta se apunta sola, sin foto. La cámara es la simulada de Chrome y el hilo que reconoce está sustituido:
-# aquí se le dice qué ve en cada momento. Los modelos de verdad pesan 50 MB y se miden aparte.
+# aquí se le dice qué ve en cada momento. Los modelos de verdad se miden aparte.
 from comun import *
 AXE=open(RAIZ+'node_modules/axe-core/axe.min.js').read()
 HILO='''let ve=null;const uno=new Uint8Array([255,216,255,217]);new BroadcastChannel("prueba").onmessage=e=>{ve=e.data};
-onmessage=({data:d})=>{const id=d.id;if(d.load)return postMessage({id,ready:1});
- if(d.find){const w=d.find.width,h=d.find.height,q=[[w*.3,h*.2],[w*.7,h*.2],[w*.7,h*.75],[w*.3,h*.75]].map(p=>ve&&ve.ancho?[w/2+(p[0]-w/2)*ve.ancho,p[1]]:p);return setTimeout(()=>postMessage({id,edges:{quad:ve?q:null,score:ve?5:-3},photo:d.find},[d.find]),40)}
- d.read.close();const v=ve||{arts:[],pie:["",""]};setTimeout(()=>postMessage({id,card:{quad:d.quad,arts:v.arts,lines:[...v.pie,...(d.search&&v.tiras||[])].map(text=>({text,sure:.9})),crop:new Blob([uno],{type:"image/jpeg"}),ms:[1,1]}}),40)}'''
+const sitio=(w,h)=>[[w*.3,h*.2],[w*.7,h*.2],[w*.7,h*.75],[w*.3,h*.75]].map(p=>ve&&ve.ancho?[w/2+(p[0]-w/2)*ve.ancho,p[1]]:p),carta=quad=>({quad,arts:ve.arts,real:1,crop:new Blob([uno],{type:"image/jpeg"})});
+onmessage=({data:d})=>{const id=d.id,f=d.live??d.find??d.read;if(d.load)return postMessage({id,ready:1});
+ if(d.print){const v=ve||{pie:["",""]};d.print.close();return setTimeout(()=>postMessage({id,lines:[...v.pie,...(d.search&&v.tiras||[])].map(text=>({text,sure:.9}))}),60)}
+ const q=sitio(f.width,f.height),l=ve?[{quad:q,score:.9}]:[];
+ setTimeout(()=>postMessage(d.live?{id,spots:l,seen:ve?carta(q):null,photo:f}:d.find?{id,found:l,photo:f}:{id,cards:d.quads.map(carta),photo:f},[f]),60)}'''
 U=lambda k:'%08d-0000-4000-8000-000000000000'%k
 base=next(c for c in D['cards'] if c['set_code']=='hob')
 NUEVA,VIEJA=[next(s['code'] for s in D['sets'] if f(s['released_at'] or '')) for f in (lambda d:'2015'<d<'2026',lambda d:'1990'<d<'2010')]
@@ -22,7 +24,7 @@ def ap(r):
     return api3(r)
 def datos(r):
     n=urlparse(r.request.url).path.split('/')[-1]
-    if n=='manifest.json': return r.fulfill(status=200,json=dict(cards=5,files=[dict(name=x,bytes=2,hash='0') for x in ('motor.dat','bordes.onnx','cartas.bin')]+[dict(name='ediciones-es.json',bytes=2,hash='0')]))
+    if n=='lista.json': return r.fulfill(status=200,json=dict(cards=5,files=[dict(name=x,bytes=2,hash='0') for x in ('motor.dat','texto.onnx','busca.onnx','indice-en.bin')]+[dict(name='ediciones-es.json',bytes=2,hash='0')]))
     return r.fulfill(status=200,body='[]')
 arte=lambda ids,sim=.85,**x:dict(arts=[dict(sim=sim,es=False,ids=[U(i) for i in ids]),dict(sim=.35,es=False,ids=[U(99)])],pie=['',''],**x)
 with sync_playwright() as pw:
@@ -53,7 +55,7 @@ with sync_playwright() as pw:
         ver({**arte([2,3]),'pie':['030/280 R','HOB • EN']}); g.wait_for_timeout(3000); ok('misma ilustración, otra edición: entra aparte',lista()[0]==['ready',3,1] and len(lista())==3,lista())
         ver({**arte([6,7]),'tiras':['nto. Roba una carta.','','070/280 R','HOBOEN','HOB • EN ANA']}); ok('edición fuera de su sitio: insiste y la encuentra',dice('Desviada') and lista()[0]==['ready',7,1],lista())
         ver(arte([4,5])); ok('antigua: no espera a leer lo que no lleva',dice('Antigua') and lista()[0][0]=='pick',lista())
-        ver(arte([1],.41)); ok('borrosa: aconseja',dice('No la veo nítida'),txt(E)); ok('y ofrece buscarla',dice('Buscar por nombre'),txt(E)); desb('con consejo'); ok('borrosa: no apunta nada',len(lista())==5,lista())
+        ver(arte([1],.41)); ok('borrosa: aconseja',dice('No la veo bien'),txt(E)); ok('y ofrece buscarla',dice('Buscar por nombre'),txt(E)); desb('con consejo'); ok('borrosa: no apunta nada',len(lista())==5,lista())
         ver(arte([1],.41,ancho=2.4)); ok('demasiado cerca',dice('Aleja un poco'),txt(E)); ver(arte([1],.41,ancho=.3)); ok('demasiado lejos',dice('Acerca un poco'),txt(E))
         if name=='movil':
             ver(None); ok('sin ver nada un rato, avisa',dice('¿Hay una carta delante?',12000),txt(E)); g.evaluate(AXE); ver(arte([1],.41)); dice('Buscar por nombre',9000)

@@ -1,8 +1,8 @@
 import { fetchCards, fetchPrinted, type Card } from "../api";
-import { PRINTED_SINCE, decide, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
+import { PRINTED_SINCE, decide, known, plain, readPrinted, type ArtHit, type Line, type Printed, type ScanResult, type Verdict } from "./match";
 import { loadFiles, spanishSets, type Manifest } from "./pack";
-import type { Quad } from "./geometry";
-import type { CardRead, Edges, FromWorker, ToWorker } from "./worker";
+import { main, type Quad, type Spot } from "./geometry";
+import type { CardRead, FromWorker, ToWorker } from "./worker";
 
 type Ask = ToWorker extends infer M ? (M extends { id: number } ? Omit<M, "id"> : never) : never;
 class Thread {
@@ -23,48 +23,50 @@ class Thread {
   close() { this.worker.terminate(); this.waiting.clear(); }
 }
 
-const EDGES = ["motor.dat", "bordes.onnx"];
-/** Los hilos que reconocen: uno mira la carta y los demás buscan los bordes. Se abren al entrar en el escáner y se cierran al salir, para no ocupar memoria. */
+const TEXT = ["texto.onnx", "letras.json"];
+/** Los hilos que reconocen: uno mira y el otro lee lo impreso. Se abren al entrar en el escáner y se cierran al salir, para no ocupar memoria. */
 export class Scanner {
-  private eyes: { thread: Thread; busy: number }[];
+  private eye = new Thread();
   private reader = new Thread();
-  /** «lanes»: cuántos hilos buscan bordes a la vez. Con una carta basta uno. */
-  constructor(readonly lanes = 1) { this.eyes = Array.from({ length: lanes }, () => ({ thread: new Thread(), busy: 0 })); }
   async load(m: Manifest): Promise<void> {
-    const files = await loadFiles(m), pick = (f: (name: string) => boolean) => Object.fromEntries(Object.entries(files).filter(([n]) => f(n)).map(([n, b]) => [n, n === "motor.dat" ? b.slice(0) : b]));
-    const edges = pick((n) => EDGES.includes(n)), rest = pick((n) => n !== "bordes.onnx");
-    // Cada hilo se queda con su copia: el último, con la original.
-    const copy = (i: number) => (i === this.eyes.length - 1 ? edges : Object.fromEntries(Object.entries(edges).map(([n, b]) => [n, b.slice(0)])));
-    await Promise.all([...this.eyes.map((e, i) => { const own = copy(i); return e.thread.ask({ load: own }, Object.values(own)); }), this.reader.ask({ load: rest }, Object.values(rest))]);
+    const files = await loadFiles(m), pick = (f: (name: string) => boolean) => Object.fromEntries(Object.entries(files).filter(([n]) => f(n)));
+    const text: Record<string, ArrayBuffer> = { ...pick((n) => TEXT.includes(n)), "motor.dat": files["motor.dat"].slice(0) }, rest = pick((n) => !TEXT.includes(n));
+    await Promise.all([this.eye.ask({ load: rest }, Object.values(rest)), this.reader.ask({ load: text }, Object.values(text))]);
   }
-  /** Busca la carta en la imagen. La imagen vuelve, para mirarla después. */
-  async find(photo: ImageBitmap): Promise<Edges & { photo: ImageBitmap }> {
-    const eye = this.eyes.reduce((a, b) => (b.busy < a.busy ? b : a));
-    eye.busy++;
-    const r = await eye.thread.ask({ find: photo }, [photo]).finally(() => { eye.busy--; });
-    if (!("edges" in r)) throw new Error("El escáner no ha respondido.");
-    return { ...r.edges, photo: r.photo };
+  /** Un fotograma del vídeo. La imagen vuelve, para leerla después si hace falta. */
+  async live(photo: ImageBitmap, fresh: boolean, guide: Quad | null): Promise<{ spots: Spot[]; seen: CardRead | null; photo: ImageBitmap }> {
+    const r = await this.eye.ask({ live: photo, fresh, guide }, [photo]);
+    if (!("spots" in r)) throw new Error(SILENT);
+    return r;
   }
-  /** «full» false: solo la ilustración y del derecho, que es bastante más rápido. «search»: insistir en la edición si la ilustración sale en varias. */
-  async read(photo: ImageBitmap, quad: Quad, full = true, search = false): Promise<CardRead> {
-    const r = await this.reader.ask({ read: photo, quad, full, search }, [photo]);
-    if (!("card" in r)) throw new Error("El escáner no ha respondido.");
-    return r.card;
+  /** Dónde está cada carta de la foto. */
+  async find(photo: ImageBitmap): Promise<{ found: Spot[]; photo: ImageBitmap }> {
+    const r = await this.eye.ask({ find: photo }, [photo]);
+    if (!("found" in r)) throw new Error(SILENT);
+    return r;
   }
-  /** Solo lo impreso abajo. */
-  async print(photo: ImageBitmap, quad: Quad): Promise<Line[]> {
-    const r = await this.reader.ask({ print: photo, quad }, [photo]);
-    if (!("lines" in r)) throw new Error("El escáner no ha respondido.");
+  /** Qué carta hay en cada sitio. */
+  async read(photo: ImageBitmap, quads: Quad[], crop = true): Promise<{ cards: CardRead[]; photo: ImageBitmap }> {
+    const r = await this.eye.ask({ read: photo, quads, crop }, [photo]);
+    if (!("cards" in r)) throw new Error(SILENT);
+    return r;
+  }
+  /** Lo impreso abajo. «search»: insistir si no se lee en su sitio. */
+  async print(photo: ImageBitmap, quad: Quad, search: boolean): Promise<Line[]> {
+    const r = await this.reader.ask({ print: photo, quad, search }, [photo]);
+    if (!("lines" in r)) throw new Error(SILENT);
     return r.lines;
   }
-  /** Una foto suelta, de principio a fin. */
+  /** Una foto suelta de una carta, de principio a fin. */
   async scan(photo: ImageBitmap): Promise<ScanResult> {
-    const { quad, score, photo: back } = await this.find(photo);
-    if (!quad) { back.close(); return { found: false, score, ms: [] }; }
-    return { found: true, score, ...await this.read(back, quad, true, true) };
+    const { width, height } = photo, { found, photo: back } = await this.find(photo), one = main(found, width, height);
+    if (!one) { back.close(); return { found: false }; }
+    const { cards: [card], photo: again } = await this.read(back, [one.quad]);
+    return { found: true, quad: card.quad, arts: card.arts, crop: card.crop, lines: await this.print(again, card.quad, known(card.arts) && card.arts[0].ids.length > 1) };
   }
-  close() { for (const e of this.eyes) e.thread.close(); this.reader.close(); }
+  close() { this.eye.close(); this.reader.close(); }
 }
+const SILENT = "El escáner no ha respondido.";
 
 /** Lo que se ha visto en la foto. Se guarda para poder terminar cuando vuelva la conexión. */
 export interface Seen { arts: ArtHit[]; printed: Printed }

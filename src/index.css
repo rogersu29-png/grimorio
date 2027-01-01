@@ -193,5 +193,8 @@ html:has(.layer) { overflow: hidden; scrollbar-gutter: stable; }
 [data-effects="off"] .foil::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .foil::after { display: none; } }
 
+/* Dónde se ha tocado la cámara para enfocar. */
+.focus-ring { animation: enfoca .9s ease-out forwards; }
+@keyframes enfoca { 0% { scale: 1.35; opacity: 0; } 25% { scale: 1; opacity: 1; } 70% { opacity: 1; } 100% { scale: 1; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
 [data-effects="off"] *, [data-effects="off"] ::before, [data-effects="off"] ::after { animation-duration: 0s !important; transition-duration: 0s !important; }

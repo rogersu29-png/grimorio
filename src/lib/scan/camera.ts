@@ -8,6 +8,33 @@ function cameraProblem(e: unknown): string {
   return "No se ha podido abrir la cámara. Puedes elegir una foto.";
 }
 
+type Skills = MediaTrackCapabilities & { torch?: boolean; focusMode?: string[]; pointsOfInterest?: unknown };
+const skills = (m: MediaStream) => (m.getVideoTracks()[0].getCapabilities?.() ?? {}) as Skills;
+const canFocus = (m: MediaStream) => !!skills(m).focusMode?.some((f) => f !== "manual");
+const tune = (m: MediaStream, set: object) => m.getVideoTracks()[0].applyConstraints({ advanced: [set as MediaTrackConstraintSet] });
+/** La última cámara que sirvió: así no se vuelven a probar todas. */
+const LENS = "grimorio_camara";
+
+/**
+ * La cámara de atrás. Muchos móviles tienen varias y a veces dan la de gran angular, que no enfoca y saca las cartas borrosas:
+ * entonces se busca otra que sí enfoque.
+ */
+async function openCamera(width: number, height: number): Promise<MediaStream> {
+  const ask = (which: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...which, width: { ideal: width }, height: { ideal: height } } });
+  const known = localStorage.getItem(LENS);
+  if (known) try { return await ask({ deviceId: { exact: known } }); } catch (e) { if (e instanceof DOMException && e.name === "NotAllowedError") throw e; localStorage.removeItem(LENS); }
+  let media = await ask({ facingMode: { ideal: "environment" } });
+  if (canFocus(media) || !skills(media).focusMode) return media;
+  const now = media.getVideoTracks()[0].getSettings().deviceId, others = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.deviceId !== now && /back|rear|environment|trasera|posterior/i.test(d.label));
+  for (const d of others) {
+    // Hay móviles que no dejan abrir dos a la vez.
+    media.getTracks().forEach((t) => t.stop());
+    try { media = await ask({ deviceId: { exact: d.deviceId } }); } catch { continue; }
+    if (canFocus(media)) { localStorage.setItem(LENS, d.deviceId); return media; }
+  }
+  return media.active ? media : ask({ facingMode: { ideal: "environment" } });
+}
+
 /** La cámara de atrás mientras la pantalla está abierta. Se pide el tamaño que más se acerque a «width» por «height». */
 export function useCamera(width: number, height: number) {
   const video = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null);
@@ -17,13 +44,13 @@ export function useCamera(width: number, height: number) {
     setProblem(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("", "NotFoundError");
-      const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: width }, height: { ideal: height } } });
+      const media = await openCamera(width, height);
       if (!video.current) { media.getTracks().forEach((t) => t.stop()); return; }
       stream.current = media;
       video.current.srcObject = media;
       await video.current.play().catch(() => undefined);
-      const track = media.getVideoTracks()[0], can = (track.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean; focusMode?: string[] };
-      if (can.focusMode?.includes("continuous")) void track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => undefined);
+      const can = skills(media);
+      if (can.focusMode?.includes("continuous")) void tune(media, { focusMode: "continuous" }).catch(() => undefined);
       setTorch(can.torch ? false : null);
       setLive(true);
     } catch (e) { setProblem(cameraProblem(e)); }
@@ -46,7 +73,14 @@ export function useCamera(width: number, height: number) {
   const light = async () => {
     try { await stream.current!.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] }); setTorch(!torch); } catch { setTorch(null); }
   };
-  return { video, live, problem, setProblem, torch, light };
+  /** Enfoca en ese punto del vídeo, en tanto por uno, y luego vuelve a enfocar sola. */
+  const focus = async (x: number, y: number) => {
+    const media = stream.current, can = media && skills(media), one = can?.focusMode?.find((f) => f === "single-shot") ?? can?.focusMode?.find((f) => f === "continuous");
+    if (!media || !one) return;
+    await tune(media, { pointsOfInterest: [{ x, y }], focusMode: one }).catch(() => undefined);
+    if (one === "single-shot" && can?.focusMode?.includes("continuous")) setTimeout(() => void tune(media, { focusMode: "continuous" }).catch(() => undefined), 2500);
+  };
+  return { video, live, problem, setProblem, torch, light, focus };
 }
 
 export const toDataUrl = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ok(""); r.readAsDataURL(b); });

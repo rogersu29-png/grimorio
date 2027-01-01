@@ -22,7 +22,8 @@ export function ScanView({ part }: { part: string | null }) {
   useEffect(() => { if (part?.startsWith("elegir-") && !scan) window.location.replace("#/escanear/revisar"); }, [part, scan]);
   if (scan) return <ScanPick key={scan.id} scan={scan} onDone={back} />;
   if (part === "revisar") return <Review />;
-  return <Prepared key={part === "caja" ? "caja" : "carta"}>{(m) => (part === "caja" ? <BoxView manifest={m} /> : <ScanCamera manifest={m} />)}</Prepared>;
+  const box = part?.startsWith("caja");
+  return <Prepared key={box ? "caja" : "carta"}>{(m) => (box ? <BoxView manifest={m} part={part!} /> : <ScanCamera manifest={m} />)}</Prepared>;
 }
 
 /** En la lista, abajo está el botón principal: los avisos salen arriba para no taparlo. */

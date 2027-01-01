@@ -2,11 +2,9 @@
 import type { Quad } from "./geometry";
 
 export interface Line { text: string; sure: number }
-/** Una ilustración parecida: cuánto se parece, si la imagen que encaja es la edición en español y todas las versiones que la llevan. */
-export interface ArtHit { sim: number; es: boolean; ids: string[] }
-export type ScanResult =
-  | { found: false; score: number; ms: number[] }
-  | { found: true; score: number; quad: Quad; arts: ArtHit[]; lines: Line[]; crop: Blob; ms: number[] };
+/** Una ilustración parecida: cuánto se parece, si la imagen que encaja es la edición en español y todas las versiones que la llevan, primero las que más se parecen. */
+export interface ArtHit { sim: number; es: boolean; ids: string[]; /** Nombre de la ilustración. */ art?: string; /** Principio del identificador de la carta en las reglas: la misma carta puede tener varias ilustraciones. */ oracle?: string }
+export type ScanResult = { found: false } | { found: true; quad: Quad; arts: ArtHit[]; lines: Line[]; crop: Blob };
 
 /** Lo que hace falta saber de una versión para decidir. */
 export interface Print { id: string; set_code: string; collector_number: string; finishes: string[] }
@@ -26,6 +24,7 @@ export interface Printed {
   /** Todo lo que se ha creído leer, si se ha mirado en varios sitios. Se compara con las versiones posibles: el ruido no coincide con ninguna. */
   codes?: string[]; numbers?: string[];
 }
+export const NOTHING: Printed = { code: null, number: null, language: null, foil: null };
 /** Desde M15 las cartas llevan impresos abajo a la izquierda la edición y el número. */
 export const PRINTED_SINCE = "2014-07-01";
 
@@ -99,7 +98,11 @@ export type Verdict<T extends Print> =
 
 export interface Reading { arts: ArtHit[]; printed: Printed }
 
-export const known = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= SURE || (arts[0].sim >= FAIR && arts[0].sim - (arts[1]?.sim ?? 0) >= GAP));
+/** Cómo se llama una ilustración. */
+export const keyOf = (a: ArtHit | undefined) => a?.art ?? a?.ids[0] ?? "";
+/** Lo que más se parece de las otras cartas. Otra ilustración de la misma no le hace sombra. */
+export const rival = (arts: ArtHit[]) => arts.find((a, i) => i > 0 && !(a.oracle && a.oracle === arts[0].oracle))?.sim ?? 0;
+export const known = (arts: ArtHit[]) => !!arts[0] && (arts[0].sim >= SURE || (arts[0].sim >= FAIR && arts[0].sim - rival(arts) >= GAP));
 export const languageOf = ({ arts, printed }: Reading) => printed.language ?? (arts[0]?.es ? "es" : "en");
 
 /**
