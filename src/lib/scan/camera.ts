@@ -22,7 +22,7 @@ const LENS = "grimorio_camara";
 async function openCamera(width: number, height: number): Promise<MediaStream> {
   const ask = (which: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...which, width: { ideal: width }, height: { ideal: height } } });
   const known = localStorage.getItem(LENS);
-  if (known) try { return await ask({ deviceId: { exact: known } }); } catch (e) { if (e instanceof DOMException && e.name === "NotAllowedError") throw e; localStorage.removeItem(LENS); }
+  if (known) try { return await ask({ deviceId: { exact: known } }); } catch (e) { if (!(e instanceof DOMException) || !["OverconstrainedError", "NotFoundError"].includes(e.name)) throw e; localStorage.removeItem(LENS); }
   let media = await ask({ facingMode: { ideal: "environment" } });
   if (canFocus(media) || !skills(media).focusMode) return media;
   const now = media.getVideoTracks()[0].getSettings().deviceId, others = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.deviceId !== now && /back|rear|environment|trasera|posterior/i.test(d.label));
@@ -37,15 +37,17 @@ async function openCamera(width: number, height: number): Promise<MediaStream> {
 
 /** La cámara de atrás mientras la pantalla está abierta. Se pide el tamaño que más se acerque a «width» por «height». */
 export function useCamera(width: number, height: number) {
-  const video = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null);
+  const video = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), turn = useRef(0);
   const [live, setLive] = useState(false), [problem, setProblem] = useState<string | null>(null), [torch, setTorch] = useState<boolean | null>(null);
   const start = useCallback(async () => {
     if (stream.current) return;
+    const mine = ++turn.current;
     setProblem(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("", "NotFoundError");
       const media = await openCamera(width, height);
-      if (!video.current) { media.getTracks().forEach((t) => t.stop()); return; }
+      // Mientras se abría, puede que la app se haya ido a segundo plano o que se haya pedido otra vez.
+      if (!video.current || mine !== turn.current) { media.getTracks().forEach((t) => t.stop()); return; }
       stream.current = media;
       video.current.srcObject = media;
       await video.current.play().catch(() => undefined);
@@ -53,9 +55,9 @@ export function useCamera(width: number, height: number) {
       if (can.focusMode?.includes("continuous")) void tune(media, { focusMode: "continuous" }).catch(() => undefined);
       setTorch(can.torch ? false : null);
       setLive(true);
-    } catch (e) { setProblem(cameraProblem(e)); }
+    } catch (e) { if (mine === turn.current) setProblem(cameraProblem(e)); }
   }, [width, height]);
-  const stop = useCallback(() => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setLive(false); }, []);
+  const stop = useCallback(() => { turn.current++; stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setLive(false); }, []);
   // Sin tocar la pantalla, el móvil la apagaría a mitad.
   useEffect(() => {
     if (!live) return;

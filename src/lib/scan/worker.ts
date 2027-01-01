@@ -59,7 +59,7 @@ async function load(files: Record<string, ArrayBuffer>) {
   // Las cartas en español van aparte.
   const names = Object.keys(files).filter((n) => /^(indice|nuevas).*\.bin$/.test(n)), total = names.reduce((n, f) => n + files[f].byteLength / ROW, 0);
   let from = 0;
-  prints = new Prints(total);
+  try { prints = new Prints(total); } catch { throw new Error("No queda memoria para el escáner. Cierra otras aplicaciones y vuelve a abrirlo."); }
   blocks = names.map((name) => {
     const buf = files[name], n = buf.byteLength / ROW, b: Block = { es: name.includes("-es"), n, from, ids: new Uint8Array(buf.slice(0, n * 16)), arts: new Uint32Array(buf.slice(n * 16, n * 24)), oracles: new Uint8Array(buf.slice(n * 24, n * 28)) };
     prints.add(new Int8Array(buf, n * 28, n * DIM));
@@ -75,7 +75,10 @@ function pixels(photo: ImageBitmap): Pixels {
   const { width, height } = photo;
   if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   ctx.drawImage(photo, 0, 0);
-  return ctx.getImageData(0, 0, width, height);
+  const out = ctx.getImageData(0, 0, width, height);
+  // Una foto grande no se deja dos veces en memoria.
+  if (width * height > 4e6) canvas.width = canvas.height = 1;
+  return out;
 }
 
 /** Busca las cartas en un trozo de la foto. */

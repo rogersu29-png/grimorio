@@ -28,10 +28,15 @@ const TEXT = ["texto.onnx", "letras.json"];
 export class Scanner {
   private eye = new Thread();
   private reader = new Thread();
+  private reading: Promise<unknown> = Promise.resolve();
+  /** Termina en cuanto se pueden reconocer cartas. El lector se prepara después, sin hacer esperar. */
   async load(m: Manifest): Promise<void> {
     const files = await loadFiles(m), pick = (f: (name: string) => boolean) => Object.fromEntries(Object.entries(files).filter(([n]) => f(n)));
     const text: Record<string, ArrayBuffer> = { ...pick((n) => TEXT.includes(n)), "motor.dat": files["motor.dat"].slice(0) }, rest = pick((n) => !TEXT.includes(n));
-    await Promise.all([this.eye.ask({ load: rest }, Object.values(rest)), this.reader.ask({ load: text }, Object.values(text))]);
+    await this.eye.ask({ load: rest }, Object.values(rest));
+    this.reading = this.reader.ask({ load: text }, Object.values(text));
+    // Si falla, quien quiera leer se enterará; reconocer sigue funcionando.
+    this.reading.catch(() => undefined);
   }
   /** Un fotograma del vídeo. La imagen vuelve, para leerla después si hace falta. */
   async live(photo: ImageBitmap, fresh: boolean, guide: Quad | null): Promise<{ spots: Spot[]; seen: CardRead | null; photo: ImageBitmap }> {
@@ -55,7 +60,9 @@ export class Scanner {
   async print(photo: ImageBitmap, quad: Quad, search: boolean): Promise<Line[]> {
     const [x, y, w, h] = around(quad, FOOT, photo.width, photo.height);
     if (w < 8 || h < 4) return [];
-    const foot = await createImageBitmap(photo, x, y, w, h), r = await this.reader.ask({ print: foot, quad: quad.map(([a, b]) => [a - x, b - y]) as Quad, search }, [foot]);
+    const foot = await createImageBitmap(photo, x, y, w, h);
+    await this.reading;
+    const r = await this.reader.ask({ print: foot, quad: quad.map(([a, b]) => [a - x, b - y]) as Quad, search }, [foot]);
     if (!("lines" in r)) throw new Error(SILENT);
     return r.lines;
   }

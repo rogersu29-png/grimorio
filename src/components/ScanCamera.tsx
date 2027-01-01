@@ -173,6 +173,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
   async function choose(f: File | undefined) {
     if (!f) return;
     clearTimeout(back.current);
+    setStill((s) => { if (s) URL.revokeObjectURL(s.url); return null; });
     setBusy(true); setOutcome(null);
     try {
       const bitmap = await openPhoto(f, LONG);
