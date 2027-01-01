@@ -2,7 +2,7 @@
 // Cuándo el escáner da por vista una carta, fotograma a fotograma. Sin cámara: se le dice qué se parece a qué.
 import assert from "node:assert/strict";
 import { Watcher, type Glance, type Step } from "../src/lib/scan/live.ts";
-import { decide, mergePrinted, readPrinted, type Printed } from "../src/lib/scan/match.ts";
+import { decide, keyOf, known, mergePrinted, readPrinted, rival, type ArtHit, type Printed } from "../src/lib/scan/match.ts";
 
 let n = 0;
 const ok = (what: string, a: unknown, b: unknown) => { n++; assert.deepEqual(a, b, what); };
@@ -39,6 +39,21 @@ ok("lo impreso: gana lo que más se repite", mergePrinted([pie("M21", "123"), pi
 ok("lo impreso: lo que falta no cuenta", mergePrinted([pie(null, "7"), nada, { ...nada, language: "es" }]), { ...nada, number: "7", language: "es" });
 const mejor = new Watcher(); mejor.look(ve({ a: 0.65, z: 0.3 })); const paso = mejor.look(A)[0];
 ok("se queda con el fotograma que más se parece", paso.kind === "card" && paso.glance.arts[0].sim, 0.8);
+
+// Lo impreso se lee aparte y puede llegar varios fotogramas después de saber qué carta es.
+const sinLeer = (arts: Record<string, number>): Glance => ({ ...ve(arts), printed: null });
+const lento = new Watcher(), pasos = Array.from({ length: 31 }, () => dice(lento.look(sinLeer({ a: 0.8, z: 0.4 }))));
+ok("sin nada leído todavía, espera", [pasos[0], pasos[10]], ["card a", "card a"]);
+ok("pero no para siempre", pasos.includes("card a fin"), true);
+const tarde = new Watcher(); tarde.look(sinLeer({ a: 0.8, z: 0.4 })); tarde.look(sinLeer({ a: 0.8, z: 0.4 }));
+const llega = tarde.look(ve({ a: 0.8, z: 0.4 }, pie("DOM", "168")))[0];
+ok("lo leído cuenta cuando llega", llega.kind === "card" && [llega.glance.printed.code, llega.glance.printed.number], ["DOM", "168"]);
+
+// Las versiones de una ilustración vienen ordenadas por parecido: su nombre no puede depender de ese orden.
+const hit = (sim: number, art: string, oracle: string, ids: string[]): ArtHit => ({ sim, es: false, ids, art, oracle });
+ok("el nombre de una ilustración no cambia con el orden", keyOf(hit(0.8, "x", "1", ["p", "q"])) === keyOf(hit(0.7, "x", "1", ["q", "p"])), true);
+ok("otra ilustración de la misma carta no le hace sombra", rival([hit(0.6, "x", "1", ["p"]), hit(0.58, "y", "1", ["q"]), hit(0.3, "z", "2", ["r"])]), 0.3);
+ok("una carta distinta casi igual de parecida, sí", known([hit(0.5, "x", "1", ["p"]), hit(0.48, "y", "2", ["q"])]), false);
 
 // Lo impreso abajo, buscado en varias tiras: las dos primeras son su sitio, y las demás, más arriba y más abajo.
 const tiras = (...l: string[]) => readPrinted(l.map((text) => ({ text, sure: 0.9 })));

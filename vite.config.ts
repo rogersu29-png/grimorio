@@ -21,6 +21,11 @@ export default defineConfig({
         display: "standalone",
         background_color: "#0c0f14",
         theme_color: "#0c0f14",
+        // Al mantener pulsado el icono en el móvil: derecho a la cámara.
+        shortcuts: [
+          { name: "Caja: qué me falta", short_name: "Caja", url: "./#/escanear/caja", icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }] },
+          { name: "Escanear cartas", short_name: "Escáner", url: "./#/escanear", icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }] }
+        ],
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png" },
