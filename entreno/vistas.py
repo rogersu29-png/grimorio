@@ -80,8 +80,30 @@ def dedos(f, r):
         q = r.integers(0, 4); x, y = [(r.uniform(0, W), H), (r.uniform(0, W), 0), (0, r.uniform(0, H)), (W, r.uniform(0, H))][q]; a = r.uniform(-30, 30) + (90 if q < 2 else 0); m = np.zeros((H, W), np.float32)
         cv2.ellipse(m, (int(x), int(y)), (int(r.uniform(18, 62)), int(r.uniform(10, 19))), a, 0, 360, 1, -1, cv2.LINE_AA); m = cv2.GaussianBlur(m, (0, 0), r.uniform(.6, 2))[..., None]; c = np.array([.45, .58, .82]) * r.uniform(.35, 1.15) * np.exp(r.normal(0, .08, 3)); f = f * (1 - m) + (c.astype(np.float32) * (.8 + .2 * np.clip(liso(r), -1, 1))[..., None]) * m
     return f
+COLORES = np.array([[250, 250, 250]] * 4 + [[60, 230, 250], [0, 165, 255], [40, 255, 200], [180, 105, 255], [60, 60, 230], [230, 200, 120], [120, 200, 120]], np.float32)
+def pegatina(im, r):
+    """Etiquetas con el precio o puntos de color, como las que ponen en las tiendas encima de la funda."""
+    im = im.copy(); h, w = im.shape[:2]
+    for _ in range(1 if r.random() < .8 else 2):
+        c = COLORES[r.integers(len(COLORES))] * r.uniform(.8, 1); x, y = (r.uniform(.12, .88) * w, r.choice([r.uniform(.03, .2), r.uniform(.05, .95), r.uniform(.8, .97)]) * h); m = np.zeros((h, w), np.uint8)
+        if r.random() < .22: cv2.circle(m, (int(x), int(y)), int(r.uniform(.05, .12) * w), 255, -1, cv2.LINE_AA); t = None
+        else:
+            a, b = r.uniform(.2, .48) * w, r.uniform(.1, .24) * w; g = r.normal(0, 9) + (90 if r.random() < .08 else 0); q = cv2.boxPoints(((x, y), (a, b), g)); cv2.fillConvexPoly(m, (q * 16).astype(np.int32), 255, cv2.LINE_AA, 4)
+            t = np.zeros((h, w), np.uint8); e = b / 30 * r.uniform(.6, 1.1); n = f"{r.integers(0, 90)}{r.choice([',', '.'])}{r.integers(0, 100):02d}"[:int(r.integers(2, 6))] + r.choice(["", "", " E", "$"]); cv2.putText(t, n, (int(x - a * .42), int(y + b * .3)), int(r.integers(0, 8)), e, 255, max(1, int(round(e * r.uniform(1, 2.4)))), cv2.LINE_AA); t = cv2.warpAffine(t, cv2.getRotationMatrix2D((x, y), -g, 1), (w, h))
+        k = m.astype(np.float32)[..., None] / 255 * r.uniform(.85, 1); f = im.astype(np.float32) * (1 - k) + c * k
+        if t is not None: z = np.minimum(t, m).astype(np.float32)[..., None] / 255; f = f * (1 - z) + np.array([r.uniform(0, 90)] * 3 if r.random() < .8 else [30, 30, 200], np.float32) * z
+        im = f.astype(np.uint8)
+    return im
+def gasta(im, r):
+    """Cantos blanqueados y roces de una carta vieja o muy usada."""
+    h, w = im.shape[:2]; d = np.minimum(np.minimum.outer(np.arange(h), np.full(w, h)), np.minimum.outer(np.arange(h)[::-1], np.full(w, h))).astype(np.float32); d = np.minimum(d, np.minimum(np.arange(w), np.arange(w)[::-1])[None].astype(np.float32)); an = r.uniform(1, 5)
+    n = cv2.resize(r.uniform(0, 1, (r.integers(20, 70), r.integers(15, 50))).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR); k = (np.clip(1 - d / an, 0, 1) * (n > r.uniform(.3, .75)) * r.uniform(.4, 1)).astype(np.float32)
+    for _ in range(r.integers(0, 5)): x, y = r.uniform(0, w), r.uniform(0, h); a = r.uniform(0, 3.14); l = r.uniform(.05, .5) * w; z = np.zeros((h, w), np.float32); cv2.line(z, (int(x), int(y)), (int(x + l * math.cos(a)), int(y + l * math.sin(a))), float(r.uniform(.1, .5)), 1, cv2.LINE_AA); k = np.maximum(k, z)
+    k = k[..., None]; return (im.astype(np.float32) * (1 - k) + np.array([215, 225, 230], np.float32) * k).astype(np.uint8)
 def vista(im, r, otra=None, vuelta=False, nivel=1.0):
     """Recorte de la carta tal como lo daría la cámara. Devuelve la imagen y dónde han quedado sus esquinas de verdad."""
+    if nivel == 1 and r.random() < .07: im = gasta(im, r)
+    if nivel == 1 and r.random() < .1: im = pegatina(im, r)
     h, w = im.shape[:2]; q = error(r); src = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32); dst = np.roll(q, 2, 0) if vuelta else q; f = fondo(r, otra)
     if r.random() < .35:  # funda de color alrededor
         c = q.mean(0); g = (q - c) * (1 + r.uniform(.03, .12)) + c; m = cv2.fillConvexPoly(np.zeros((H, W), np.uint8), (g * 16).astype(np.int32), 255, cv2.LINE_AA, 4).astype(np.float32)[..., None] / 255; f = f * (1 - m) + (r.uniform(0, 1, 3) * r.uniform(.1, 1)).astype(np.float32) * m

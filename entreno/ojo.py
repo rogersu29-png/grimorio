@@ -110,9 +110,47 @@ def indice():
                 R["es" if f[5] == "es" else "en"].append((uuid.UUID(f[0]).bytes, ar, uuid.UUID(f[12]).bytes[:4] if f[12] else b"\0" * 4, np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
             if a % 25600 == 0: di("índice", a, round(time.time() - t), "s")
     for n, l in R.items(): open(f"{SAL}/indice-{n}.bin", "wb").write(b"".join(b"".join(x[j] for x in l) for j in range(4))); di(n, len(l))
+def otra_mirada(x, e):
+    """Lo mismo que hace la app: si las esquinas no estaban bien, se vuelve a recortar con las corregidas."""
+    o = []
+    for im, d in zip(x, e):
+        if np.hypot(*(d * .1).T).max() < .022: o.append(im); continue
+        o.append(cv2.warpPerspective(im, cv2.getPerspectiveTransform((SITIO + d * .1 * ANCHO).astype(np.float32), SITIO), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE))
+    return o
+@torch.inference_mode()
+def mira(o, ims):
+    """Huella, tipo y esquinas tras las dos miradas."""
+    a = [o(entra(torch.from_numpy(np.stack(ims[i:i + 128])))) for i in range(0, len(ims), 128)]; e = torch.cat([u[1] for u in a]).view(-1, 4, 2).numpy(); z = otra_mirada(ims, e)
+    b = [o(entra(torch.from_numpy(np.stack(z[i:i + 128])))) for i in range(0, len(z), 128)]; return torch.cat([u[0] for u in b]), torch.softmax(torch.cat([u[2] for u in b]), 1).numpy()
+def calibra(n=3000):
+    """Con el índice entero, el mismo que lleva la app: cuánto se parece la carta buena y cuánto la mejor de las otras, para elegir cuándo fiarse."""
+    o = carga(); c = Cartas(DATOS); arte, k, fuera = clases(c); r = np.random.default_rng(8); fo = Fondos(DATOS); A, O, V = [], [], []
+    for f in ("indice-en.bin", "indice-es.bin"): b = np.fromfile(f"{SAL}/{f}", np.uint8); m = len(b) // (28 + DIM); A.append(b[m * 16:m * 24].copy().view(np.uint64)); O.append(b[m * 24:m * 28].copy().view(np.uint32)); V.append(b[m * 28:].view(np.int8).reshape(m, DIM).astype(np.float32))
+    A, O, V = np.concatenate(A), np.concatenate(O), np.concatenate(V); V = torch.from_numpy(V / np.linalg.norm(V, axis=1, keepdims=True)); di("índice", len(A)); R = []
+    def puntua(h, l, nota, tipo):
+        for a in range(0, len(h), 200):
+            S = (h[a:a + 200] @ V.T).numpy()
+            for j, s in enumerate(S):
+                t = int(s.argmax()); q = float(s[t]); riv = float(np.where(O == O[t], -1, s).max()); i = l[a + j]
+                if i < 0: R.append([nota, round(q, 4), round(riv, 4), -1, -1, round(float(1 - tipo[a + j][2]), 3), -1]); continue
+                f = c.filas[i]
+                try: ar = np.frombuffer(uuid.UUID(f[1]).bytes[:8], np.uint64)[0]
+                except ValueError: ar = np.frombuffer(uuid.UUID(f[0]).bytes[:7] + bytes([f[11]]), np.uint64)[0]
+                R.append([nota, round(q, 4), round(riv, 4), int(A[t] == ar), int(bool(f[12]) and O[t] == np.frombuffer(uuid.UUID(f[12]).bytes[:4], np.uint32)[0]), round(float(1 - tipo[a + j][2]), 3), int(i)])
+    for niv in (.35, .7, 1.):
+        l = [int(i) for i in r.choice(c.vale, n)]; h, t = mira(o, [vista(c[i], r, None, False, niv)[0] for i in l]); puntua(h, l, f"una {niv}", t)
+    l = [int(i) for i in r.choice(c.vale, n // 2)]; z = [mira(o, [vista(c[i], r, None, False, 1.)[0] for i in l]) for _ in range(8)]
+    for m in (1, 2, 4, 8): puntua(F.normalize(sum(a[0] for a in z[:m])), l, f"{m} fotogramas", np.mean([a[1] for a in z[:m]], 0))
+    x = []
+    for _ in range(n // 2): f = fo[int(r.integers(len(fo)))]; x.append(camara(luz(fondo(r, f).astype(np.float32), r).clip(0, 1.6).astype(np.float32), r))
+    h, t = mira(o, x); puntua(h, [-1] * len(x), "nada", t)
+    json.dump(R, gzip.open(f"{SAL}/calibra.json.gz", "wt")); R = np.array([[x[0]] + [str(v) for v in x[1:]] for x in R])
+    for g in dict.fromkeys(R[:, 0]):
+        z = R[R[:, 0] == g][:, 1:].astype(float); q, riv, ar, orc = z[:, 0], z[:, 1], z[:, 2] > 0, z[:, 3] > 0; s = (q >= .66) | ((q >= .5) & (q - riv >= .13)); di(f"{g}: ilustración {ar.mean() * 100:.1f}%, carta {orc.mean() * 100:.1f}%, parecido {q.mean():.2f}; con la regla de Caja, seguras {s.mean() * 100:.1f}% y mal {(s & ~orc).mean() * 100:.2f}%")
 if __name__ == "__main__":
     q = sys.argv[1]
     if q == "entrena": entrena(int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5]))
     elif q == "prueba": c = Cartas(DATOS); arte, k, fuera = clases(c); prueba(carga(), c, k, fuera)
     elif q == "exporta": exporta()
     elif q == "indice": indice()
+    elif q == "calibra": calibra()

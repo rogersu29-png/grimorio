@@ -1,6 +1,6 @@
 """Fotos inventadas de una o varias cartas: sobre una mesa, un tapete, en la mano o en hojas de archivador. Devuelve la imagen y las esquinas de cada carta."""
 import cv2, math, numpy as np
-from vistas import mascara
+from vistas import mascara, pegatina, gasta
 def rot(a): return np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
 def suave(r, w, h, a=3): return cv2.resize(r.uniform(-1, 1, (r.integers(2, 2 + a), r.integers(2, 2 + a))).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
 def recorta(im, r, w, h, emin=.3):
@@ -80,7 +80,12 @@ def camara(f, r):
     return cv2.imdecode(cv2.imencode(".jpg", o, [1, int(r.integers(35, 96))])[1], 1) if r.random() < .5 else o
 def escena(r, w, h, carta, foto):
     """Devuelve la imagen, las esquinas de las cartas que se ven y las de las que se ven a medias (ni sí ni no)."""
-    k = r.random(); s = Escena(r, w, h, base(r, w, h, carta, foto)); m = min(w, h * 63 / 88); p = inclina(r, .16 if k < .45 else .22 if k > .8 else .12, w, h); fp = r.choice([0, 0, .9])
+    fondo_ = base(r, w, h, carta, foto); eti = r.choice([0, 0, 0, 0, 0, 0, 0, 0, 0, .15, .9]); nueva = carta
+    def carta():
+        c = nueva()
+        if r.random() < .05: c = gasta(c, r)
+        return pegatina(c, r) if r.random() < eti else c
+    k = r.random(); s = Escena(r, w, h, fondo_); m = min(w, h * 63 / 88); p = inclina(r, .16 if k < .45 else .22 if k > .8 else .12, w, h); fp = r.choice([0, 0, .9])
     if k < .42:  # una carta
         if r.random() < .25:
             for _ in range(r.integers(1, 5)): a = r.uniform(.2, .6) * m; s.pon(carta(), p(cuadro(a, r.uniform([0, 0], [w, h]), giro(r, .5))), funda(r, fp), r.uniform(0, .5))
