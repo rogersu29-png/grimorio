@@ -38,7 +38,10 @@ def centro(q):
 class Flujo(torch.utils.data.IterableDataset):
     def __init__(s, sem, lote=12): s.sem, s.lote = sem, lote
     def __iter__(s):
-        cv2.setNumThreads(1); wi = torch.utils.data.get_worker_info(); r = np.random.default_rng([s.sem, 77, wi.id if wi else 0]); c = Cartas(DATOS, True); fo = Fondos(DATOS); carta = lambda: c.grande(int(r.integers(len(c.gt)))); foto = lambda: fo[int(r.integers(len(fo)))]
+        cv2.setNumThreads(1); wi = torch.utils.data.get_worker_info(); r = np.random.default_rng([s.sem, 77, wi.id if wi else 0]); c = Cartas(DATOS, True); fo = Fondos(DATOS); foto = lambda: fo[int(r.integers(len(fo)))]
+        # Las que llevan el dibujo por toda la carta o se leen tumbadas confunden más: salen más a menudo.
+        raras = np.array([j for j, i in enumerate(c.gk) if c.filas[i][10] or c.filas[i][8] == "borderless" or c.filas[i][9] in ("split", "planar", "scheme", "art_series") or c.filas[i][4].startswith("Invasion of")], int); batallas = np.array([j for j, i in enumerate(c.gk) if c.filas[i][9] == "split" or c.filas[i][4].startswith("Invasion of")], int)
+        def carta(): k = r.random(); l = batallas if k < .05 else raras if k < .3 else (); return c.grande(int(l[r.integers(len(l))] if len(l) else r.integers(len(c.gt))))
         while True:
             w, h = TAM[r.integers(len(TAM))]; L = []
             for _ in range(max(4, int(s.lote * 384 * 512 / w / h))):
