@@ -123,7 +123,7 @@ def negras(o, c, ya):
 def anade_negras():
     """Lo mismo, sobre un índice ya hecho."""
     o = carga(); c = Cartas(DATOS); p = f"{SAL}/indice-en.bin"; b = open(p, "rb").read(); n = len(b) // (28 + DIM); e = open(f"{SAL}/indice-es.bin", "rb").read(); k = len(e) // (28 + DIM); R = negras(o, c, {b[i * 16:i * 16 + 16] for i in range(n)} | {e[i * 16:i * 16 + 16] for i in range(k)}); x = [0, 16 * n, 24 * n, 28 * n, (28 + DIM) * n]
-    open(p, "wb").write(b"".join(b[x[j]:x[j + 1]] + b"".join(r[j] for r in R) for j in range(4))); di("índice", n, "+", len(R))
+    open(p, "wb").write(b"".join(b[x[j]:x[j + 1]] + b"".join(r[j] for r in R) for j in range(4))); open(f"{SAL}/nuevas.bin", "wb").write(b"".join(b"".join(r[j] for r in R) for j in range(4))); di("índice", n, "+", len(R))
 def indice():
     """Una fila por imagen: identificador de la carta (16), ilustración (8), a qué carta corresponde en las reglas (4) y la huella (128). Las españolas, aparte."""
     o = carga(); c = Cartas(DATOS); t = time.time(); R = {"en": [], "es": []}

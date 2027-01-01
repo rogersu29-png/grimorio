@@ -23,9 +23,17 @@ jobs:
       - run: |
           git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
           mkdir -p sale
-          cp fuera/ojo/media.pt fuera/ojo/indice-*.bin sale/
-          python entreno/ojo.py negras 2>&1 | tee sale/antiguas.txt
-          python entreno/ojo.py idiomas 2>&1 | tee -a sale/antiguas.txt
-          cp sale/indice-en.bin sale/antiguas.txt fuera/ojo/
+          # {"de": …}: solo las de borde negro, con los pesos y el índice de esa otra vez.
+          DE=$(python -c "import json; print(json.load(open('entreno/orden-prueba.json')).get('de', ''))")
+          if [ -n "$DE" ]; then
+            git -C fuera fetch -q --depth 1 origin "$DE"
+            for f in media.pt indice-en.bin indice-es.bin; do git -C fuera show "FETCH_HEAD:ojo/$f" > "sale/$f"; done
+            python entreno/ojo.py negras && cp sale/nuevas.bin fuera/ojo/
+          else
+            cp fuera/ojo/media.pt fuera/ojo/indice-*.bin sale/
+            python entreno/ojo.py negras 2>&1 | tee sale/antiguas.txt
+            python entreno/ojo.py idiomas 2>&1 | tee -a sale/antiguas.txt
+            cp sale/indice-en.bin sale/antiguas.txt fuera/ojo/
+          fi
           cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Cartas antiguas (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
