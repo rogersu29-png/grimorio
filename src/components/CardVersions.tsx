@@ -104,6 +104,7 @@ export function FullCard({ version: { card, finish }, spanish, onSpanish, canSwi
       {text}
       <Button className="w-full" onClick={() => quickChange(card, 1, finish)}><Plus size={18} strokeWidth={1.75} />Añadir a mi álbum</Button>
       {spanish && prefs.language === "es" && card.name_es && !card.id_es && <p className="text-xs text-muted-foreground">Esta edición no se imprimió en español.</p>}
+      {spanish && card.id_es && card.es_image === false && <p className="text-xs text-muted-foreground">No hay imagen de esta edición en español: se ve la original.</p>}
     </div>
   );
 }

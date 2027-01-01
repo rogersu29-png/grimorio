@@ -123,6 +123,11 @@ set role service_role; -- la misma cuenta que usa la descarga
 select public.ingest_es('aaa', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Vuela {G}","type_es":"Criatura","released":"2020-01-01"},{"collector_number":"2","name_es":"Dragón","oracle_id":"20000000-0000-0000-0000-000000000002","text_es":null,"type_es":"Criatura — Dragón","released":"2020-01-01"}]');
 select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Viejo","type_es":"Criatura","released":"2010-01-01"}]');
 reset role;
+select prueba.ok('una carta en español tiene imagen, salvo que se diga que no', (select bool_and(es_image) from public.cards where set_code = 'aaa'));
+set role service_role;
+select public.ingest_es('aaa', '[{"collector_number":"1","name_es":"Bosque","id_es":"20000000-0000-0000-0000-0000000000e1","es_image":false,"oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Vuela {G}","type_es":"Criatura","released":"2020-01-01"}]');
+reset role;
+select prueba.ok('sin imagen en español se sabe', (select not es_image and id_es is not null from public.cards where set_code = 'aaa' and collector_number = '1'));
 select prueba.ok('se queda el texto español más reciente', (select text_es = 'Vuela {G}' and es_set = 'aaa' from public.oracles where name = 'Forest'));
 select prueba.ok('una carta sin texto guarda su tipo en español', (select text_es is null and type_es = 'Criatura — Dragón' from public.oracles where name = 'Vanilla'));
 select public.ingest_es('bbb', '[{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":"Flying {G}","type_es":"Creature","released":"2030-01-01"},{"collector_number":"1","name_es":"Bosque","oracle_id":"20000000-0000-0000-0000-000000000001","text_es":null,"type_es":"Criatura","released":"2030-01-01"}]');

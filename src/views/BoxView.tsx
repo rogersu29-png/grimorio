@@ -377,9 +377,9 @@ function BoxPanel({ item, onClose, onPick, onRemove, onDetail }: { item: BoxCard
     const stop = new AbortController(), t = setTimeout(() => searchCards(text, stop.signal).then((c) => { setFound(c); setError(null); }).catch((e) => { if (!stop.signal.aborted) setError(errorText(e)); }), 300);
     return () => { stop.abort(); clearTimeout(t); };
   }, [q]);
-  const list = search ? (found ?? []).slice(0, 60) : item.options.slice(0, 60), mixed = search || new Set(list.map((c) => c.oracle_id)).size > 1;
+  const list = search ? (found ?? []).slice(0, 60) : item.options.slice(0, 60), mixed = search || item.state === "ask" || new Set(list.map((c) => c.oracle_id)).size > 1;
   return (
-    <Panel title={nameOf(item, prefs.language)} named description={search ? "Búscala por su nombre y elige la edición." : item.state === "sure" ? "Si no es esta versión, elige otra." : mixed ? "¿Cuál de estas es?" : "¿De qué edición es? Mira el símbolo o el número de abajo."} onClose={onClose}
+    <Panel title={nameOf(item, prefs.language)} named description={search ? "Búscala por su nombre y elige la edición." : item.state === "sure" ? "Si no es esta versión, elige otra." : mixed ? (list.length > 1 ? "¿Es alguna de estas?" : "¿Es esta?") : "¿De qué edición es? Mira el símbolo o el número de abajo."} onClose={onClose}
       footer={<><Button variant="outline" className="flex-1" onClick={onRemove}>Quitar de la caja</Button>{item.card && <Button className="flex-1" onClick={() => onDetail(item.card!)}>Ver la ficha</Button>}</>}>
       <div className="flex min-h-[40dvh] flex-col gap-4">
         {item.photo && <img src={item.photo} alt="La carta en tu foto" className="mx-auto aspect-[63/88] w-24 rounded-[4.75%/3.4%] object-cover" />}

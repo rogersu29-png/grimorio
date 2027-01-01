@@ -38,7 +38,7 @@ export function ScanPick({ scan, onDone }: { scan: Scan; onDone: () => void }) {
     return () => { live = false; stop.abort(); clearTimeout(t); };
   }, [q]);
 
-  const options = search ? (found ?? []).slice(0, 60) : scan.options, mixed = search || new Set(options.map((c) => c.oracle_id)).size > 1, { title, detail } = scanText(scan);
+  const options = search ? (found ?? []).slice(0, 60) : scan.options, mixed = search || (scan.state === "pick" && scan.why !== "versions") || new Set(options.map((c) => c.oracle_id)).size > 1, { title, detail } = scanText(scan);
   const pick = (c: Card) => { setCard(c); if (!c.finishes.includes(finish)) setFinish(defaults(c, prefs.language).finish); };
   const save = () => { update(scan.id, { state: "ready", card, finish, language, stamped: false, options: scan.options.some((c) => c.id === card!.id) ? scan.options : [card!, ...scan.options] }); onDone(); };
   const why = scan.state === "ready" ? (scan.stamped ? "Hay otra igual con un sello, de promoción o de The List. Si la tuya lo lleva, elígela." : "Puedes cambiar la versión, el idioma o el acabado.")

@@ -142,6 +142,7 @@ async function syncSpanish(code: string): Promise<void> {
       p: cards.filter((c) => c.set === code).map((c) => ({
         collector_number: String(c.collector_number),
         id_es: c.id,
+        es_image: c.image_status === "highres_scan" || c.image_status === "lowres",
         name_es: c.printed_name ?? (c.card_faces?.map((f: any) => f.printed_name ?? f.name).join(" // ") || c.name),
         oracle_id: c.oracle_id ?? c.card_faces?.[0]?.oracle_id ?? null,
         released: c.released_at,

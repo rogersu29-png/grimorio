@@ -34,6 +34,8 @@ export interface Card {
   name: string;
   name_es: string | null;
   id_es: string | null;
+  /** false: la carta salió en español, pero no hay imagen de ella. */
+  es_image?: boolean;
   rarity: string;
   mana_cost: string | null;
   cmc: number | null;
@@ -92,7 +94,7 @@ export interface PriceRef { card_id: string; day: string; prev_day: string; prev
 export interface Oracle { power: string | null; toughness: string | null; oracle_text: string | null; text_es: string | null; own_es: string | null; type_es: string | null; es_set: string | null; legalities: Record<string, string> }
 
 export const CARD_COLS =
-  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,rarity,mana_cost,cmc,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
+  "id,oracle_id,set_code,collector_number,sort_key,lang,name,name_es,id_es,es_image,rarity,mana_cost,cmc,type_line,colors,finishes,artist,has_image,has_back,is_base,retired,cardmarket_id,eur,eur_foil,eur_etched,eur_min,eur_missing,foil_missing";
 const ITEM_COLS = `id,card_id,quantity,finish,language,condition,purchase_price,location,notes,created_at,card:cards(${CARD_COLS})`;
 
 const PAGE = 1000;

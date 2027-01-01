@@ -79,7 +79,7 @@ export const cardText = (card: Card) => `${card.name} ${card.name_es ?? tokenNam
 
 export function imageUrl(card: Card, size: "small" | "normal" | "large", lang = "en", face: "front" | "back" = "front"): string | null {
   if (!card.has_image) return null;
-  const id = lang === "es" && card.id_es ? card.id_es : card.id;
+  const id = lang === "es" && card.id_es && card.es_image !== false ? card.id_es : card.id;
   return `https://cards.scryfall.io/${size}/${face}/${id[0]}/${id[1]}/${id}.jpg`;
 }
 
