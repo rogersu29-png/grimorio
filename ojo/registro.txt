@@ -1,9 +1,9 @@
-12:53:26 índice 156902
-12:58:02 una 0.35: ilustración 99.8%, carta 99.9%, parecido 0.95; con la regla de Caja, seguras 99.8% y mal 0.03%
-12:58:02 una 0.7: ilustración 99.8%, carta 99.8%, parecido 0.93; con la regla de Caja, seguras 99.5% y mal 0.07%
-12:58:02 una 1.0: ilustración 99.6%, carta 99.6%, parecido 0.89; con la regla de Caja, seguras 98.3% y mal 0.00%
-12:58:02 1 fotogramas: ilustración 99.3%, carta 99.3%, parecido 0.88; con la regla de Caja, seguras 97.9% y mal 0.13%
-12:58:02 2 fotogramas: ilustración 99.8%, carta 99.9%, parecido 0.93; con la regla de Caja, seguras 99.9% y mal 0.13%
-12:58:02 4 fotogramas: ilustración 99.8%, carta 99.9%, parecido 0.95; con la regla de Caja, seguras 100.0% y mal 0.13%
-12:58:02 8 fotogramas: ilustración 99.8%, carta 99.9%, parecido 0.96; con la regla de Caja, seguras 100.0% y mal 0.13%
-12:58:02 nada: ilustración 0.0%, carta 0.0%, parecido 0.47; con la regla de Caja, seguras 0.1% y mal 0.13%
+14:05:46 índice 156902
+14:11:16 una 0.35: ilustración 100.0%, carta 100.0%, parecido 0.95; con la regla de Caja, seguras 99.8% y mal 0.03%
+14:11:16 una 0.7: ilustración 99.8%, carta 99.9%, parecido 0.93; con la regla de Caja, seguras 99.6% y mal 0.03%
+14:11:16 una 1.0: ilustración 99.6%, carta 99.7%, parecido 0.89; con la regla de Caja, seguras 98.7% y mal 0.00%
+14:11:16 1 fotogramas: ilustración 99.5%, carta 99.5%, parecido 0.89; con la regla de Caja, seguras 98.7% y mal 0.13%
+14:11:16 2 fotogramas: ilustración 99.8%, carta 99.9%, parecido 0.93; con la regla de Caja, seguras 99.9% y mal 0.13%
+14:11:16 4 fotogramas: ilustración 99.8%, carta 99.9%, parecido 0.95; con la regla de Caja, seguras 100.0% y mal 0.13%
+14:11:16 8 fotogramas: ilustración 99.8%, carta 99.9%, parecido 0.97; con la regla de Caja, seguras 100.0% y mal 0.13%
+14:11:16 nada: ilustración 0.0%, carta 0.0%, parecido 0.54; con la regla de Caja, seguras 52.5% y mal 52.47%
