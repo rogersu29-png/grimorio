@@ -38,7 +38,9 @@ export async function versionsOf(seen: Seen, card: Card): Promise<Card[]> {
 }
 type Named = Pick<BoxCard, "state" | "card" | "options">;
 async function name(seen: Seen, sure: boolean, sets: Sets, set: string): Promise<Named> {
-  const v = await resolve(seen, sets, set);
+  let v = await resolve(seen, sets, set);
+  // La expansión fijada sirve para no tener que elegir versión. En una caja puede haber cartas de otras: no por eso dejan de reconocerse.
+  if (set && (v.kind === "unknown" || (v.kind === "doubt" && v.why !== "versions"))) { v = await resolve(seen, sets); set = ""; }
   if (v.kind === "sure" && (sure || matches(v.card, seen.printed))) return { state: "sure", card: v.card, options: v.options };
   if (v.kind === "doubt" && v.why === "versions" && sure) return { state: "pick", card: null, options: v.options };
   // Una propuesta por ilustración: primero se dice qué carta es, y después la edición.

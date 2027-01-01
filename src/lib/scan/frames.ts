@@ -22,7 +22,7 @@ export class Frames {
     this.best = null;
     if (b && performance.now() - b.at < OLD) return Promise.resolve(b.image);
     b?.image.close();
-    return new Promise((ok) => { this.asking = ok; });
+    return new Promise((ok) => { this.asking?.(null); this.asking = ok; });
   }
   /** Una foto con todo el detalle que da la cámara: la más nítida de las siguientes. null: la cámara se ha parado. */
   shoot(): Promise<ImageBitmap | null> {

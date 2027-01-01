@@ -86,14 +86,25 @@ export function BoxView({ manifest, part }: { manifest: Manifest; part: string }
     }
     change(shot, (x) => ({ ...x, marks: [...x.marks.filter((m) => m.at !== f.at), { at: f.at, quad: f.quad, id, seen: sightOf(f.seen.arts) }].sort((a, b) => a.at - b.at) }));
   };
+  /** Cambia una carta de la caja. Si así queda igual que otra, se juntan, y las fotos señalan a la que queda. */
+  const settle = (id: string, p: Partial<BoxCard>) => {
+    const c = now.current.find((x) => x.id === id);
+    if (!c) return;
+    const next = { ...c, ...p }, twin = next.card && now.current.find((x) => x.id !== id && x.card?.id === next.card!.id);
+    put(twin ? now.current.flatMap((x) => (x.id === id ? [] : x === twin ? [{ ...x, times: x.times + next.times, picked: x.picked || next.picked }] : [x])) : now.current.map((x) => (x.id === id ? next : x)));
+    if (!twin) return;
+    place(pics.current.map((s) => ({ ...s, marks: s.marks.map((m) => (m.id === id ? { ...m, id: twin.id } : m)) })));
+    setOpen((o) => (o === id ? twin.id : o));
+  };
   /** Las fotos se miran por orden, aunque se sigan haciendo más. Se pueden hacer desde el primer momento: esperan a que el escáner esté preparado. */
   async function add(photo: ImageBitmap, before: Hint[] = []) {
     const w = photo.width, h = photo.height, k = Math.min(1, 1600 / Math.max(w, h)), c = Object.assign(document.createElement("canvas"), { width: Math.round(w * k), height: Math.round(h * k) }), id = crypto.randomUUID();
     c.getContext("2d")!.drawImage(photo, 0, 0, c.width, c.height);
-    const url = URL.createObjectURL(await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("No se ha podido guardar la foto."))), "image/jpeg", 0.85)));
+    const small = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+    if (!small) { photo.close(); setError("No se ha podido guardar la foto. Hazla otra vez."); return; }
     setError(null); setCurrent(id);
-    place([...pics.current, { id, url, w, h, busy: true, marks: [] }]);
-    if (!window.location.hash.endsWith("caja-foto")) window.location.hash = `${HERE}-foto`;
+    place([...pics.current, { id, url: URL.createObjectURL(small), w, h, busy: true, marks: [] }]);
+    window.location.hash = `${HERE}-foto`;
     queue.current = queue.current.then(async () => {
       const gone = () => !alive.current || !pics.current.some((x) => x.id === id);
       if (gone() || !scanner.current) { photo.close(); return; }
@@ -120,7 +131,8 @@ export function BoxView({ manifest, part }: { manifest: Manifest; part: string }
     if (!waiting || busy) return;
     const go = async () => {
       for (const c of now.current.filter((x) => x.state === "wait")) {
-        try { const found = await again(c, setMap, set); put(now.current.map((x) => (x.id === c.id ? { ...x, ...found } : x))); } catch { return; }
+        // Mientras se consultaba, puede que ya la haya elegido a mano o la haya quitado.
+        try { const found = await again(c, setMap, set); if (now.current.find((x) => x.id === c.id)?.state === "wait") settle(c.id, found); } catch { return; }
       }
     };
     void go();
@@ -130,12 +142,12 @@ export function BoxView({ manifest, part }: { manifest: Manifest; part: string }
 
   /** De varias cartas parecidas, primero se dice cuál es; si esa ilustración sale en varias ediciones, falta decir la edición. */
   async function choose(c: BoxCard, card: Card) {
-    const edit = (p: Partial<BoxCard>) => put(now.current.map((x) => (x.id === c.id ? { ...x, ...p, picked: true } : x)));
-    const versions = c.state === "ask" && c.options.some((o) => o.id === card.id) ? await versionsOf(c.seen, card) : [];
+    const edit = (p: Partial<BoxCard>) => settle(c.id, { ...p, picked: true }), versions = c.state === "ask" && c.options.some((o) => o.id === card.id) ? await versionsOf(c.seen, card) : [];
     if (versions.length > 1) edit({ state: "pick", card: null, options: versions });
     else edit({ state: "sure", card, options: c.options.some((o) => o.id === card.id) && c.state !== "ask" ? c.options : [card] });
   }
   const shot = shots.find((s) => s.id === current) ?? shots.at(-1), picked = cards.find((c) => c.id === open), view = part === "caja-lista" ? "list" : part === "caja-foto" && shot ? "shot" : "camera";
+  // A una foto solo se llega desde la cámara: si la app se abre aquí, se empieza por ella, y así «atrás» siempre lleva a algún sitio.
   useEffect(() => { if (part === "caja-foto" && !shot) window.location.replace(HERE); }, [part, shot]);
   const panels = <>
     {picked && <BoxPanel key={picked.id} item={picked} onClose={() => setOpen(null)} onPick={(card) => void choose(picked, card)}
