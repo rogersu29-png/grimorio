@@ -112,7 +112,7 @@ export function CardPanel({ card, onClose, start, tab = "versiones", list }: { c
         <div data-veil="" className="md:grid md:grid-cols-[27rem_minmax(0,1fr)] md:items-start md:gap-x-10">
           <div className="md:sticky md:top-18">
             <CardRail key={full ? "versiones" : "cartas"} ref={rail} className={full ? "big" : undefined} slides={slides} at={place} onAt={land} onMove={moving} onTap={full ? undefined : () => { setFull(seen); up(); }} lang={lang} face={face} />
-            <p className="flex min-h-11 items-center justify-between gap-4 px-6 text-xs text-muted-foreground md:px-14"><span className="min-w-0 truncate">{seen.card.artist && `Ilustración de ${seen.card.artist}`}</span>
+            <p className="flex min-h-11 items-center justify-between gap-4 px-4 text-xs text-muted-foreground md:px-14"><span className="min-w-0 truncate">{seen.card.artist && `Ilustración de ${seen.card.artist}`}</span>
               {seen.card.has_back && <button type="button" className="flip inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-medium text-foreground" onClick={() => setFace(face === "front" ? "back" : "front")}><RefreshCw size={16} strokeWidth={1.75} />Girar</button>}</p>
           </div>
           <div ref={info} className="info min-w-0 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-0 md:pt-3 md:pb-12">
