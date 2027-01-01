@@ -14,7 +14,7 @@ import { session, useScans, type Entry, type Scan } from "../lib/scan/list";
 import { useStore } from "../lib/store";
 import { NumberedName } from "./Mana";
 import { Button } from "./ui/button";
-import { Message, Outline, Problem, Round, SetPicker, TopBar, Working, dark } from "./ScanParts";
+import { LYING, Message, Outline, Problem, Round, SetPicker, TopBar, Working, dark } from "./ScanParts";
 import { scanText } from "./ScanPick";
 
 const LONG = 2560;
@@ -212,7 +212,7 @@ export function ScanCamera({ manifest }: { manifest: Manifest }) {
   }
   const last = outcome?.kind === "scan" ? scans.find((s) => s.id === outcome.id) : undefined, known = now.kind === "same" || now.kind === "edition", copies = scans.reduce((n, s) => n + s.quantity, 0);
   return (
-    <div className="scan-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border">
+    <div className={cn("scan-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border", LYING)}>
       <div className="relative size-full" onPointerUp={aim}>
         <video ref={video} playsInline muted className={cn("absolute inset-0 size-full object-cover", !live && "invisible")} />
         {live && !still && <Guide video={video.current} seen={!!box} />}

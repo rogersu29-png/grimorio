@@ -19,6 +19,8 @@ export interface Hint { quad: Quad; arts: ArtHit[] }
 const sim = (arts: ArtHit[]) => arts[0]?.sim ?? 0;
 /** Aquí se decide una compra: ante la duda se pregunta. Es más estricto que con una foto de una sola carta. */
 export const firm = (arts: ArtHit[]) => sim(arts) >= 0.66 || (sim(arts) >= 0.5 && sim(arts) - rival(arts) >= 0.13);
+/** ¿Está la que se creía entre las que más se parecen ahora? */
+export const alike = (now: ArtHit[], before: ArtHit[]) => now.some((a) => keyOf(a) === keyOf(before[0]));
 /** Ni parecido: no es ninguna carta que se conozca. */
 const FAINT = 0.42;
 /** Por debajo de este ancho, en puntos, lo impreso abajo no se puede leer. */
@@ -44,24 +46,23 @@ async function name(seen: Seen, sure: boolean, sets: Sets, set: string): Promise
 export const again = (c: BoxCard, sets: Sets, set: string) => name(c.seen, firm(c.seen.arts), sets, set);
 
 /**
- * Busca las cartas de la foto y dice cuál es cada una, según las va sabiendo. Devuelve cuántas hay.
+ * Busca las cartas de la foto y dice cuál es cada una, según las va sabiendo. Termina cuando las ha mirado todas: ya se puede mirar otra foto.
+ * Lo que tarda más, que es leer la edición impresa y consultar los precios, sigue por su cuenta.
  * «before»: lo que se veía en el vídeo. Si una carta sale movida en la foto, pero antes se reconoció ahí mismo y en la foto también se parece, vale lo de antes.
  */
-export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], sets: Sets, set: string, on: { found: (l: Quad[]) => void; read: (f: Found) => void }, stopped: () => boolean): Promise<number> {
+export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], sets: Sets, set: string, on: { found: (l: Quad[]) => void; read: (f: Found) => void }, stopped: () => boolean): Promise<void> {
   const { found, photo, of } = await s.find(shot), spots = inRows(found);
-  let count = 0;
   const asking: Promise<void>[] = [];
   try {
-    if (stopped()) return 0;
+    if (stopped()) return;
     on.found(spots.map((x) => x.quad));
     for (let i = 0; i < spots.length; i += GROUP) {
       const cards = await s.read(of, spots.slice(i, i + GROUP).map((x) => x.quad));
-      if (stopped()) return 0;
+      if (stopped()) return;
       for (const [j, c] of cards.entries()) {
-        const at = i + j, quad = c.quad, arts = firm(c.arts) ? c.arts : before.find((b) => firm(b.arts) && overlap(b.quad, quad, 0.3) && c.arts.some((a) => keyOf(a) === keyOf(b.arts[0])))?.arts ?? c.arts, sure = firm(arts);
+        const at = i + j, quad = c.quad, arts = firm(c.arts) ? c.arts : before.find((b) => firm(b.arts) && overlap(b.quad, quad, 0.3) && alike(c.arts, b.arts))?.arts ?? c.arts, sure = firm(arts);
         // Un hueco vacío de la página también tiene cuatro esquinas.
         if (c.real < 0.5 || (!sure && sim(arts) < FAINT && c.real < 0.85)) continue;
-        count++;
         const seen: Seen = { arts, printed: NOTHING };
         on.read({ at, quad, sure, seen, card: null });
         // La consulta y la lectura van por su lado: mientras vuelven, ya se están mirando las demás.
@@ -79,7 +80,5 @@ export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], set
         })());
       }
     }
-    await Promise.all(asking);
-  } finally { photo.close(); }
-  return stopped() ? 0 : count;
+  } finally { void Promise.all(asking).finally(() => photo.close()); }
 }

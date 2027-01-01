@@ -8,17 +8,19 @@ import { useStore } from "../lib/store";
 import { SearchInput } from "./ui/fields";
 import { Panel } from "./ui/panel";
 
+/** Con el móvil tumbado, la cámara también ocupa toda la pantalla, aunque sea ancha como la de un ordenador. */
+export const LYING = "lying:fixed! lying:h-auto! lying:w-auto! lying:max-w-none! lying:rounded-none! lying:border-0!";
 /** Botones que flotan sobre la cámara. */
 export const dark = "bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/75 active:bg-black/85 disabled:opacity-40";
 export const Round = ({ className, ...props }: React.ComponentProps<"button">) => <button type="button" className={cn("grid size-11 place-items-center rounded-full", dark, className)} {...props} />;
 
-/** Barra de arriba de la cámara: cerrar, expansión fijada y luz. */
-export function TopBar({ set, onChoose, torch, onTorch, onClose, closeLabel }: { set: string; onChoose: () => void; torch: boolean | null; onTorch: () => void; onClose: () => void; closeLabel: string }) {
+/** Barra de arriba de la cámara: cerrar, expansión fijada y luz. Sin «onChoose», no se elige expansión. */
+export function TopBar({ set, onChoose, torch, onTorch, onClose, closeLabel }: { set: string; onChoose?: () => void; torch: boolean | null; onTorch: () => void; onClose: () => void; closeLabel: string }) {
   const { setMap } = useStore();
   return (
     <div className="absolute inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-10 flex items-center justify-between gap-2">
       <Round aria-label={closeLabel} onClick={onClose}><X size={20} strokeWidth={1.75} /></Round>
-      <button type="button" onClick={onChoose} className={cn("flex h-11 min-w-0 items-center gap-1 rounded-full px-4 text-sm font-medium", dark)}><span className="truncate">{set ? setMap.get(set)?.name ?? set.toUpperCase() : "Cualquier expansión"}</span><ChevronDown size={16} strokeWidth={1.75} className="shrink-0" /></button>
+      {onChoose && <button type="button" onClick={onChoose} className={cn("flex h-11 min-w-0 items-center gap-1 rounded-full px-4 text-sm font-medium", dark)}><span className="truncate">{set ? setMap.get(set)?.name ?? set.toUpperCase() : "Cualquier expansión"}</span><ChevronDown size={16} strokeWidth={1.75} className="shrink-0" /></button>}
       {torch === null ? <span className="size-11" /> : <Round aria-label="Luz" aria-pressed={torch} onClick={onTorch}>{torch ? <ZapOff size={20} strokeWidth={1.75} /> : <Zap size={20} strokeWidth={1.75} />}</Round>}
     </div>
   );

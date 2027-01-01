@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Un móvil tumbado: ancho, pero muy bajo. */
+@custom-variant lying (@media (orientation: landscape) and (max-height: 540px));
 
 /* Obsidiana y oro: fondo casi negro con grano, filetes finos y un solo acento (--primary), que cambia con la paleta elegida en Ajustes.
    Lo que brilla (títulos, botones, engarces, barras) sale del acento, así que cada paleta tiene su propio metal. */

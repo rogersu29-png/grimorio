@@ -4,7 +4,7 @@ import { errorText, searchCards, type Card } from "../lib/api";
 import { copiesOf, displayName, eur, eurShort, num, plural, shortDate } from "../lib/cards";
 import { cn } from "../lib/cn";
 import { START, owned, priceRange, stand, standing, totalOf, type Mine } from "../lib/scan/box";
-import { again, firm, readBox, versionsOf, type BoxCard, type Found, type Hint } from "../lib/scan/boxReader";
+import { again, alike, firm, readBox, versionsOf, type BoxCard, type Found, type Hint } from "../lib/scan/boxReader";
 import { openPhoto, useCamera } from "../lib/scan/camera";
 import { Frames } from "../lib/scan/frames";
 import { overlap, sizeOf, type Quad } from "../lib/scan/geometry";
@@ -17,7 +17,7 @@ import { useStore } from "../lib/store";
 import { CardImage } from "../components/CardList";
 import { CardPanel } from "../components/CardPanel";
 import { Metrics } from "../components/Metrics";
-import { Problem, Round, SetPicker, TopBar, Working, dark } from "../components/ScanParts";
+import { LYING, Problem, Round, SetPicker, TopBar, Working, dark } from "../components/ScanParts";
 import { Button } from "../components/ui/button";
 import { Empty, Notice } from "../components/ui/display";
 import { SearchInput, Segmented } from "../components/ui/fields";
@@ -190,7 +190,7 @@ function Outlines({ w, h, marks, dim = false }: { w: number; h: number; marks: {
   );
 }
 
-/** La foto con cada carta enmarcada. Tocar una carta la abre. */
+/** La foto con cada carta enmarcada. Tocar una carta la abre. En las que salen pequeñas solo cabe el marco. */
 function ShotView({ shot, cards, kindOf, mine, lang, onOpen }: { shot: Shot; cards: BoxCard[]; kindOf: (m: Mark) => Kind; mine: Mine; lang: string; onOpen: (id: string) => void }) {
   const marks = shot.marks.map((m) => ({ ...m, kind: kindOf(m), card: cards.find((c) => c.id === m.id) })), pct = (v: number, all: number) => `${(v / all) * 100}%`;
   return (
@@ -199,18 +199,22 @@ function ShotView({ shot, cards, kindOf, mine, lang, onOpen }: { shot: Shot; car
       <Outlines w={shot.w} h={shot.h} marks={marks} dim />
       {marks.map((m) => {
         if (!m.seen) return null;
-        const xs = m.quad.map((p) => p[0]), ys = m.quad.map((p) => p[1]), x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys)), w = Math.min(shot.w, Math.max(...xs)) - x, h = Math.min(shot.h, Math.max(...ys)) - y, c = m.card, other = c && (c.state === "sure" || c.state === "pick") && standing(c, mine).kind === "other";
-        const tag = m.kind === "missing" ? (c && c.state !== "wait" ? priceText(c) : null) : m.kind === "mine" ? (other ? "Otra edición" : null) : c?.state === "wait" ? "Sin conexión" : c ? "¿Cuál es?" : null;
+        const xs = m.quad.map((p) => p[0]), ys = m.quad.map((p) => p[1]), x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys)), w = Math.min(shot.w, Math.max(...xs)) - x, h = Math.min(shot.h, Math.max(...ys)) - y, c = m.card, other = !!c && (c.state === "sure" || c.state === "pick") && standing(c, mine).kind === "other";
+        const price = m.kind === "missing" && c && c.state !== "wait" ? priceRange(c) : undefined, from = !!price && price.to > price.from, doubt = c?.state === "wait" ? "Sin conexión" : c ? "¿Cuál es?" : null;
+        const said = m.kind === "missing" ? `te falta${price === undefined ? "" : `, ${priceText(c!)}`}` : m.kind === "mine" ? (other ? "la tienes en otra edición" : "la tienes") : (doubt ?? "mirando").toLowerCase();
         return (
-          <button key={m.at} type="button" disabled={!c} onClick={() => onOpen(c!.id)} aria-label={`${c ? nameOf(c, lang) : "Carta"}: ${m.kind === "missing" ? `te falta${tag ? `, ${tag}` : ""}` : m.kind === "mine" ? (other ? "la tienes en otra edición" : "la tienes") : (tag ?? "mirando").toLowerCase()}`} style={{ left: pct(x, shot.w), top: pct(y, shot.h), width: pct(w, shot.w), height: pct(h, shot.h) }} className="absolute grid place-items-end justify-center rounded-md p-1 -outline-offset-2 transition-colors hover:bg-white/10 active:bg-white/20">
-            {m.kind === "mine" && <span className="absolute top-1 right-1 grid size-6 place-items-center rounded-full text-black shadow-md" style={{ background: COLOR.mine }}><Check size={16} strokeWidth={3} /></span>}
-            {tag && <span className={cn("tag max-w-full rounded-md px-1.5 py-0.5 text-center text-xs leading-4 font-semibold shadow-md", m.kind === "missing" ? "text-black" : "bg-black/80 text-white")} style={m.kind === "missing" ? { background: COLOR.missing } : undefined}>{tag}</span>}
+          <button key={m.at} type="button" disabled={!c} onClick={() => onOpen(c!.id)} aria-label={`${c ? nameOf(c, lang) : "Carta"}: ${said}`} style={{ left: pct(x, shot.w), top: pct(y, shot.h), width: pct(w, shot.w), height: pct(h, shot.h) }} className="@container absolute grid place-items-end justify-center rounded-md p-1 -outline-offset-2 transition-colors hover:bg-white/10 active:bg-white/20">
+            {m.kind === "mine" && <span className="absolute top-1 right-1 grid aspect-square w-[clamp(0.875rem,30cqw,1.5rem)] place-items-center rounded-full text-black shadow-md" style={{ background: COLOR.mine }}><Check strokeWidth={3} className="size-2/3" /></span>}
+            {price !== undefined && <span className={TAG} style={{ background: COLOR.missing, color: "black" }}>{price ? <>{from && <span className="hidden @[5.5rem]:inline">desde </span>}{eurShort(price.from)}</> : <><span className="hidden @[5.5rem]:inline">Sin precio</span><span className="@[5.5rem]:hidden">– €</span></>}</span>}
+            {m.kind === "mine" && other && <span className={cn(TAG, "hidden bg-black/80 text-white @[6rem]:block")}>Otra edición</span>}
+            {!m.kind && doubt && <span className={cn(TAG, "bg-black/80 text-white")}><span className="hidden @[5rem]:inline">{doubt}</span><span className="@[5rem]:hidden">?</span></span>}
           </button>
         );
       })}
     </figure>
   );
 }
+const TAG = "tag max-w-full overflow-hidden rounded px-1 text-[0.6875rem] leading-4 font-semibold whitespace-nowrap shadow-md @max-[2.75rem]:hidden @[5rem]:rounded-md @[5rem]:px-1.5 @[5rem]:py-0.5 @[5rem]:text-xs";
 /** Cuántas le faltan y cuántas tiene, con su color. */
 function Count({ kind, n }: { kind: Kind; n: number }) {
   return <span className="flex items-center gap-2 text-sm font-semibold whitespace-nowrap"><i className="size-3 shrink-0 rounded-full" style={{ background: kind ? COLOR[kind] : "white" }} aria-hidden="true" />{kind === "missing" ? `Te ${n === 1 ? "falta" : "faltan"} ${num(n)}` : kind === "mine" ? `Tienes ${num(n)}` : `${num(n)} por elegir`}</span>;
@@ -222,6 +226,8 @@ const PAUSE = 90;
 const SIGHT = 1600;
 /** Una carta que se está viendo en directo. */
 interface Track extends Hint { /** Cuándo se miró por última vez. */ checked: number; /** Veces seguidas que no se ha vuelto a reconocer. */ doubts: number }
+/** Cuánto se puede mover una carta entre un fotograma y el siguiente para darla por la misma, en tamaños de carta. */
+const STILL = 0.25;
 /** Cuántas se miran de cada vez. */
 const AT_ONCE = 3;
 /** Lo que se ve ahora mismo, en los puntos del fotograma que se ha mirado. */
@@ -253,13 +259,13 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
         if (!idle.current) { frame.close(); await rest(120); continue; }
         const { width: w, height: h } = frame, old = latest.current.tracks, { found, photo, of } = await s.find(frame);
         photo.close();
-        const tracks: Track[] = found.map(({ quad }) => { const same = old.find((t) => overlap(t.quad, quad, 0.4)); return { quad, arts: same?.arts ?? [], checked: same?.checked ?? 0, doubts: same?.doubts ?? 0 }; });
+        const tracks: Track[] = found.map(({ quad }) => { const same = old.find((t) => overlap(t.quad, quad, STILL)); return { quad, arts: same?.arts ?? [], checked: same?.checked ?? 0, doubts: same?.doubts ?? 0 }; });
         // De cada vez se miran unas pocas: primero las que no se saben y luego las que llevan más tiempo sin mirar, por si al mover el móvil ahora hay otra en ese sitio.
         const ask = tracks.sort((a, b) => Number(firm(a.arts)) - Number(firm(b.arts)) || a.checked - b.checked).slice(0, AT_ONCE);
         if (on && ask.length) {
           const cards = await s.read(of, ask.map((t) => t.quad), false);
-          // Una que ya se sabía no se olvida por un fotograma malo, sino por tres seguidos.
-          ask.forEach((t, i) => { const now = cards[i].real > 0.5 ? cards[i].arts : []; t.checked = ++turn; if (firm(now) || !firm(t.arts) || ++t.doubts > 2) { t.arts = now; t.doubts = 0; } });
+          // Una que ya se sabía no se olvida porque ahora se vea peor, si sigue pareciéndose a la misma. Si no, es que ahora hay otra.
+          ask.forEach((t, i) => { const now = cards[i].real > 0.5 ? cards[i].arts : []; t.checked = ++turn; if (firm(now) || !firm(t.arts) || !alike(now, t.arts) || ++t.doubts > 2) { t.arts = now; t.doubts = 0; } });
         }
         if (!on) return;
         show({ w, h, tracks });
@@ -286,10 +292,10 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
   const marks = sight.tracks.map(({ quad, arts }) => ({ quad, kind: kindOf({ at: 0, quad, id: null, seen: sightOf(arts) }) })), sofar = { missing: marks.filter((m) => m.kind === "missing").length, mine: marks.filter((m) => m.kind === "mine").length };
   const t = shot && tally(shot.marks), far = !!shot && !shot.busy && shot.marks.length > 2 && shot.marks.map((m) => sizeOf(m.quad)[0]).sort((a, b) => a - b)[shot.marks.length >> 1] < Math.min(shot.w, shot.h) * 0.11, all = cards.filter((c) => c.state === "sure" || c.state === "pick").length, cost = shot && totalOf([...new Set(shot.marks.filter((m) => kindOf(m) === "missing").map((m) => m.id))].flatMap((id) => cards.find((c) => c.id === id && c.state !== "wait") ?? []));
   return (
-    <div className="box-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border">
-      <div className="relative flex size-full flex-col pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="relative h-11 shrink-0 [&>div]:!top-0"><TopBar set={set} onChoose={() => setChoosing(true)} torch={shot ? null : torch} onTorch={() => void light()} closeLabel="Volver al escáner" onClose={() => { window.location.hash = "#/escanear"; }} /></div>
-        <div className="relative my-3 grid min-h-0 flex-1 place-items-center [container-type:size]">
+    <div className={cn("box-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border", LYING)}>
+      <div className="relative flex size-full flex-col pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] lying:flex-row lying:items-center lying:gap-2 lying:py-0 lying:pr-[max(0.5rem,env(safe-area-inset-right))] lying:pl-[env(safe-area-inset-left)]">
+        <div className="relative h-11 shrink-0 lying:absolute lying:inset-x-0 lying:top-2 lying:z-10 lying:mr-72 [&>div]:!top-0"><TopBar set={set} onChoose={shot ? undefined : () => setChoosing(true)} torch={shot ? null : torch} onTorch={() => void light()} closeLabel="Volver al escáner" onClose={() => { window.location.hash = "#/escanear"; }} /></div>
+        <div className="relative my-3 grid min-h-0 flex-1 place-items-center [container-type:size] lying:my-0 lying:h-full">
           <div className={cn("relative", shot && "hidden")} style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }} onPointerUp={aim}>
             <video ref={video} playsInline muted onLoadedMetadata={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} onResize={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} className={cn("size-full object-contain", !live && "invisible")} />
             {filming && <Outlines w={sight.w} h={sight.h} marks={marks} />}
@@ -297,7 +303,7 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
           {shot && <ShotView {...{ shot, cards, kindOf, mine, lang, onOpen }} />}
         </div>
         {problem && !shot && <Problem text={problem} />}
-        <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-3 px-4">
+        <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-3 px-4 lying:w-72 lying:px-2">
           {shots.length > 0 && <ul className="strip flex h-14 gap-2 overflow-x-auto py-0.5 [scrollbar-width:none]" aria-label="Tus fotos">{shots.map((s, i) => {
             const { missing: n, unknown } = tally(s.marks), here = s.id === shot?.id;
             return <li key={s.id} className="shrink-0"><button type="button" aria-label={`Foto ${i + 1}: ${s.busy ? "mirando" : !s.marks.length ? "sin cartas" : n ? `te ${n === 1 ? "falta" : "faltan"} ${num(n)}` : "no te falta ninguna"}${!s.busy && unknown ? `, ${num(unknown)} por elegir` : ""}`} aria-current={here || undefined} onClick={() => onShow(s.id)} className={cn("relative block h-full w-11 overflow-hidden rounded-md border-2 transition-colors", here ? "border-white" : "border-white/25")}>
@@ -335,7 +341,7 @@ function Group({ title, className, list, stand, onOpen, note }: { title: string;
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
       <ul>{list.map((c) => {
         const s = stand(c), foil = !c.card || priceRange(c) === null ? null : c.card.eur === null ? "solo en foil" : c.card.eur_foil !== null ? `foil ${eur(c.card.eur_foil)}` : null;
-        const where = c.card ? `${setMap.get(c.card.set_code)?.name ?? c.card.set_code.toUpperCase()}, ${c.card.collector_number}` : c.state === "pick" ? `Sale en ${plural(c.options.length, "versión", "versiones")}. Toca para elegir` : c.state === "wait" ? "Se sabrá cuál es cuando vuelva internet" : c.state === "ask" ? `Se parece a ${plural(c.options.length, "carta", "cartas")}. Toca para elegir` : "Toca para buscarla por su nombre";
+        const where = c.card ? `${setMap.get(c.card.set_code)?.name ?? c.card.set_code.toUpperCase()}, ${c.card.collector_number}` : c.state === "pick" ? `${plural(c.options.length, "versión posible", "versiones posibles")}` : c.state === "wait" ? "Se sabrá cuál es cuando vuelva internet" : c.state === "ask" ? `Se parece a ${plural(c.options.length, "carta", "cartas")}. Toca para elegir` : "Toca para buscarla por su nombre";
         const mine = s?.kind === "have" ? `Tienes ${num(s.copies)}` : s?.kind === "other" ? `Tienes ${num(s.copies)} de otra edición` : null, twice = c.times > 1 ? `Sale ${num(c.times)} veces` : null;
         return (
           <li key={c.id} className="border-b last:border-0"><button type="button" onClick={() => onOpen(c.id)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted">
