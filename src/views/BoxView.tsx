@@ -218,10 +218,15 @@ function Count({ kind, n }: { kind: Kind; n: number }) {
 
 /** Lo que tarda en volver a mirar el vídeo: con esto basta para seguir la mano y no calienta el móvil. */
 const PAUSE = 90;
+/** Lado largo de lo que se mira en directo. La foto lleva todo el detalle. */
+const SIGHT = 1600;
 /** Una carta que se está viendo en directo. */
 interface Track extends Hint { /** Cuándo se miró por última vez. */ checked: number; /** Veces seguidas que no se ha vuelto a reconocer. */ doubts: number }
 /** Cuántas se miran de cada vez. */
 const AT_ONCE = 3;
+/** Lo que se ve ahora mismo, en los puntos del fotograma que se ha mirado. */
+interface Sight { w: number; h: number; tracks: Track[] }
+const NOTHING_SEEN: Sight = { w: 3, h: 4, tracks: [] };
 
 /** La cámara y la foto recién hecha van en el mismo sitio: se hace la foto, se ve el resultado y, tocando el mismo botón, se hace otra. */
 function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, shot, lang, onShot, onOpen, onDrop, onShow }: {
@@ -229,26 +234,27 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
   onShot: (b: ImageBitmap, before?: Hint[]) => void; onOpen: (id: string) => void; onDrop: (s: Shot) => void; onShow: (id: string) => void;
 }) {
   // Se pide la cámara en su formato completo: con nueve cartas hace falta todo el detalle posible.
-  const { set, setSet } = useScans(), { video, live, problem, torch, light, focus } = useCamera(LONG, 3072), file = useRef<HTMLInputElement>(null), want = useRef(false), idle = useRef(false), shoot = useRef(onShot);
+  const { set, setSet } = useScans(), { video, live, problem, torch, light, focus } = useCamera(LONG, 3072), file = useRef<HTMLInputElement>(null), frames = useRef<Frames | null>(null), latest = useRef(NOTHING_SEEN), idle = useRef(false);
   // Con una foto a medias, primero la foto.
-  idle.current = ready && !busy; shoot.current = onShot;
-  const [size, setSize] = useState<[number, number]>([3, 4]), [waiting, setWaiting] = useState(false), [bad, setBad] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [tracks, setTracks] = useState<Track[]>([]);
+  idle.current = ready && !busy;
+  const [size, setSize] = useState<[number, number]>([3, 4]), [waiting, setWaiting] = useState(false), [bad, setBad] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [sight, setSight] = useState(NOTHING_SEEN);
   const filming = live && !shot && !choosing;
   // En directo: se señalan las cartas y se van pintando, antes incluso de hacer la foto.
   useEffect(() => {
     const v = video.current;
     if (!filming || !v) return;
-    const frames = new Frames(v), rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-    let on = true, turn = 0, old: Track[] = [];
+    const f = new Frames(v, SIGHT), rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), show = (s: Sight) => { latest.current = s; setSight(s); };
+    let on = true, turn = 0;
+    frames.current = f;
     const run = async () => {
       while (on) {
-        const frame = await frames.take(), s = scanner.current;
+        const frame = await f.take(), s = scanner.current;
         if (!frame || !on || !s) { frame?.close(); return; }
-        if (want.current) { want.current = false; setWaiting(false); shoot.current(frame, old); return; }
         if (!idle.current) { frame.close(); await rest(120); continue; }
-        const { found, photo } = await s.find(frame), next: Track[] = found.map(({ quad }) => { const same = old.find((t) => overlap(t.quad, quad, 0.4)); return { quad, arts: same?.arts ?? [], checked: same?.checked ?? 0, doubts: same?.doubts ?? 0 }; });
+        const { width: w, height: h } = frame, old = latest.current.tracks, { found, photo } = await s.find(frame);
+        const tracks: Track[] = found.map(({ quad }) => { const same = old.find((t) => overlap(t.quad, quad, 0.4)); return { quad, arts: same?.arts ?? [], checked: same?.checked ?? 0, doubts: same?.doubts ?? 0 }; });
         // De cada vez se miran unas pocas: primero las que no se saben y luego las que llevan más tiempo sin mirar, por si al mover el móvil ahora hay otra en ese sitio.
-        const ask = next.sort((a, b) => Number(firm(a.arts)) - Number(firm(b.arts)) || a.checked - b.checked).slice(0, want.current ? 0 : AT_ONCE);
+        const ask = tracks.sort((a, b) => Number(firm(a.arts)) - Number(firm(b.arts)) || a.checked - b.checked).slice(0, AT_ONCE);
         if (on && ask.length) {
           const r = await s.read(photo, ask.map((t) => t.quad), false);
           r.photo.close();
@@ -256,14 +262,20 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
           ask.forEach((t, i) => { const now = r.cards[i].real > 0.5 ? r.cards[i].arts : []; t.checked = ++turn; if (firm(now) || !firm(t.arts) || ++t.doubts > 2) { t.arts = now; t.doubts = 0; } });
         } else photo.close();
         if (!on) return;
-        old = next; setTracks(next);
+        show({ w, h, tracks });
         await rest(PAUSE);
       }
     };
     run().catch(() => undefined);
-    return () => { on = false; frames.stop(); setTracks([]); };
+    return () => { on = false; f.stop(); frames.current = null; show(NOTHING_SEEN); };
   }, [filming, video, scanner]);
-  const press = () => { if (shot) window.history.back(); else { want.current = true; setWaiting(true); } };
+  const press = async () => {
+    if (shot) return window.history.back();
+    setWaiting(true);
+    const photo = await frames.current?.shoot(), { w, h, tracks } = latest.current;
+    setWaiting(false);
+    if (photo) onShot(photo, tracks.map((t) => ({ arts: t.arts, quad: t.quad.map(([x, y]) => [(x * photo.width) / w, (y * photo.height) / h]) as Quad })));
+  };
   const choose = async (f: File | undefined) => {
     if (!f) return;
     setWaiting(true); setBad(null);
@@ -271,7 +283,7 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
   };
   function aim(e: React.PointerEvent<HTMLDivElement>) { const r = e.currentTarget.getBoundingClientRect(); if (filming) void focus((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
   const [w, h] = size, tally = (l: Mark[]) => { const k = l.map(kindOf); return { missing: k.filter((x) => x === "missing").length, mine: k.filter((x) => x === "mine").length, unknown: l.filter((m, i) => k[i] === null && m.seen).length }; };
-  const marks = tracks.map(({ quad, arts }) => ({ quad, kind: kindOf({ at: 0, quad, id: null, seen: sightOf(arts) }) })), sofar = { missing: marks.filter((m) => m.kind === "missing").length, mine: marks.filter((m) => m.kind === "mine").length };
+  const marks = sight.tracks.map(({ quad, arts }) => ({ quad, kind: kindOf({ at: 0, quad, id: null, seen: sightOf(arts) }) })), sofar = { missing: marks.filter((m) => m.kind === "missing").length, mine: marks.filter((m) => m.kind === "mine").length };
   const t = shot && tally(shot.marks), far = !!shot && !shot.busy && shot.marks.length > 2 && shot.marks.map((m) => sizeOf(m.quad)[0]).sort((a, b) => a - b)[shot.marks.length >> 1] < Math.min(shot.w, shot.h) * 0.11, all = cards.filter((c) => c.state === "sure" || c.state === "pick").length, cost = shot && totalOf([...new Set(shot.marks.filter((m) => kindOf(m) === "missing").map((m) => m.id))].flatMap((id) => cards.find((c) => c.id === id && c.state !== "wait") ?? []));
   return (
     <div className="box-camera fixed inset-0 z-[35] overflow-hidden bg-black text-white md:static md:h-[min(46rem,calc(100dvh-4rem))] md:w-full md:max-w-2xl md:rounded-xl md:border">
@@ -280,7 +292,7 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
         <div className="relative my-3 grid min-h-0 flex-1 place-items-center [container-type:size]">
           <div className={cn("relative", shot && "hidden")} style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }} onPointerUp={aim}>
             <video ref={video} playsInline muted onLoadedMetadata={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} onResize={(ev) => setSize([ev.currentTarget.videoWidth || 3, ev.currentTarget.videoHeight || 4])} className={cn("size-full object-contain", !live && "invisible")} />
-            {filming && <Outlines w={w} h={h} marks={marks} />}
+            {filming && <Outlines w={sight.w} h={sight.h} marks={marks} />}
           </div>
           {shot && <ShotView {...{ shot, cards, kindOf, mine, lang, onOpen }} />}
         </div>
@@ -303,7 +315,7 @@ function BoxCamera({ scanner, ready, error, shots, cards, mine, kindOf, busy, sh
           </div>
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             {shot ? <Round aria-label="Quitar esta foto" onClick={() => onDrop(shot)}><Trash2 size={20} strokeWidth={1.75} /></Round> : <Round aria-label="Elegir una foto" disabled={waiting} onClick={() => file.current?.click()}><Images size={20} strokeWidth={1.75} /></Round>}
-            <button type="button" aria-label={shot ? "Otra foto" : "Hacer la foto"} disabled={!shot && (waiting || !live)} onClick={press} className="shutter size-18 rounded-full border-4 border-white bg-white/25 p-1 transition-[scale,opacity] active:scale-95 disabled:opacity-40"><span className="grid size-full place-items-center rounded-full bg-white text-black">{shot && <Camera size={26} strokeWidth={1.75} />}</span></button>
+            <button type="button" aria-label={shot ? "Otra foto" : "Hacer la foto"} disabled={!shot && (waiting || !live)} onClick={() => void press()} className="shutter size-18 rounded-full border-4 border-white bg-white/25 p-1 transition-[scale,opacity] active:scale-95 disabled:opacity-40"><span className="grid size-full place-items-center rounded-full bg-white text-black">{shot && <Camera size={26} strokeWidth={1.75} />}</span></button>
             {cards.length > 0 ? <a href={`${HERE}-lista`} className={cn("flex h-11 items-center gap-2 justify-self-end rounded-full px-4 text-sm font-semibold", dark)}><List size={18} strokeWidth={1.75} />Lista{all > 0 && <span className="tabular-nums">{num(all)}</span>}</a> : <span />}
           </div>
           <input ref={file} type="file" accept="image/*" hidden onChange={(ev) => { void choose(ev.target.files?.[0]); ev.target.value = ""; }} />
