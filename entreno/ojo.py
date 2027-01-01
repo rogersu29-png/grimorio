@@ -112,6 +112,17 @@ def exporta():
     import onnxruntime as ort; s = ort.InferenceSession(f); a = s.run(None, {"x": x.numpy()})
     with torch.inference_mode(): b = o(x)
     di("exportado", os.path.getsize(f) / 1e6, "MB; diferencia", [float(np.abs(u - v.numpy()).max()) for u, v in zip(a, b)])
+def negras(o, c, ya):
+    """La cuarta edición de borde negro: las mismas cartas que la de borde blanco, con el borde cambiado."""
+    N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "negras.json"))); l = [int(i) for i in c.vale if c.filas[i][2] == "4ed" and c.filas[i][5] == "en" and c.filas[i][3] in N and uuid.UUID(N[c.filas[i][3]]).bytes not in ya]; g = grosor_medio(c, 400); di("borde negro", len(l), "grosor", g); R = []
+    if l:
+        with torch.inference_mode(): v = huellas(o, [limpia(borde_negro(c[i], g)) for i in l]).numpy()
+        for i, z in zip(l, v): f = c.filas[i]; R.append((uuid.UUID(N[f[3]]).bytes, clave(f), uuid.UUID(f[12]).bytes[:4], np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
+    return R
+def anade_negras():
+    """Lo mismo, sobre un índice ya hecho."""
+    o = carga(); c = Cartas(DATOS); p = f"{SAL}/indice-en.bin"; b = open(p, "rb").read(); n = len(b) // (28 + DIM); e = open(f"{SAL}/indice-es.bin", "rb").read(); k = len(e) // (28 + DIM); R = negras(o, c, {b[i * 16:i * 16 + 16] for i in range(n)} | {e[i * 16:i * 16 + 16] for i in range(k)}); x = [0, 16 * n, 24 * n, 28 * n, (28 + DIM) * n]
+    open(p, "wb").write(b"".join(b[x[j]:x[j + 1]] + b"".join(r[j] for r in R) for j in range(4))); di("índice", n, "+", len(R))
 def indice():
     """Una fila por imagen: identificador de la carta (16), ilustración (8), a qué carta corresponde en las reglas (4) y la huella (128). Las españolas, aparte."""
     o = carga(); c = Cartas(DATOS); t = time.time(); R = {"en": [], "es": []}
@@ -123,13 +134,7 @@ def indice():
                 f = c.filas[i]; ar = clave(f)
                 R["es" if f[5] == "es" else "en"].append((uuid.UUID(f[0]).bytes, ar, uuid.UUID(f[12]).bytes[:4] if f[12] else b"\0" * 4, np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
             if a % 25600 == 0: di("índice", a, round(time.time() - t), "s")
-    # La cuarta edición de borde negro: las mismas cartas que la de borde blanco, con el borde cambiado.
-    negras = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "negras.json"))); ya = {x[0] for l in R.values() for x in l}; l = [int(i) for i in vale if c.filas[i][2] == "4ed" and c.filas[i][5] == "en" and c.filas[i][3] in negras and uuid.UUID(negras[c.filas[i][3]]).bytes not in ya]; g = grosor_medio(c, 400)
-    if l:
-        with torch.inference_mode(): v = huellas(o, [limpia(borde_negro(c[i], g)) for i in l]).numpy()
-    else: v = []
-    for i, z in zip(l, v): f = c.filas[i]; R["en"].append((uuid.UUID(negras[f[3]]).bytes, clave(f), uuid.UUID(f[12]).bytes[:4], np.clip(np.round(z * 127 / np.abs(z).max()), -127, 127).astype(np.int8).tobytes()))
-    di("borde negro", len(l), "grosor", g)
+    R["en"] += negras(o, c, {x[0] for l in R.values() for x in l})
     for n, l in R.items(): open(f"{SAL}/indice-{n}.bin", "wb").write(b"".join(b"".join(x[j] for x in l) for j in range(4))); di(n, len(l))
 def otra_mirada(x, e):
     """Lo mismo que hace la app: si las esquinas no estaban bien, se vuelve a recortar con las corregidas."""
@@ -196,3 +201,4 @@ if __name__ == "__main__":
     elif q == "indice": indice()
     elif q == "calibra": calibra()
     elif q == "idiomas": idiomas()
+    elif q == "negras": anade_negras()

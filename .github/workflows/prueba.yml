@@ -1,0 +1,31 @@
+name: Probar cartas antiguas (temporal)
+on:
+  push:
+    branches: [importar-historial]
+    paths: [entreno/orden-prueba.json]
+permissions:
+  contents: write
+  actions: read
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q timm opencv-python-headless numpy onnx onnxruntime
+      - uses: actions/cache/restore@v4
+        with: { path: datos, key: "cartas-${{ hashFiles('entreno/datos.py') }}", fail-on-cache-miss: true }
+      - run: |
+          git clone -q --depth 1 -b datos-temporales "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fuera
+          mkdir -p sale
+          cp fuera/ojo/media.pt fuera/ojo/indice-*.bin sale/
+          python entreno/ojo.py negras 2>&1 | tee sale/antiguas.txt
+          python entreno/ojo.py idiomas 2>&1 | tee -a sale/antiguas.txt
+          cp sale/indice-en.bin sale/antiguas.txt fuera/ojo/
+          cd fuera && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Cartas antiguas (temporal)" && (git push -q origin datos-temporales || (git pull -q --rebase origin datos-temporales && git push -q origin datos-temporales))
