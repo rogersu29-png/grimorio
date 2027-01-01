@@ -1,8 +1,9 @@
 import type { Card } from "../api";
 import { toDataUrl } from "./camera";
-import { inRows, overlap, sizeOf, type Quad } from "./geometry";
+import { inRows, likeNear, overlap, shared, sizeOf, type Quad } from "./geometry";
 import { NOTHING, keyOf, matches, readPrinted, rival, type ArtHit } from "./match";
 import { artCards, printsIts, resolve, type Scanner, type Seen, type Sets } from "./scanner";
+import type { CardRead } from "./worker";
 
 /** Una carta de la caja. sure: se sabe la versión; pick: se sabe la carta, no la edición; ask: se parece a varias; none: no se reconoce; wait: falta conexión. */
 export interface BoxCard {
@@ -21,8 +22,10 @@ const sim = (arts: ArtHit[]) => arts[0]?.sim ?? 0;
 export const firm = (arts: ArtHit[]) => sim(arts) >= 0.66 || (sim(arts) >= 0.5 && sim(arts) - rival(arts) >= 0.13);
 /** ¿Está la que se creía entre las que más se parecen ahora? */
 export const alike = (now: ArtHit[], before: ArtHit[]) => now.some((a) => keyOf(a) === keyOf(before[0]));
-/** Ni parecido: no es ninguna carta que se conozca. */
-const FAINT = 0.42;
+/** Por debajo ni se propone: no se parece a ninguna carta que se conozca. */
+const FAINT = 0.5;
+/** Nota del buscador a partir de la cual hay una carta, aunque no se sepa cuál. */
+const CLEAR = 0.5;
 /** Por debajo de este ancho, en puntos, lo impreso abajo no se puede leer. */
 const LEGIBLE = 300;
 /** Cartas que se miran de una vez: pocas, para que se vayan pintando. */
@@ -51,8 +54,27 @@ export const again = (c: BoxCard, sets: Sets, set: string) => name(c.seen, firm(
  * «before»: lo que se veía en el vídeo. Si una carta sale movida en la foto, pero antes se reconoció ahí mismo y en la foto también se parece, vale lo de antes.
  */
 export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], sets: Sets, set: string, on: { found: (l: Quad[]) => void; read: (f: Found) => void }, stopped: () => boolean): Promise<void> {
-  const { found, photo, of } = await s.find(shot), spots = inRows(found);
-  const asking: Promise<void>[] = [];
+  const { found, photo, of } = await s.find(shot), spots = inRows(found), asking: Promise<void>[] = [], known: Quad[] = [], doubts: { at: number; c: CardRead }[] = [];
+  /** La misma carta, encontrada dos veces. */
+  const twice = (q: Quad) => known.some((k) => shared(k, q) > 0.5);
+  const note = (at: number, { quad, arts, crop }: CardRead) => {
+    const sure = firm(arts), seen: Seen = { arts, printed: NOTHING };
+    known.push(quad);
+    on.read({ at, quad, sure, seen, card: null });
+    // La consulta y la lectura van por su lado: mientras vuelven, ya se están mirando las demás.
+    asking.push((async () => {
+      const picture = await toDataUrl(crop), tell = (n: Named) => { if (!stopped()) on.read({ at, quad, sure, seen, card: { art: keyOf(arts[0]), photo: picture, seen, ...n } }); };
+      try {
+        let named = await name(seen, sure, sets, set);
+        if (sizeOf(quad)[0] >= LEGIBLE && !stopped() && (named.state === "ask" || named.state === "none" || (named.state === "pick" && named.options.some((o) => printsIts(o, sets))))) {
+          tell(named);
+          seen.printed = readPrinted(await s.print(photo, quad, true));
+          named = await name(seen, sure, sets, set);
+        }
+        tell(named);
+      } catch { tell({ state: "wait", card: null, options: [] }); }
+    })());
+  };
   try {
     if (stopped()) return;
     on.found(spots.map((x) => x.quad));
@@ -60,25 +82,17 @@ export async function readBox(s: Scanner, shot: ImageBitmap, before: Hint[], set
       const cards = await s.read(of, spots.slice(i, i + GROUP).map((x) => x.quad));
       if (stopped()) return;
       for (const [j, c] of cards.entries()) {
-        const at = i + j, quad = c.quad, arts = firm(c.arts) ? c.arts : before.find((b) => firm(b.arts) && overlap(b.quad, quad, 0.3) && alike(c.arts, b.arts))?.arts ?? c.arts, sure = firm(arts);
-        // Un hueco vacío de la página también tiene cuatro esquinas.
-        if (c.real < 0.5 || (!sure && sim(arts) < FAINT && c.real < 0.85)) continue;
-        const seen: Seen = { arts, printed: NOTHING };
-        on.read({ at, quad, sure, seen, card: null });
-        // La consulta y la lectura van por su lado: mientras vuelven, ya se están mirando las demás.
-        asking.push((async () => {
-          const picture = await toDataUrl(c.crop), tell = (known: Named) => { if (!stopped()) on.read({ at, quad, sure, seen, card: { art: keyOf(arts[0]), photo: picture, seen, ...known } }); };
-          try {
-            let known = await name(seen, sure, sets, set);
-            if (sizeOf(quad)[0] >= LEGIBLE && !stopped() && (known.state === "ask" || known.state === "none" || (known.state === "pick" && known.options.some((o) => printsIts(o, sets))))) {
-              tell(known);
-              seen.printed = readPrinted(await s.print(photo, quad, true));
-              known = await name(seen, sure, sets, set);
-            }
-            tell(known);
-          } catch { tell({ state: "wait", card: null, options: [] }); }
-        })());
+        const old = firm(c.arts) ? undefined : before.find((b) => firm(b.arts) && overlap(b.quad, c.quad, 0.3) && alike(c.arts, b.arts)), seen = old ? { ...c, arts: old.arts } : c;
+        if (c.real < 0.5 || !firm(seen.arts)) doubts.push({ at: i + j, c: seen }); else if (!twice(c.quad)) note(i + j, seen);
       }
+    }
+    // Las que no se han reconocido puede que tengan mal puestas las esquinas: se prueba como están puestas sus vecinas.
+    const again = known.length > 1 && doubts.length ? await s.read(of, doubts.map((d) => likeNear(d.c.quad, known))) : [];
+    if (stopped()) return;
+    for (const [k, { at, c }] of doubts.entries()) {
+      const second = again[k], good = second && second.real > 0.5 && firm(second.arts) ? second : c;
+      // Un hueco vacío de la página también tiene cuatro esquinas, pero ni el buscador ni el ojo lo ven claro.
+      if (!twice(good.quad) && (good !== c || (c.real >= 0.5 && spots[at].score >= CLEAR))) note(at, good);
     }
   } finally { void Promise.all(asking).finally(() => photo.close()); }
 }

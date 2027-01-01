@@ -121,3 +121,9 @@ export function inRows(l: Spot[]): Spot[] {
   }
   return out;
 }
+/** En una página o en una fila todas están puestas igual: el sitio de una carta con el tamaño y la postura de las reconocidas más cercanas. */
+export function likeNear(q: Quad, known: Quad[]): Quad {
+  const c = centre(q), turn = (k: Quad) => Math.atan2(k[1][1] - k[0][1], k[1][0] - k[0][0]), near = [...known].sort((a, b) => Math.hypot(centre(a)[0] - c[0], centre(a)[1] - c[1]) - Math.hypot(centre(b)[0] - c[0], centre(b)[1] - c[1])).slice(0, 3);
+  const same = near.filter((k) => Math.cos(turn(k) - turn(near[0])) > 0.9);
+  return [0, 1, 2, 3].map((i) => [0, 1].map((d) => c[d] + same.reduce((n, k) => n + k[i][d] - centre(k)[d], 0) / same.length)) as Quad;
+}

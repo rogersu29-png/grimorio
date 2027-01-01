@@ -2,7 +2,7 @@
 // Varias cartas en una foto: cuáles cuentan, en qué orden, cuáles tiene y qué falta por comprar. Sin cámara ni modelos.
 import assert from "node:assert/strict";
 import { owned, priceRange, stand, standing, totalOf, type Priced } from "../src/lib/scan/box.ts";
-import { best, centre, flip, inRows, looksLikeCard, main, onPhoto, overlap, shared, sizeOf, straighten, type Quad, type Spot } from "../src/lib/scan/geometry.ts";
+import { best, centre, flip, inRows, likeNear, looksLikeCard, main, onPhoto, overlap, shared, sizeOf, straighten, type Quad, type Spot } from "../src/lib/scan/geometry.ts";
 
 let n = 0;
 const ok = (what: string, a: unknown, b: unknown = true) => { n++; assert.deepEqual(a, b, what); };
@@ -34,6 +34,11 @@ ok("por filas, como se lee", rows(page(3, 3, 300)), [0, 1, 2, 3, 4, 5, 6, 7, 8])
 ok("girada un poco", rows(page(3, 4, 250, 5)), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 ok("tumbadas", rows([card(200, 200, 100, 90), card(360, 205, 100, 90), card(200, 320, 100, 90), card(360, 318, 100, 90)]), [0, 1, 2, 3]);
 
+{
+  // Una página girada: a la que salió en forma de rombo se le pone el tamaño y la postura de las de al lado. La vecina tumbada no cuenta.
+  const l = page(3, 3, 300, 4), bad = card(centre(l[4])[0], centre(l[4])[1], 200, 49), fixed = likeNear(bad, [l[0], l[1], l[3], card(...centre(l[5]), 300, 94)]);
+  ok("la que tiene mal las esquinas copia a sus vecinas", fixed.every((p, i) => near(p[0], l[4][i][0], 2) && near(p[1], l[4][i][1], 2)));
+}
 ok("la que se enseña es la del centro", centre(main([spot(card(150, 200, 260)), spot(card(540, 960, 420)), spot(card(950, 1700, 260))], 1080, 1920)!.quad).map(Math.round), [540, 960]);
 ok("las pequeñas de alrededor no cuentan", main([spot(card(540, 960, 90))], 1080, 1920), null);
 
